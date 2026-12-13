@@ -1,8 +1,17 @@
 import SwiftUI
 
 extension Route {
-    /// A manga title page.
+    /// The page of a title already in a source.
     static func mangaTitle(_ manga: MangaSummary) -> Route { Route(id: "manga:\(manga.id)") { MangaTitleView(manga: manga) } }
+    /// The page of a catalogue title, which finds the sources that have it.
+    static func mangaListing(_ entry: AniListEntry) -> Route { Route(id: "manga-listing:\(entry.id)") { MangaTitleView(entry: entry) } }
+    static func manga(_ item: MangaItem) -> Route {
+        switch item {
+        case .listed(let entry): return .mangaListing(entry)
+        case .title(let manga): return .mangaTitle(manga)
+        }
+    }
+    static var mangaSources: Route { Route(id: "manga-sources") { MangaSourcesView() } }
 }
 
 /// A manga cover (2:3). Covers go through `MangaPageLoader` because a password-protected server guards its thumbnails.
@@ -25,22 +34,28 @@ struct MangaCoverCard: View {
     var caption: String? = nil
     var showsTitle = true
     var onFocus: ((MangaSummary) -> Void)? = nil
+    /// The long-press menu.
+    var menu: (() -> AnyView)? = nil
     let action: () -> Void
 
     @Environment(\.theme) private var theme
     @FocusState private var focused: Bool
 
+    @ViewBuilder private var cover: some View {
+        let button = Button(action: action) {
+            ZStack(alignment: .bottom) {
+                MangaCoverArt(manga: manga)
+                CardMarks(progress: progress, watched: false, badge: badge, rating: manga.rating)
+            }
+            .frame(width: size.width, height: size.height)
+        }
+        .buttonStyle(CardButtonStyle())
+        if let menu { button.contextMenu { menu() } } else { button }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Button(action: action) {
-                ZStack(alignment: .bottom) {
-                    MangaCoverArt(manga: manga)
-                    CardMarks(progress: progress, watched: false, badge: badge, rating: manga.rating)
-                }
-                .frame(width: size.width, height: size.height)
-            }
-            .buttonStyle(CardButtonStyle())
-            .focused($focused)
+            cover.focused($focused)
             if showsTitle {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(manga.title).font(.harborCaption).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
@@ -53,119 +68,84 @@ struct MangaCoverCard: View {
     }
 }
 
-/// A titled rail of manga covers. Selecting one opens its title page.
+/// One catalogue title as a card that opens its page. Where it stands on the viewer's AniList goes under the name.
+struct MangaItemCard: View {
+    let item: MangaItem
+    var onFocus: ((MangaSummary) -> Void)? = nil
+    @Environment(\.navigate) private var navigate
+
+    var body: some View {
+        switch item {
+        case .listed(let entry):
+            let mine = AniListLibrary.shared.entry(entry.id, .manga)
+            MangaCoverCard(manga: item.summary, progress: mine?.status == .completed ? nil : mine?.fraction, caption: caption(mine),
+                           onFocus: onFocus, menu: { AnyView(AniListMenu(entry: mine ?? entry, navigate: navigate)) }) { navigate(.manga(item)) }
+        case .title(let manga):
+            MangaCoverCard(manga: manga, caption: manga.sourceName, onFocus: onFocus) { navigate(.manga(item)) }
+        }
+    }
+
+    private func caption(_ mine: AniListEntry?) -> String? {
+        guard let mine, let status = mine.status else { return nil }
+        return status == .current ? "Reading · ch. \(mine.progress)" : status.title(.manga)
+    }
+}
+
+/// A titled rail of covers. Selecting one opens its page.
 struct MangaRail: View {
     let title: String
     var subtitle: String? = nil
-    let items: [MangaSummary]
-    var badge: ((MangaSummary) -> String?)? = nil
+    let items: [MangaItem]
     var onFocus: ((MangaSummary) -> Void)? = nil
-    /// Adds a "See all" card that opens a paged grid.
-    var seeAll: MangaGridSpec? = nil
-
-    @Environment(\.navigate) private var navigate
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            RowHeader(title: title, subtitle: subtitle)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: Metrics.cardSpacing) {
-                    ForEach(items) { manga in
-                        MangaCoverCard(manga: manga, badge: badge?(manga), caption: manga.sourceName, onFocus: onFocus) {
-                            navigate(.mangaTitle(manga))
-                        }
-                    }
-                    if let seeAll {
-                        SeeAllCard { navigate(Route(id: "manga-grid:\(seeAll.id)") { MangaGridScreen(spec: seeAll) }) }
-                    }
-                }
-                .padding(.horizontal, Metrics.gutter)
-                .padding(.vertical, 34)
-            }
-            .scrollClipDisabled()
-            .padding(.vertical, -34)
-        }
-        .focusSection()
+        CardRow(title: title, subtitle: subtitle, items: items, id: \.id) { MangaItemCard(item: $0, onFocus: onFocus) }
     }
 }
 
-/// A pageable manga listing behind a "See all" card. Pages are 1-based.
-struct MangaGridSpec: Identifiable {
-    let id: String
-    let title: String
-    var subtitle: String? = nil
-    let load: (_ page: Int) async throws -> MangaCatalog.Page
-}
-
-struct MangaGridScreen: View {
-    let spec: MangaGridSpec
-    @State private var items: [MangaSummary] = []
-    @State private var page = 0
-    @State private var loading = false
-    @State private var finished = false
-    @State private var failure: String?
-    @Environment(\.navigate) private var navigate
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 30) {
-                RoomTitle(title: spec.title, subtitle: spec.subtitle)
-                if items.isEmpty, let failure {
-                    StatusView(symbol: "exclamationmark.triangle", title: "Couldn't load", message: failure, actionTitle: "Try again") {
-                        Task { await loadMore() }
-                    }
-                } else if items.isEmpty, finished {
-                    StatusView(symbol: "tray", title: "Nothing here yet")
-                } else if items.isEmpty {
-                    RowSkeleton()
-                } else {
-                    MangaGrid(items: items, onReachEnd: { Task { await loadMore() } }) { navigate(.mangaTitle($0)) }
-                    if loading { ProgressView().frame(maxWidth: .infinity).padding(40) }
-                }
-            }
-            .padding(.top, 40)
-            .padding(.bottom, 80)
-        }
-        .task { if items.isEmpty { await loadMore() } }
-    }
-
-    private func loadMore() async {
-        guard !loading, !finished else { return }
-        loading = true
-        failure = nil
-        defer { loading = false }
-        do {
-            let next = try await spec.load(page + 1)
-            page += 1
-            let known = Set(items.map(\.id))
-            let fresh = next.items.filter { !known.contains($0.id) }
-            if !next.hasNext || fresh.isEmpty { finished = true }
-            items += fresh
-        } catch is CancellationError {
-        } catch {
-            failure = error.localizedDescription
-            if !items.isEmpty { finished = true }
-        }
-    }
-}
-
-/// A lazy grid of manga covers. Embed inside a vertical ScrollView.
+/// A lazy grid of catalogue titles. Embed inside a vertical ScrollView.
 struct MangaGrid: View {
-    let items: [MangaSummary]
-    var onReachEnd: (() -> Void)? = nil
-    let onSelect: (MangaSummary) -> Void
+    let items: [MangaItem]
+    var onFocus: ((MangaSummary) -> Void)? = nil
+    /// Called as each card appears, to load what comes after it.
+    var onAppear: ((MangaItem) -> Void)? = nil
 
     var body: some View {
-        let size = Metrics.posterSize
-        let columns = [GridItem(.adaptive(minimum: size.width, maximum: size.width), spacing: Metrics.cardSpacing, alignment: .top)]
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 48) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, manga in
-                MangaCoverCard(manga: manga, caption: manga.sourceName) { onSelect(manga) }
-                    .onAppear { if index >= items.count - 8 { onReachEnd?() } }
+        let width = Metrics.posterSize.width
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: width, maximum: width), spacing: Metrics.cardSpacing, alignment: .top)],
+                  alignment: .leading, spacing: 48) {
+            ForEach(items) { item in
+                MangaItemCard(item: item, onFocus: onFocus).onAppear { onAppear?(item) }
             }
         }
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
+    }
+}
+
+/// A web page the Apple TV can't show: scan the code and it opens on the phone.
+struct WebLinkScreen: View {
+    let title: String
+    let message: String
+    let url: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: 30) {
+            Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2).multilineTextAlignment(.center)
+            Text(message).font(.harborBody).foregroundStyle(theme.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 1000)
+            QRCodeView(string: url, size: 340)
+            Text(url).font(.harborCaption).foregroundStyle(theme.inkSubtle).lineLimit(1).truncationMode(.middle).frame(maxWidth: 1000)
+            Button("Done") { dismiss() }.buttonStyle(HarborButtonStyle(.primary))
+        }
+        .padding(Metrics.gutter)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension Route {
+    static func webLink(_ title: String, _ message: String, url: String) -> Route {
+        Route(id: "web:\(url)") { WebLinkScreen(title: title, message: message, url: url) }
     }
 }

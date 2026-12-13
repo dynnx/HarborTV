@@ -47,7 +47,7 @@ actor MangaExtensionProvider: MangaSourceProvider {
         init(from decoder: Decoder) throws {
             let c = try decoder.singleValueContainer()
             if let s = try? c.decode(String.self) { text = s }
-            else if let n = try? c.decode(Double.self) { text = Self.plain(String(n)) }
+            else if let n = try? c.decode(Double.self) { text = MangaExtensionProvider.plain(String(n)) }
         }
     }
     private struct Hit: Decodable {
@@ -72,8 +72,10 @@ actor MangaExtensionProvider: MangaSourceProvider {
 
     func search(_ query: String) async throws -> [MangaSummary] {
         let hits = try await call("search", [["query": query, "year": 0] as [String: Any]], as: [Hit]?.self) ?? []
+        let filtered = !ParentalGate.includeAdult
         return hits.compactMap { h in
             guard let id = h.id?.text?.nilIfEmpty, let title = h.title?.text?.nilIfEmpty else { return nil }
+            if filtered, Self.soundsAdult(title) { return nil }
             let cover = Self.image(h.image)
             if let cover, let headers = h.imageHeaders, !headers.isEmpty { MangaPageLoader.shared.keepCoverHeaders(headers, for: cover) }
             var m = MangaSummary(id: MangaID.qualify(sourceID, MangaID.manga(source: sourceID, manga: Self.encode(id))), title: title)
@@ -84,6 +86,11 @@ actor MangaExtensionProvider: MangaSourceProvider {
             found[m.id] = m
             return m
         }
+    }
+
+    /// Extensions don't say what is adult, so with adult content off the names that give it away are left out.
+    private static func soundsAdult(_ title: String) -> Bool {
+        title.range(of: #"\b(dj|doujin(shi)?|r-?18|hentai|ecchi|smut|nsfw|uncensored|adult)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     func detail(local id: String) async throws -> MangaSummary? { found[MangaID.qualify(sourceID, id)] }
@@ -135,7 +142,7 @@ actor MangaExtensionProvider: MangaSourceProvider {
     // MARK: Reading loose text
 
     /// "12.0" → "12", "12.5" stays.
-    private static func plain(_ s: String) -> String {
+    fileprivate static func plain(_ s: String) -> String {
         guard let d = Double(s) else { return s }
         return d == d.rounded() && abs(d) < 1e15 ? String(Int(d)) : String(d)
     }

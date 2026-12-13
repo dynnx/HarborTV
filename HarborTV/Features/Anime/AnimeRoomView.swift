@@ -21,6 +21,7 @@ struct AnimeRoomView: View {
                 } else {
                     AnimeRoomHero(model: model)
                     continueWatching
+                    AniListAnimeShelves()
                     topPicks
                     AnimeRoomRailSlot(rail: AnimeRoomModel.rankedRail, model: model)
                     AnimeAwardTiles()
@@ -33,16 +34,20 @@ struct AnimeRoomView: View {
         }
         .ignoresSafeArea(edges: .top)
         .onAppear { model.start() }
+        .task { await AniListLibrary.shared.refreshIfStale() }
     }
 
     // MARK: Continue Watching
 
     @ViewBuilder
     private var continueWatching: some View {
-        let entries = AnimeLibraryBridge.continueWatching
-        if !entries.isEmpty {
-            CardRow(title: "Continue watching", items: entries, id: \.id) { entry in
-                AnimeContinueCard(entry: entry, isOpening: opening == entry.id) { resume(entry) }
+        let items = WatchingItem.current(AnimeLibraryBridge.continueWatching)
+        if !items.isEmpty {
+            CardRow(title: "Continue watching", items: items.prefix(20), id: \.id) { item in
+                switch item {
+                case .library(let entry): AnimeContinueCard(entry: entry, isOpening: opening == entry.id) { resume(entry) }
+                case .listed(let entry): AniListContinueCard(entry: entry)
+                }
             }
         }
     }

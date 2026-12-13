@@ -50,7 +50,16 @@ enum AnimeLibraryBridge {
     static func pick(item: MediaItem, episodes: [Episode], preferredEpisodeID: String? = nil) -> AnimeEpisodePick? {
         guard !episodes.isEmpty else { return nil }
         let library = LibraryStore.shared
-        if let entry = library.continueWatching.first(where: { $0.item.id == item.id }),
+        let resuming = library.continueWatching.first { $0.item.id == item.id }
+        // Watched further on AniList than here: go on from there, unless one episode was asked for.
+        if preferredEpisodeID == nil, let list = AniListLibrary.shared.anime(for: item), list.status != .repeating, list.progress > 0 {
+            let seen = episodes.last { $0.season >= 1 && library.isWatched(item: item, episode: $0) }?.number ?? 0
+            if list.progress >= max(resuming?.episode ?? 0, seen),
+               let next = episodes.first(where: { $0.season >= 1 && $0.number == list.nextNumber }), next.isReleased {
+                return AnimeEpisodePick(episode: next, kind: library.resumePosition(for: item, episodeID: next.id) == nil ? .next : .resume)
+            }
+        }
+        if let entry = resuming,
            let id = entry.episodeID ?? preferredEpisodeID, let episode = episodes.first(where: { $0.id == id }) {
             return AnimeEpisodePick(episode: episode, kind: entry.isUpNext || entry.progress <= 0 ? .next : .resume)
         }

@@ -23,6 +23,7 @@ extension SettingKey where Value == [String] {
 /// Ids of the Home rows that are not catalog rails.
 enum HomeRowID {
     static let continueWatching = "cw"
+    static let continueReading = "reading"
     static let top10 = "top10"
     static let newEpisodes = "new-episodes"
 }

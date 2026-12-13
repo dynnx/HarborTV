@@ -45,16 +45,20 @@ struct SettingsAniListPanel: View {
         let anilist = AniListService.shared
         if anilist.isConnected {
             SettingsInfoRow(symbol: "checkmark.seal.fill", title: anilist.username ?? "AniList",
-                            detail: anilist.lastUpdate ?? "Anime episode progress", value: "Connected")
+                            detail: anilist.lastUpdate ?? "Anime and manga progress", value: "Connected")
             ToggleRow(symbol: "list.number", title: "Update episode progress",
                       detail: "Finishing an anime episode moves your AniList progress forward", isOn: settings.binding(.aniListSyncEnabled))
+            ToggleRow(symbol: "book", title: "Update manga progress",
+                      detail: "Finishing a manga chapter moves your AniList progress forward", isOn: settings.binding(.aniListMangaSyncEnabled))
+            ToggleRow(symbol: "house", title: "Show my lists in Harbor",
+                      detail: "Adds what you are watching and reading to Home and the Anime and Manga rooms", isOn: settings.binding(.aniListOnHome))
             SettingsActionRow(symbol: "arrow.triangle.2.circlepath", title: "Sync now",
                               detail: anilist.syncSummary ?? "Send the anime episodes watched on this Apple TV to AniList",
                               busy: anilist.isSyncing) { Task { await anilist.syncNow() } }
             SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: "Disconnect AniList") { anilist.signOut() }
         } else {
             SettingsLinkRow(symbol: "link", title: "Connect AniList",
-                            detail: "Anime episode progress. You approve on your phone, then enter the token AniList shows.") {
+                            detail: "Anime and manga progress. You approve on your phone, then enter the token AniList shows.") {
                 Route(id: "settings-anilist-connect") { SettingsAniListConnectScreen() }
             }
             SettingsLinkRow(symbol: "key", title: "AniList client", detail: "Optional: use your own AniList API client",
@@ -70,16 +74,18 @@ struct SettingsMALPanel: View {
         let mal = MALService.shared
         if mal.isConnected {
             SettingsInfoRow(symbol: "checkmark.seal.fill", title: mal.username ?? "MyAnimeList",
-                            detail: mal.lastUpdate ?? "Anime episode progress", value: "Connected")
+                            detail: mal.lastUpdate ?? "Anime and manga progress", value: "Connected")
             ToggleRow(symbol: "list.number", title: "Update episode progress",
                       detail: "Finishing an anime episode moves your MyAnimeList progress forward", isOn: settings.binding(.malSyncEnabled))
+            ToggleRow(symbol: "book", title: "Update manga progress",
+                      detail: "Finishing a manga chapter moves your MyAnimeList progress forward", isOn: settings.binding(.malMangaSyncEnabled))
             SettingsActionRow(symbol: "arrow.triangle.2.circlepath", title: "Sync now",
                               detail: mal.syncSummary ?? "Send the anime episodes watched on this Apple TV to MyAnimeList",
                               busy: mal.isSyncing) { Task { await mal.syncNow() } }
             SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: "Disconnect MyAnimeList") { mal.signOut() }
         } else {
             SettingsLinkRow(symbol: "link", title: "Connect MyAnimeList",
-                            detail: "Anime episode progress. You approve on your phone, then enter the code MyAnimeList hands back.") {
+                            detail: "Anime and manga progress. You approve on your phone, then enter the code MyAnimeList hands back.") {
                 Route(id: "settings-mal-connect") { SettingsMALConnectScreen() }
             }
             SettingsLinkRow(symbol: "key", title: "MyAnimeList client", detail: "Optional: use your own MyAnimeList API app",

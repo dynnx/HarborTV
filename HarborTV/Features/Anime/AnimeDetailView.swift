@@ -164,6 +164,18 @@ struct AnimeDetailView: View {
             .buttonStyle(HarborButtonStyle(.secondary))
             .fullScreenCover(item: $listsItem) { DetailListsSheet(item: $0) }
 
+            if AniListService.shared.isConnected {
+                let mine = AniListLibrary.shared.anime(for: playItem)
+                Button {
+                    if let mine { return navigate(.aniListEditor(mine)) }
+                    navigate(.aniListLookup(id: playItem.id) {
+                        guard let id = await AnimeListTarget(item: playItem, episode: nil)?.anilistID() else { return nil }
+                        return try? await AniListAPI.media(id, .anime)
+                    })
+                } label: { Label(mine?.progressText ?? "AniList", systemImage: mine?.status?.symbol ?? "plus.circle") }
+                    .buttonStyle(HarborButtonStyle(.secondary))
+            }
+
             if let trailer = detail.trailerYouTubeID?.nilIfEmpty {
                 Button {
                     navigate(Route(id: "anime-trailer:\(trailer)") { AnimeTrailerScreen(title: detail.titles.display, youtubeID: trailer) })

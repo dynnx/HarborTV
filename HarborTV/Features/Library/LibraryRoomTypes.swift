@@ -5,6 +5,8 @@ enum LibraryRoomSection: Hashable, Identifiable {
     case continueWatching, saved, history, watched
     /// The viewer's own named lists (`CustomListsStore`), one rail each.
     case lists
+    /// The viewer's AniList anime and manga lists.
+    case aniList
     case traktWatchlist, traktHistory, traktRecommended
     case simklWatchlist, simklWatching
     /// One connected media server, by connection id.
@@ -15,6 +17,7 @@ enum LibraryRoomSection: Hashable, Identifiable {
         case .continueWatching: return "continue"
         case .saved: return "saved"
         case .lists: return "lists"
+        case .aniList: return "anilist"
         case .history: return "history"
         case .watched: return "watched"
         case .traktWatchlist: return "trakt-watchlist"
@@ -31,6 +34,7 @@ enum LibraryRoomSection: Hashable, Identifiable {
         case .continueWatching: return "play.circle"
         case .saved: return "bookmark"
         case .lists: return "list.star"
+        case .aniList: return "checklist"
         case .history: return "clock.arrow.circlepath"
         case .watched: return "checkmark.circle"
         case .traktWatchlist, .simklWatchlist: return "list.bullet"
@@ -45,7 +49,12 @@ enum LibraryRoomSection: Hashable, Identifiable {
     var isLandscape: Bool { self == .continueWatching }
     /// Sections shown as one rail per day.
     var isGroupedByDay: Bool { self == .history || self == .traktHistory }
-    var supportsFilter: Bool { if case .server = self { return false } else { return true } }
+    var supportsFilter: Bool {
+        switch self {
+        case .server, .aniList: return false
+        default: return true
+        }
+    }
     /// Sorting only applies to plain lists; the others have an order of their own (recency).
     var supportsSort: Bool {
         switch self {

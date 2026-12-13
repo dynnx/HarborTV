@@ -205,20 +205,22 @@ final class MangaSourcesModel {
     enum State: Equatable {
         case looking, missing
         case failed(String)
-        case found(MangaSummary, chapters: Int, latest: Double)
+        /// `language` is a code, "en" when the source doesn't say.
+        case found(MangaSummary, chapters: Int, latest: Double, language: String)
     }
     struct Row: Identifiable {
         let source: MangaSource
         var state: State = .looking
         var id: String { source.id }
-        var hit: MangaSummary? { if case .found(let manga, _, _) = state { return manga } else { return nil } }
+        var hit: MangaSummary? { if case .found(let manga, _, _, _) = state { return manga } else { return nil } }
         var status: String {
             switch state {
             case .looking: return "Looking…"
             case .missing: return "Doesn't have it"
             case .failed: return "Not answering"
-            case .found(_, let count, let latest):
-                return (count == 1 ? "1 chapter" : "\(count) chapters") + (latest > 0 ? " · up to \(latest.formatted(.number.grouping(.never)))" : "")
+            case .found(_, let count, let latest, let code):
+                let language = AppSettings.shared[.mangaChapterLanguage] == "en" ? "" : MangaLanguage.name(code) + " · "
+                return language + (count == 1 ? "1 chapter" : "\(count) chapters") + (latest > 0 ? " · up to \(latest.formatted(.number.grouping(.never)))" : "")
             }
         }
     }
@@ -227,6 +229,10 @@ final class MangaSourcesModel {
     private(set) var firstHit: Date?
     @ObservationIgnored private var generation = 0
 
+    /// A source in the viewer's language has answered.
+    var hasOwnLanguage: Bool {
+        rows.contains { if case .found(_, _, _, let code) = $0.state { return Self.matches(code, AppSettings.shared[.mangaChapterLanguage]) } else { return false } }
+    }
     var isSettled: Bool { !rows.contains { $0.state == .looking } }
 
     /// Asks every source at once. `known` titles are already matched to their source.
@@ -255,8 +261,10 @@ final class MangaSourcesModel {
             let readable = try await MangaCatalog.chapters(hit.id, refresh: refresh).filter { $0.externalURL == nil }
             guard !readable.isEmpty else { return .missing }
             let numbers = readable.compactMap(\.sortNumber)
+            let code = readable.last?.language.lowercased() ?? ""
             // Some sources split chapters into 12.1, 12.2…: whole chapters make them comparable.
-            return .found(hit, chapters: numbers.isEmpty ? readable.count : Set(numbers.map { $0.rounded(.down) }).count, latest: numbers.max() ?? 0)
+            return .found(hit, chapters: numbers.isEmpty ? readable.count : Set(numbers.map { $0.rounded(.down) }).count, latest: numbers.max() ?? 0,
+                          language: code.isEmpty || code == "localsourcelang" ? "en" : code)
         } catch { return .failed(error.localizedDescription) }
     }
 
@@ -273,11 +281,17 @@ final class MangaSourcesModel {
         return nil
     }
 
-    /// The source to open on: one that is up to date and has (nearly) every chapter, the one last picked by hand first.
+    private static func matches(_ code: String, _ wanted: String) -> Bool { code.prefix(2) == wanted.lowercased().prefix(2) }
+
+    /// The source to open on: one in the viewer's language, up to date and with (nearly) every chapter; the one last picked by hand first.
     var best: MangaSummary? {
-        let found = rows.compactMap { row -> (id: String, hit: MangaSummary, chapters: Int, latest: Double)? in
-            if case .found(let manga, let count, let latest) = row.state { return (row.id, manga, count, latest.rounded(.down)) } else { return nil }
+        let wanted = AppSettings.shared[.mangaChapterLanguage]
+        let all = rows.compactMap { row -> (id: String, hit: MangaSummary, chapters: Int, latest: Double, mine: Bool)? in
+            guard case .found(let manga, let count, let latest, let code) = row.state else { return nil }
+            return (row.id, manga, count, latest.rounded(.down), Self.matches(code, wanted))
         }
+        let mine = all.filter(\.mine)
+        let found = mine.isEmpty ? all : mine
         let latest = found.map(\.latest).max() ?? 0
         let current = found.filter { $0.latest >= latest }
         let most = current.map(\.chapters).max() ?? 0

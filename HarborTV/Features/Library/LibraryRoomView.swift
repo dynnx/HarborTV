@@ -142,6 +142,8 @@ struct LibraryRoomView: View {
             }
         } else if section == .lists {
             LibraryListsSection(model: model)
+        } else if section == .aniList {
+            AniListLibrarySection(query: model.query)
         } else if let state = remoteState(section), state.loading {
             RowSkeleton(title: model.title(for: section))
             RowSkeleton()
@@ -253,7 +255,7 @@ struct LibraryRoomView: View {
             case .simklWatching:
                 StatusView(symbol: "eye", title: "Nothing on your Simkl watching list",
                            message: "Shows you are in the middle of on Simkl are listed here.")
-            case .lists, .server:
+            case .lists, .aniList, .server:
                 EmptyView()
             }
         }

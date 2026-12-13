@@ -87,6 +87,10 @@ enum AppWiring {
         }
         phoneLink()
         RemoteServer.shared.install()
+        Task {
+            await AniListLibrary.shared.refreshIfStale()
+            await MangaExtensions.checkForUpdates()
+        }
         #if DEBUG
         // Development aid: `HARBOR_TEST_URL=<video url>` in the environment opens the player on launch.
         if let raw = ProcessInfo.processInfo.environment["HARBOR_TEST_URL"], let url = URL(string: raw) {

@@ -24,6 +24,8 @@ struct HomeCustomizeView: View {
                               detail: "Only Continue Watching and the catalogs of your installed addons.",
                               isOn: Binding(get: { settings[.homeClassicMode] }, set: { settings[.homeClassicMode] = $0; model.rebuild() }))
                     ToggleRow(symbol: "play.circle", title: "Continue watching", isOn: shown(HomeRowID.continueWatching))
+                    ToggleRow(symbol: "book", title: "Continue reading", detail: "Manga you have open in Harbor or on AniList.",
+                              isOn: shown(HomeRowID.continueReading))
                     if !model.isClassic {
                         ToggleRow(symbol: "list.number", title: "Top 10", detail: "The first row below, ranked with numerals.",
                                   isOn: shown(HomeRowID.top10))

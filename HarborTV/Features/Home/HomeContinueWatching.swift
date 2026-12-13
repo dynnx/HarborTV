@@ -53,24 +53,31 @@ enum HomeResume {
 
 /// The Continue Watching rail: 16:9 cards with progress; selecting one resumes the right video.
 struct HomeContinueWatchingRow: View {
-    let entries: [ContinueWatchingEntry]
+    let items: [WatchingItem]
 
     @State private var opening: String?
     @Environment(\.navigate) private var navigate
 
     var body: some View {
-        CardRow(title: "Continue watching", items: entries, id: \.id) { entry in
-            HomeWideCard(item: entry.item, subtitle: HomeResume.caption(for: entry),
-                         progress: entry.isUpNext ? nil : entry.progress,
-                         badge: entry.isUpNext ? "Up next" : nil,
-                         busy: opening == entry.id) {
-                open(entry)
-            } menu: {
-                Button { navigate(.detail(entry.item)) } label: { Label("Details", systemImage: "info.circle") }
-                Button { markWatched(entry) } label: { Label("Mark watched", systemImage: "checkmark.circle") }
-                Button(role: .destructive) { LibraryStore.shared.dismissFromContinueWatching(entry) } label: {
-                    Label("Remove from Continue Watching", systemImage: "xmark.circle")
-                }
+        CardRow(title: "Continue watching", items: items, id: \.id) { item in
+            switch item {
+            case .library(let entry): card(entry)
+            case .listed(let entry): AniListContinueCard(entry: entry)
+            }
+        }
+    }
+
+    private func card(_ entry: ContinueWatchingEntry) -> some View {
+        HomeWideCard(item: entry.item, subtitle: HomeResume.caption(for: entry),
+                     progress: entry.isUpNext ? nil : entry.progress,
+                     badge: entry.isUpNext ? "Up next" : nil,
+                     busy: opening == entry.id) {
+            open(entry)
+        } menu: {
+            Button { navigate(.detail(entry.item)) } label: { Label("Details", systemImage: "info.circle") }
+            Button { markWatched(entry) } label: { Label("Mark watched", systemImage: "checkmark.circle") }
+            Button(role: .destructive) { LibraryStore.shared.dismissFromContinueWatching(entry) } label: {
+                Label("Remove from Continue Watching", systemImage: "xmark.circle")
             }
         }
     }

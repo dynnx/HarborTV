@@ -1,109 +1,156 @@
 import SwiftUI
 
-/// Search across every extension of the viewer's servers (results stream in per extension) and the MangaUpdates catalogue.
+/// Searches every manga: AniList's catalogue and all the viewer's sources, as one list.
 struct MangaSearchView: View {
     @State private var query = ""
-    @State private var results: [MangaSummary] = []
-    @State private var catalogue: [MangaSummary] = []
+    @State private var items: [MangaItem] = []
     @State private var searching = false
     @State private var failure: String?
     @State private var searched = ""
-    @Environment(\.navigate) private var navigate
-    @Environment(\.theme) private var theme
+    @State private var attempt = 0
 
-    private var hasSource: Bool { MangaCatalog.hasSource }
+    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-                RoomTitle(title: "Search manga", subtitle: hasSource ? "Every extension on your servers, plus the MangaUpdates catalogue" : "The MangaUpdates catalogue")
+                RoomTitle(title: "Search manga", subtitle: searching && !items.isEmpty ? "Searching your sources…" : nil)
                 TextField("Title", text: $query)
                     .font(.harborBody)
+                    .autocorrectionDisabled()
                     .padding(.horizontal, Metrics.gutter)
-                    .onSubmit { searched = "" }
                 content
             }
             .padding(.top, 40)
             .padding(.bottom, 80)
         }
-        .task(id: query) {
-            // Wait for a pause in typing before fanning out to every extension.
-            try? await Task.sleep(for: .milliseconds(650))
-            guard !Task.isCancelled else { return }
-            await run()
-        }
+        .task(id: "\(trimmed)#\(attempt)") { await run() }
     }
 
     @ViewBuilder
     private var content: some View {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty {
-            StatusView(symbol: "magnifyingglass", title: "Find a manga", message: "Type a title. Results arrive extension by extension.")
+            StatusView(symbol: "magnifyingglass", title: "Find a manga", message: "Type a title. Open one to see which of your sources have it.")
+        } else if !items.isEmpty {
+            MangaGrid(items: items)
+        } else if let failure {
+            StatusView(symbol: "wifi.exclamationmark", title: "Search failed", message: failure, actionTitle: "Try again") { attempt += 1 }
+        } else if searching || searched != trimmed {
+            RowSkeleton()
         } else {
-            if hasSource {
-                if !results.isEmpty {
-                    VStack(alignment: .leading, spacing: 24) {
-                        RowHeader(title: "On your sources", subtitle: searching ? "Searching…" : "\(results.count) found")
-                        MangaGrid(items: results) { navigate(.mangaTitle($0)) }
-                    }
-                } else if searching {
-                    RowSkeleton(title: "On your sources")
-                } else if let failure {
-                    StatusView(symbol: "exclamationmark.triangle", title: "Search failed", message: failure, actionTitle: "Try again") {
-                        searched = ""
-                        Task { await run() }
-                    }
-                } else if searched == trimmed {
-                    StatusView(symbol: "tray", title: "Nothing on your sources", message: "No extension returned \u{201C}\(trimmed)\u{201D}.")
-                }
-            }
-            if !catalogue.isEmpty {
-                MangaRail(title: "Catalogue", subtitle: hasSource ? "MangaUpdates · opens the matching copy on your sources" : "MangaUpdates · add a source to read", items: catalogue)
-            }
+            StatusView(symbol: "tray", title: "No results", message: "No title matched \u{201C}\(trimmed)\u{201D}. Try its original name.")
         }
     }
 
     private func run() async {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard q != searched else { return }
-        searched = q
-        results = []
-        catalogue = []
-        failure = nil
-        guard !q.isEmpty else { searching = false; return }
+        let asked = trimmed
+        guard !asked.isEmpty else { items = []; searched = ""; searching = false; failure = nil; return }
+        // Coming back from a title: the results are still right.
+        if asked == searched, failure == nil { return }
+        // Every search asks each source, so wait for a pause in typing.
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
         searching = true
-        async let catalogueHits = MangaUpdatesClient.search(q)
-        if hasSource {
-            let collector = MangaChunkCollector()
-            do {
-                try await MangaCatalog.search(q) { chunk in
-                    await collector.add(chunk)
-                    let all = await collector.items
-                    await MainActor.run { if searched == q { results = Self.ranked(all, q) } }
-                }
-            } catch is CancellationError {
-            } catch {
-                if results.isEmpty { failure = error.localizedDescription }
-            }
+        failure = nil
+        items = []
+        do { try await MangaDirectory.search(asked) { if asked == trimmed { items = $0 } } } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
         }
-        let hits = await catalogueHits
-        guard !Task.isCancelled, searched == q else { return }
-        catalogue = hits.map(\.summary)
+        guard !Task.isCancelled else { return }
+        searched = asked
         searching = false
     }
+}
 
-    /// Exact and prefix title matches first, otherwise arrival order.
-    private static func ranked(_ items: [MangaSummary], _ query: String) -> [MangaSummary] {
-        let key = MangaText.key(query)
-        func score(_ manga: MangaSummary) -> Int {
-            let title = MangaText.key(manga.title)
-            if title == key { return 0 }
-            if title.hasPrefix(key) { return 1 }
-            return title.contains(key) ? 2 : 3
+/// Manga under the Search room's films and shows.
+struct MangaResultsRail: View {
+    let query: String
+    @State private var items: [MangaItem] = []
+    @State private var searched = ""
+
+    var body: some View {
+        Group {
+            if items.isEmpty { Color.clear.frame(height: 1) } else { MangaRail(title: "Manga", items: Array(items.prefix(30))) }
         }
-        return items.enumerated().sorted { a, b in
-            let (sa, sb) = (score(a.element), score(b.element))
-            return sa == sb ? a.offset < b.offset : sa < sb
-        }.map(\.element)
+        .task(id: query) {
+            guard query != searched else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            let asked = query
+            do {
+                try await MangaDirectory.search(asked) { if asked == query { items = $0 } }
+                searched = asked
+            } catch { if !Task.isCancelled { items = [] } }
+        }
+    }
+}
+
+extension Route {
+    /// Looks for a title in every source by a name that can be changed.
+    static func mangaByName(_ title: String) -> Route { Route(id: "manga-name:\(title)") { MangaByNameView(title: title) } }
+}
+
+/// Every source searched by a name of the viewer's choosing, for titles filed under an unusual one.
+struct MangaByNameView: View {
+    @State var title: String
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+                RoomTitle(title: "Search by name", subtitle: "Your place on AniList and MyAnimeList carries over. Chapters marked as read only on this Apple TV don't.")
+                TextField("Title", text: $title)
+                    .font(.harborBody)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, Metrics.gutter)
+                ForEach(MangaCatalog.sources) { MangaSourceSearchRail(query: title, source: $0) }
+            }
+            .padding(.top, 40)
+            .padding(.bottom, 80)
+        }
+    }
+}
+
+/// What one source answers to a search, said in words when that is nothing.
+private struct MangaSourceSearchRail: View {
+    let query: String
+    let source: MangaSource
+    @State private var items: [MangaSummary] = []
+    @State private var status: String? = "Searching…"
+    @State private var searched = ""
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Group {
+            if !items.isEmpty {
+                MangaRail(title: source.name, items: items.map(MangaItem.title))
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    RowHeader(title: source.name)
+                    Text(status ?? "").font(.harborCaption).foregroundStyle(theme.inkMuted).padding(.horizontal, Metrics.gutter)
+                }
+            }
+        }
+        .task(id: query) { await run() }
+    }
+
+    private func run() async {
+        let asked = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard asked != searched else { return }
+        guard !asked.isEmpty else { items = []; status = nil; searched = ""; return }
+        if items.isEmpty { status = "Searching…" }
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        let hits = MangaChunkCollector()
+        var failure: String?
+        do {
+            try await MangaCatalog.search(asked, in: source) { chunk in
+                await hits.add(chunk)
+                let all = await hits.items
+                await MainActor.run { if asked == query.trimmingCharacters(in: .whitespacesAndNewlines) { items = Array(all.prefix(24)) } }
+            }
+        } catch { failure = error.localizedDescription }
+        guard !Task.isCancelled else { return }
+        searched = asked
+        if await hits.items.isEmpty { items = []; status = failure ?? "Nothing by that name." }
     }
 }

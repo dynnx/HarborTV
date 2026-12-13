@@ -1,14 +1,12 @@
 import SwiftUI
 
-/// The Manga room: hero for the focused title, continue reading, followed titles, popular/latest across the viewer's
-/// Suwayomi servers, one rail per extension or category, and MangaUpdates' top rated list (which needs no setup).
+/// The Manga room: what the viewer is reading, then every manga there is. Where to read one is chosen on its page.
 struct MangaRoomView: View {
-    @State private var model = MangaRoomModel()
+    @State private var model = MangaDirectoryModel()
     @State private var library = MangaLibraryStore.shared
-    @State private var session: MangaReaderSession?
-    @State private var resuming: String?
+    @State private var highlighted: MangaSummary?
+    @State private var focusTask: Task<Void, Never>?
     @Environment(\.navigate) private var navigate
-    @Environment(\.theme) private var theme
     @FocusState private var focusedAction: Action?
 
     private enum Action: Hashable { case search, sources }
@@ -18,144 +16,89 @@ struct MangaRoomView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-                MangaHero(manga: model.featured, eyebrow: model.focused == nil ? "Manga" : nil)
+                MangaHero(manga: highlighted ?? model.items.first?.summary, eyebrow: highlighted == nil ? "Manga" : nil)
                 actions
-                if !library.continueReading.isEmpty { continueRail }
+                MangaRecommendedCard()
+                ContinueReadingRow(onFocus: highlight)
                 if !library.follows.isEmpty {
-                    MangaRail(title: "Following", subtitle: "\(library.follows.count)", items: library.follows, onFocus: model.focus)
+                    MangaRail(title: "Following", subtitle: "\(library.follows.count)", items: library.follows.map(MangaItem.title), onFocus: highlight)
                 }
-                if model.hasSource { sourceRails } else { setup }
-                catalogueRail
+                planned
+                filters
+                listing
             }
             .padding(.bottom, 80)
         }
         .defaultFocus($focusedAction, .search)
-        .task { await model.load() }
-        .onReceive(NotificationCenter.default.publisher(for: .harborSourcesChanged)) { _ in Task { await model.load(force: true) } }
-        .fullScreenCover(item: $session) { session in
-            MangaReaderView(session: session).environment(\.theme, theme)
+        .task {
+            model.loadIfNeeded()
+            await AniListLibrary.shared.refreshIfStale()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .harborProfileChanged)) { _ in highlighted = nil; model.reload() }
     }
 
-    // MARK: Sections
+    /// Shows the focused title in the hero, once focus has rested on it.
+    private func highlight(_ manga: MangaSummary) {
+        guard manga.id != highlighted?.id else { return }
+        focusTask?.cancel()
+        focusTask = Task {
+            try? await Task.sleep(for: .milliseconds(220))
+            if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.3)) { highlighted = manga } }
+        }
+    }
 
     private var actions: some View {
         HStack(spacing: 20) {
             Button { navigate(Route(id: "manga-search") { MangaSearchView() }) } label: { Label("Search", systemImage: "magnifyingglass") }
                 .buttonStyle(HarborButtonStyle(.primary))
                 .focused($focusedAction, equals: .search)
-            Button { navigate(Route(id: "manga-sources") { MangaSourcesView() }) } label: {
-                Label(model.hasSource ? "Sources" : "Add a source", systemImage: "server.rack")
-            }
-            .buttonStyle(HarborButtonStyle(.secondary))
-            .focused($focusedAction, equals: .sources)
+            Button { navigate(.mangaSources) } label: { Label("Sources", systemImage: "books.vertical") }
+                .buttonStyle(HarborButtonStyle(.secondary))
+                .focused($focusedAction, equals: .sources)
         }
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
     }
 
-    private var continueRail: some View {
-        CardRow(title: "Continue reading", items: library.continueReading, id: \.id) { entry in
-            let manga = MangaSummary(id: entry.id, title: entry.title, cover: entry.cover)
-            MangaCoverCard(manga: manga, progress: entry.completed ? nil : entry.fraction,
-                           badge: resuming == entry.id ? "Opening…" : (entry.completed ? "Next up" : nil),
-                           caption: entry.completed ? "Finished \(entry.chapterNumber.map { "Ch. \($0)" } ?? entry.chapterLabel)"
-                               : "\(entry.chapterNumber.map { "Ch. \($0)" } ?? entry.chapterLabel) · page \(entry.page + 1) of \(entry.totalPages)",
-                           onFocus: model.focus) {
-                Task { await resume(entry) }
-            }
-            .contextMenu {
-                Button { navigate(.mangaTitle(manga)) } label: { Label("Open title page", systemImage: "book") }
-                Button(role: .destructive) { library.removeFromHistory(entry.id) } label: { Label("Remove from Continue reading", systemImage: "xmark") }
-            }
+    @ViewBuilder
+    private var planned: some View {
+        let lists = AniListLibrary.shared
+        let plan = lists.isActive ? lists.entries(.manga, .planning) : []
+        if !plan.isEmpty {
+            MangaRail(title: "Plan to read", subtitle: "From your AniList", items: plan.prefix(30).map(MangaItem.listed), onFocus: highlight)
         }
     }
 
-    @ViewBuilder
-    private var sourceRails: some View {
-        switch model.popular {
-        case .idle, .loading:
-            RowSkeleton(title: "Popular manga")
-        case .failed(let message):
-            StatusView(symbol: "wifi.exclamationmark", title: "Your manga server did not answer", message: message, actionTitle: "Try again") {
-                Task { await model.load(force: true) }
-            }
-        case .loaded(let items):
-            if items.isEmpty {
-                StatusView(symbol: "puzzlepiece.extension", title: "No extensions to browse",
-                           message: "Your Suwayomi server has no installed extension in the selected languages. Install extensions in the server's web interface, or widen the languages under Sources.",
-                           actionTitle: "Open Sources") { navigate(Route(id: "manga-sources") { MangaSourcesView() }) }
-            } else {
-                MangaRail(title: "Popular manga", subtitle: "Most read right now", items: items, onFocus: model.focus)
-            }
-        }
-        if !model.latest.isEmpty {
-            MangaRail(title: "Latest updates", subtitle: "New chapters", items: model.latest, onFocus: model.focus)
-        }
-        if !model.serverLibrary.isEmpty {
-            MangaRail(title: "Server library", subtitle: "Saved on your Suwayomi server", items: model.serverLibrary, onFocus: model.focus)
-        }
-        ForEach(model.railTags) { tag in
-            tagRail(tag)
-        }
-        if model.hiddenSourceCount > 0 {
-            Text("\(model.hiddenSourceCount) more extensions are searched from Search.")
-                .font(.harborCaption).foregroundStyle(theme.inkSubtle).padding(.horizontal, Metrics.gutter)
-        }
-    }
-
-    @ViewBuilder
-    private func tagRail(_ tag: MangaTag) -> some View {
-        let state = model.tagRails[tag.id]
-        Group {
-            if let items = state?.value {
-                if !items.isEmpty {
-                    MangaRail(title: tag.name, subtitle: tag.group == "Categories" ? "Category" : "Extension", items: items, onFocus: model.focus,
-                              seeAll: tag.group == "Sources" ? MangaGridSpec(id: tag.id, title: tag.name, subtitle: "Popular") { page in
-                                  try await MangaCatalog.browse(tag: tag.id, kind: .popular, page: page)
-                              } : nil)
+    private var filters: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            RowHeader(title: "All manga")
+            ScrollView(.horizontal) {
+                HStack(spacing: 14) {
+                    ForEach(MangaFilter.all) { filter in
+                        Chip(title: filter.title, symbol: filter.symbol, selected: model.filter == filter) { model.select(filter) }
+                    }
                 }
-            } else if state?.error != nil {
-                EmptyView()
-            } else {
-                RowSkeleton(title: tag.name)
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.vertical, 14)
             }
+            .scrollClipDisabled()
+            .padding(.vertical, -14)
         }
-        .task(id: tag.id) { await model.loadRail(tag) }
-    }
-
-    private var setup: some View {
-        StatusView(symbol: "books.vertical",
-                   title: "Add a manga source to start reading",
-                   message: "Harbor reads manga from a Suwayomi server: a free app you run on a computer or NAS, with the extensions you choose. Enter its address once and its catalogue appears here. You can browse the top rated list below in the meantime.",
-                   actionTitle: "Add a server") { navigate(Route(id: "manga-sources") { MangaSourcesView() }) }
+        .focusSection()
     }
 
     @ViewBuilder
-    private var catalogueRail: some View {
-        if let top = model.topRated {
-            if !top.isEmpty {
-                MangaRail(title: "Top rated", subtitle: "From MangaUpdates", items: top, badge: { manga in
-                    top.firstIndex(of: manga).map { "#\($0 + 1)" }
-                }, onFocus: model.focus)
-            }
+    private var listing: some View {
+        if !model.items.isEmpty {
+            MangaGrid(items: model.items, onFocus: highlight, onAppear: model.loadMoreIfNeeded(after:))
+            if model.isLoadingMore { ProgressView().frame(maxWidth: .infinity).padding(40) }
+        } else if model.isLoading {
+            RowSkeleton()
+        } else if let error = model.error {
+            StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load manga", message: error, actionTitle: "Try again") { model.reload() }
         } else {
-            RowSkeleton(title: "Top rated")
+            StatusView(symbol: "books.vertical", title: "Nothing here yet", actionTitle: "Load again") { model.reload() }
         }
-    }
-
-    // MARK: Resume
-
-    private func resume(_ entry: MangaProgressEntry) async {
-        guard resuming == nil else { return }
-        resuming = entry.id
-        defer { resuming = nil }
-        let manga = MangaSummary(id: entry.id, title: entry.title, cover: entry.cover)
-        guard let chapters = try? await MangaCatalog.chapters(entry.id), let point = library.resumePoint(for: entry.id, in: chapters) else {
-            navigate(.mangaTitle(manga))
-            return
-        }
-        session = MangaReaderSession(manga: manga, chapters: chapters, chapterID: point.chapter.id, page: point.page)
     }
 }
 

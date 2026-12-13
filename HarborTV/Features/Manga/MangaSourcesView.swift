@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Manage manga sources: connect a Suwayomi server, pick the languages to browse, and set reader defaults.
+/// Manage manga sources: MangaDex, extensions, Suwayomi servers, languages, and reader defaults.
 struct MangaSourcesView: View {
     @State private var settings = AppSettings.shared
     @State private var address = ""
@@ -13,6 +13,7 @@ struct MangaSourcesView: View {
     @State private var serverInfo: [String: String] = [:]
     @State private var availableLanguages: [String] = []
     @State private var community: [MangaCommunitySource] = []
+    @Environment(\.navigate) private var navigate
     @Environment(\.theme) private var theme
 
     private var servers: [MangaServerConfig] { settings[.mangaServers] }
@@ -20,10 +21,12 @@ struct MangaSourcesView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 44) {
-                RoomTitle(title: "Manga sources", subtitle: "Harbor reads from Suwayomi servers. Run one on a computer or NAS, install extensions in its web interface, then connect it here.")
+                RoomTitle(title: "Manga sources", subtitle: "Where chapters come from. Every manga is in the Manga room; its page shows which of these have it.")
+                builtIn
                 if !servers.isEmpty { serverList }
                 addForm
                 if !community.isEmpty { communityList }
+                chapterSection
                 if !servers.isEmpty { languageSection }
                 readerSection
             }
@@ -33,13 +36,47 @@ struct MangaSourcesView: View {
         .task(id: servers) { await refresh() }
     }
 
+    // MARK: Sources
+
+    private var builtIn: some View {
+        section("Sources") {
+            HStack(spacing: 16) {
+                Button { navigate(.mangaSource(.mangaDex)) } label: {
+                    ListRowLabel(symbol: MangaSource.mangaDex.symbol, title: "MangaDex", detail: "mangadex.org · chapters by fan groups, in many languages", showsChevron: true)
+                }
+                .buttonStyle(ListRowButtonStyle())
+                .disabled(!settings[.mangaUsesMangaDex])
+                Button(settings[.mangaUsesMangaDex] ? "Turn off" : "Turn on") {
+                    settings[.mangaUsesMangaDex].toggle()
+                    MangaCatalog.sourcesChanged()
+                }
+                .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            }
+            let count = MangaExtensions.installed.count
+            Button { navigate(.mangaExtensions) } label: {
+                ListRowLabel(symbol: "puzzlepiece.extension", title: "Extensions", detail: "Manga sources made for Seanime",
+                             value: count == 0 ? "Add" : "\(count) added", showsChevron: true)
+            }
+            .buttonStyle(ListRowButtonStyle())
+        }
+    }
+
+    private var chapterSection: some View {
+        section("Chapters") {
+            PickerRow(symbol: "globe", title: "Chapter language", detail: "English is used where a source has nothing in yours.",
+                      options: MangaLanguage.chapterLanguages,
+                      selection: Binding(get: { settings[.mangaChapterLanguage] }, set: { settings[.mangaChapterLanguage] = $0; MangaCatalog.sourcesChanged() })) { MangaLanguage.name($0) }
+            ToggleRow(symbol: "arrow.down.circle", title: "Smaller MangaDex pages", detail: "Loads compressed pages to save data.", isOn: settings.binding(.mangaDataSaver))
+        }
+    }
+
     // MARK: Servers
 
     private var serverList: some View {
-        section("Connected servers") {
+        section("Suwayomi servers") {
             ForEach(servers) { server in
                 HStack(spacing: 16) {
-                    Button { Task { await check(server) } } label: {
+                    Button { navigate(.mangaSource(MangaSource(id: server.id, name: server.name, kind: .suwayomi, detail: server.baseURL))) } label: {
                         ListRowLabel(symbol: "server.rack", title: server.name,
                                      detail: server.baseURL + (server.username.isEmpty ? "" : " · signed in as \(server.username)"),
                                      value: serverInfo[server.id] ?? "Checking…")
@@ -53,7 +90,9 @@ struct MangaSourcesView: View {
     }
 
     private var addForm: some View {
-        section(servers.isEmpty ? "Connect a server" : "Connect another server") {
+        section(servers.isEmpty ? "Connect a Suwayomi server" : "Connect another server") {
+            Text("A free app you run on a computer or NAS, with the extensions you install in its web interface.")
+                .font(.harborCaption).foregroundStyle(theme.inkMuted)
             TextField("Address, e.g. 192.168.1.20:4567", text: $address)
                 .textContentType(.URL).autocorrectionDisabled().textInputAutocapitalization(.never)
             TextField("Name (optional)", text: $name)
@@ -99,7 +138,7 @@ struct MangaSourcesView: View {
         let selected = settings[.mangaLanguages]
         let all = selected.isEmpty || selected.contains(MangaLanguage.all)
         return VStack(alignment: .leading, spacing: 18) {
-            RowHeader(title: "Languages", subtitle: "Which extensions and chapters to show")
+            RowHeader(title: "Server languages", subtitle: "Which of your servers' extensions and chapters to show")
             ScrollView(.horizontal) {
                 HStack(spacing: 16) {
                     Chip(title: "All languages", selected: all) { setLanguages([MangaLanguage.all]) }

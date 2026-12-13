@@ -17,7 +17,7 @@ struct HomeRoomView: View {
         let settings = AppSettings.shared
         let sections = model.sections
         let resume = HomeLayout.isHidden(HomeRowID.continueWatching)
-            ? [] : Array(LibraryStore.shared.continueWatching.prefix(Self.continueWatchingCards))
+            ? [] : Array(WatchingItem.current(LibraryStore.shared.continueWatching).prefix(Self.continueWatchingCards))
         let needsKey = !MetadataService.hasTMDB
         let needsAccount = !StremioAccount.shared.isSignedIn
         let showBanner = (needsKey || needsAccount) && !settings[.homeSetupBannerDismissed]
@@ -29,7 +29,10 @@ struct HomeRoomView: View {
                     HomeSetupBanner(needsKey: needsKey, needsAccount: needsAccount)
                 }
                 if !resume.isEmpty {
-                    HomeContinueWatchingRow(entries: resume)
+                    HomeContinueWatchingRow(items: resume)
+                }
+                if ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.continueReading) {
+                    ContinueReadingRow()
                 }
                 if !model.newEpisodes.isEmpty {
                     HomeNewEpisodesRow(episodes: model.newEpisodes)
@@ -56,6 +59,7 @@ struct HomeRoomView: View {
             model.start()
             while !Task.isCancelled {
                 await LibraryStore.shared.refresh()
+                await AniListLibrary.shared.refreshIfStale()
                 try? await Task.sleep(for: Self.continueWatchingPoll)
             }
         }

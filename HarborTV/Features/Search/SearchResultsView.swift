@@ -21,6 +21,7 @@ struct SearchResultsView: View {
         } else {
             empty
         }
+        if ParentalGate.allows(room: .manga), !model.kidMode { MangaResultsRail(query: model.shownQuery) }
     }
 
     private var statusLine: some View {
