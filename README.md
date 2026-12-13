@@ -1,0 +1,124 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="110" alt="Harbor icon">
+
+# Harbor for Apple TV
+
+Movies, shows, anime, sports, music and live TV from the Stremio addons you choose, made for the Siri Remote.
+
+[**Install**](#install) · [**Harbor for iPhone and iPad**](https://github.com/dynnx/Harbor-iOS) · [**Harbor for Mac, Windows and Linux**](https://github.com/HarborCommunity/Harbor)
+
+<img src="docs/images/home.jpg" width="90%" alt="Home">
+
+<img src="docs/images/anime.jpg" width="44%" alt="Anime"> <img src="docs/images/welcome.jpg" width="44%" alt="Welcome screen">
+
+<img src="docs/images/player.jpg" width="44%" alt="Player"> <img src="docs/images/settings.jpg" width="44%" alt="Settings">
+
+</div>
+
+> [!NOTE]
+> This is an unofficial port of [Harbor](https://github.com/HarborCommunity/Harbor), the desktop app. Please report problems with the Apple TV app [here](https://github.com/dynnx/HarborTV/issues), not there.
+
+## The Harbor apps
+
+| Device | App | Get it |
+| --- | --- | --- |
+| Apple TV | **Harbor for Apple TV** (you are here) | [Install](#install) |
+| iPhone, iPad | [Harbor for iPhone and iPad](https://github.com/dynnx/Harbor-iOS) | [Install](https://github.com/dynnx/Harbor-iOS#install) |
+| Mac, Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
+
+Have both Apple apps? Your iPhone becomes the [remote for your Apple TV](#use-your-iphone-as-the-remote).
+
+## Install
+
+You need tvOS 18 or newer. Harbor isn't on the App Store, so pick one of these:
+
+| | You need | Best if |
+| --- | --- | --- |
+| [**A. One command**](#a-one-command-on-a-mac) | A Mac with Xcode 27 | You have a Mac |
+| [**B. atvloadly**](#b-atvloadly) | A Mac, a Windows PC or a Linux box with Docker | You want it renewed for you |
+| [**C. Sideloadly**](#c-sideloadly) | A Mac | You already use Sideloadly |
+
+A free Apple account is enough for all three. Apple makes apps signed with a free account stop opening after 7 days. atvloadly can renew Harbor for you; with the others, install it again and your data stays.
+
+### A. One command, on a Mac
+
+Once, before the first time:
+
+1. Sign in to Xcode: **Xcode > Settings > Accounts**.
+2. On the Apple TV, open **Settings > Remotes and Devices > Remote App and Devices** and leave it there.
+3. On the Mac, open **Xcode > Window > Devices and Simulators**, pick the Apple TV, press **Pair** and type the code.
+
+Then paste this in Terminal:
+
+```bash
+git clone https://github.com/dynnx/HarborTV.git && cd HarborTV && ./install.sh
+```
+
+It finds your Apple TV, signs Harbor with your account, installs it and opens it. To update later, run `git pull && ./install.sh` in the same folder.
+
+### B. atvloadly
+
+1. Download **[HarborTV.ipa](https://github.com/dynnx/HarborTV/releases/latest/download/HarborTV.ipa)**.
+2. Set up [atvloadly](https://github.com/bitxeno/atvloadly) on a computer on the same network.
+3. On the Apple TV, open **Settings > Remotes and Devices > Remote App and Devices**.
+4. In atvloadly, pick the Apple TV and type the code it shows. Then choose the file and press **Install**.
+
+### C. Sideloadly
+
+1. Download **[HarborTV.ipa](https://github.com/dynnx/HarborTV/releases/latest/download/HarborTV.ipa)**.
+2. On the Apple TV, open **Settings > Remotes and Devices > Remote App and Devices** and leave it there.
+3. Open [Sideloadly](https://sideloadly.io) on a Mac on the same network, choose the Apple TV, drag the file in, enter your Apple account and press **Start**.
+
+Sideloadly only reaches an Apple TV without a USB port from a Mac, not from Windows.
+
+## First five minutes
+
+Harbor walks you through this the first time. Every step can be skipped.
+
+1. **Sign in to Stremio** to bring your addons and library, or add addons by link.
+2. **Add a free [TMDB key](https://www.themoviedb.org/settings/api)** for more rows and better artwork.
+3. **Link a debrid service** (Real-Debrid, AllDebrid, Premiumize, Debrid-Link or TorBox) if your addons return torrents. Harbor has no torrent engine of its own.
+
+Tired of typing with the remote? Harbor can take links, keys and text from your phone.
+
+## What's inside
+
+- **Player:** mpv, so nearly every format plays. Subtitles, speed, sleep timer and picture in picture.
+- **Rooms:** Home, movies, shows, anime, kids, calendar and your library.
+- **Live TV:** your M3U or Xtream playlists with a programme guide and multiview.
+- **Sports:** live scores, standings and match pages.
+- **Music and manga** on the big screen.
+- **Together:** watch in sync with friends.
+- **Your servers and lists:** Plex, Jellyfin, Emby, Trakt, Simkl, AniList and MyAnimeList.
+- **Language learning:** [Subling](https://github.com/dynnx/subling)'s dual subtitles and word look-up, off until you turn it on.
+
+## Use your iPhone as the remote
+
+1. Install [Harbor for iPhone](https://github.com/dynnx/Harbor-iOS).
+2. Open Harbor on both, on the same Wi-Fi. On the iPhone, open **Settings > Apple TV remote** and choose your TV.
+3. Type the code the TV shows. You only do this once.
+
+## If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| "No Apple TV found" | Same network? Awake? Pair it again in Xcode (option A, steps 2 and 3) |
+| Harbor won't open after a week | The free signature ran out. Install it again |
+| A title has no streams | Add an addon that has it. Harbor comes without any sources |
+| `install.sh` stops | It says what to fix. The full log is in `build/install.log` |
+
+Still stuck? [Open an issue](https://github.com/dynnx/HarborTV/issues).
+
+## For developers
+
+Open `HarborTV.xcodeproj` in Xcode 27 and choose your team under Signing & Capabilities. Use a bundle identifier of your own there, or let `./install.sh` set both up. The player downloads by itself.
+
+- `project.yml` is the source of the Xcode project. After adding files, run `xcodegen generate`.
+- `scripts/make-ipa.sh` builds the unsigned `.ipa` for a release.
+
+## Credits and license
+
+[MIT](LICENSE). The design, name and many ideas come from [Harbor](https://github.com/HarborCommunity/Harbor) and its contributors. Playback is [mpv](https://mpv.io) and FFmpeg through [MPVKit](https://github.com/mpvkit/MPVKit) (LGPL). See [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Harbor hosts no media and comes with no content addons. Use it with media you have the right to watch. It is not affiliated with Stremio.
