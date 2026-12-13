@@ -1,0 +1,12 @@
+#!/bin/zsh
+# Builds dist/HarborTV.ipa without a signature, for Sideloadly and atvloadly, which sign it themselves.
+set -e
+cd "$(dirname "$0")/.."
+xcodebuild -quiet -project HarborTV.xcodeproj -scheme HarborTV -configuration Release -destination 'generic/platform=tvOS' \
+  -derivedDataPath build/ipa CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= build
+stage=$(mktemp -d)
+mkdir -p dist $stage/Payload
+rsync -a build/ipa/Build/Products/Release-appletvos/Harbor.app $stage/Payload/
+(cd $stage && zip -qry HarborTV.ipa Payload)
+mv -f $stage/HarborTV.ipa dist/
+ls -l dist/HarborTV.ipa

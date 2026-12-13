@@ -1,0 +1,389 @@
+import SwiftUI
+
+/// The match centre: scoreboard header, where to watch, and the feed's stats, lineups, events and table.
+/// Refreshes every 30 seconds while the game is live and the screen is showing.
+struct SportsMatchDetailView: View {
+    let game: SportsGame
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case timeline = "Timeline", leaderboard = "Leaderboard", stats = "Stats", lineups = "Lineups", players = "Players"
+        case table = "Table", watch = "Watch"
+        var id: String { rawValue }
+    }
+
+    @State private var detail: Loadable<SportsMatchDetail?> = .idle
+    @State private var standings: SportsStandingsTable?
+    @State private var sources: [SportsWatchSource]?
+    @State private var hasChannels = false
+    @State private var playError: String?
+    @State private var startingSource: String?
+    @State private var tab: Tab?
+    @State private var favorites = SportsFavoritesStore.shared
+
+    @Environment(\.navigate) private var navigate
+    @Environment(\.theme) private var theme
+
+    /// The freshest picture of the game: the summary's score and status over the scoreboard's context.
+    private var shown: SportsGame {
+        guard var fresh = detail.value??.game else { return game }
+        if fresh.context == nil || (fresh.context?.name.isEmpty == true && game.context != nil) {
+            var merged = game.context ?? SportsEventContext()
+            if let venue = fresh.context?.venue, !venue.isEmpty { merged.venue = venue }
+            fresh.context = merged
+        }
+        if fresh.broadcasts.isEmpty { fresh.broadcasts = game.broadcasts }
+        if fresh.field.isEmpty { fresh.field = game.field }
+        if fresh.home.periods.isEmpty { fresh.home.periods = game.home.periods }
+        if fresh.away.periods.isEmpty { fresh.away.periods = game.away.periods }
+        if fresh.home.record == nil { fresh.home.record = game.home.record }
+        if fresh.away.record == nil { fresh.away.record = game.away.record }
+        if fresh.home.logo.isEmpty { fresh.home.logo = game.home.logo }
+        if fresh.away.logo.isEmpty { fresh.away.logo = game.away.logo }
+        fresh.home.isAthlete = game.home.isAthlete
+        fresh.away.isAthlete = game.away.isAthlete
+        return fresh
+    }
+
+    private var info: SportsMatchDetail? { detail.value ?? nil }
+
+    private var tabs: [Tab] {
+        var out: [Tab] = []
+        let g = shown
+        if let info, !info.events.isEmpty || info.football != nil { out.append(.timeline) }
+        if g.isFieldEvent, !g.field.isEmpty { out.append(.leaderboard) }
+        if let info, !info.stats.isEmpty || info.homeProfile != nil || info.awayProfile != nil { out.append(.stats) }
+        if let info, !info.homeRoster.isEmpty || !info.awayRoster.isEmpty { out.append(.lineups) }
+        if let info, !info.playerStats.isEmpty { out.append(.players) }
+        if standings != nil { out.append(.table) }
+        if let sources, sources.count > 1 { out.append(.watch) }
+        return out
+    }
+
+    private var currentTab: Tab? {
+        if let tab, tabs.contains(tab) { return tab }
+        return tabs.first
+    }
+
+    var body: some View {
+        let g = shown
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 34) {
+                SportsScoreHeader(game: g)
+                actions(g)
+                if tabs.count > 1 {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 14) {
+                            ForEach(tabs) { t in Chip(title: t.rawValue, selected: currentTab == t) { tab = t } }
+                        }
+                        .padding(.horizontal, Metrics.gutter)
+                        .padding(.vertical, 14)
+                    }
+                    .scrollClipDisabled()
+                    .focusSection()
+                }
+                tabContent(g)
+            }
+            .padding(.top, 50)
+            .padding(.bottom, 100)
+        }
+        .task(id: game.uid) { await run() }
+        .task(id: game.uid) { await loadSources() }
+        .task(id: game.league) { await loadStandings() }
+    }
+
+    // MARK: Loading
+
+    private func run() async {
+        if info == nil { detail = .loading }
+        while !Task.isCancelled {
+            do {
+                let fresh = try await SportsESPNClient.shared.summary(for: game)
+                if Task.isCancelled { return }
+                // A refresh that finds nothing keeps the last good summary instead of blanking the page.
+                if fresh != nil || info == nil { detail = .loaded(fresh) }
+            } catch is CancellationError {
+                return
+            } catch {
+                if info == nil { detail = .failed(error.localizedDescription) }
+            }
+            guard shown.isLive || (shown.state == .pre && (shown.start.map { $0.timeIntervalSinceNow < 15 * 60 } ?? false)) else { return }
+            try? await Task.sleep(for: SportsBoardStore.matchInterval)
+        }
+    }
+
+    private func loadSources() async {
+        hasChannels = await SportsWatchFinder.shared.hasChannels()
+        let found = await SportsWatchFinder.shared.sources(for: game)
+        if !Task.isCancelled { sources = found }
+    }
+
+    private func loadStandings() async {
+        guard let league = game.leagueDef, !SportsLeagueCatalog.fieldGroups.contains(league.group),
+              league.group != "combat", league.group != "tennis" else { return }
+        standings = try? await SportsESPNClient.shared.standings(leagueTag: game.league)
+    }
+
+    private func play(_ source: SportsWatchSource) {
+        guard startingSource == nil else { return }
+        startingSource = source.id
+        playError = nil
+        Task {
+            do { try await source.play() } catch { playError = error.localizedDescription }
+            startingSource = nil
+        }
+    }
+
+    // MARK: Actions
+
+    @ViewBuilder
+    private func actions(_ g: SportsGame) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 18) {
+                    if let sources {
+                        ForEach(Array(sources.prefix(3).enumerated()), id: \.element.id) { index, source in
+                            Button { play(source) } label: {
+                                Label(startingSource == source.id ? "Starting…" : (index == 0 ? "Watch on \(source.title)" : source.title),
+                                      systemImage: source.kind == .channel ? "tv" : "play.fill")
+                            }
+                            .buttonStyle(HarborButtonStyle(index == 0 ? .primary : .secondary))
+                        }
+                    }
+                    ForEach([g.home, g.away].compactMap { SportsFavoritesStore.team(from: $0, in: g) }, id: \.uid) { team in
+                        let following = favorites.follows(teamID: team.id, leagueKey: team.leagueKey)
+                        Button { favorites.toggle(team: team) } label: {
+                            Label(following ? "Following \(team.abbr.isEmpty ? team.name : team.abbr)" : "Follow \(team.abbr.isEmpty ? team.name : team.abbr)",
+                                  systemImage: following ? "star.fill" : "star")
+                        }
+                        .buttonStyle(HarborButtonStyle(.secondary))
+                        .contextMenu {
+                            Button("Team schedule") { navigate(SportsRoutes.team(team)) }
+                        }
+                    }
+                    if standings != nil {
+                        Button { navigate(SportsRoutes.standings(leagueTag: g.league, highlight: [g.home.id, g.away.id])) } label: {
+                            Label("Full standings", systemImage: "list.number")
+                        }
+                        .buttonStyle(HarborButtonStyle(.secondary))
+                    }
+                }
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.vertical, 14)
+            }
+            .scrollClipDisabled()
+            .focusSection()
+
+            watchNote(g)
+                .font(.harborCaption)
+                .foregroundStyle(theme.inkMuted)
+                .padding(.horizontal, Metrics.gutter)
+        }
+    }
+
+    @ViewBuilder
+    private func watchNote(_ g: SportsGame) -> some View {
+        let providers = SportsWatchFinder.providers(for: g)
+        VStack(alignment: .leading, spacing: 8) {
+            if let playError {
+                Label(playError, systemImage: "exclamationmark.triangle").foregroundStyle(theme.danger)
+            }
+            if sources == nil {
+                Label("Looking for a way to watch…", systemImage: "magnifyingglass")
+            } else if let first = sources?.first {
+                Label(first.detail, systemImage: first.isExact ? "checkmark.seal" : "questionmark.circle")
+            } else if g.state == .post {
+                Label("This game has finished. No replay source was found.", systemImage: "tv.slash")
+            } else if hasChannels {
+                Label("None of your Live TV channels or sports addons list this game.", systemImage: "tv.slash")
+            } else {
+                Label("Add a Live TV playlist or a sports addon to watch games here.", systemImage: "tv.slash")
+            }
+            if let listed = SportsFormat.broadcasts(g, limit: 5) {
+                Text("Broadcast: \(listed)")
+            }
+            if !providers.isEmpty {
+                Text("Streaming on \(providers.map(\.name).joined(separator: ", "))").foregroundStyle(theme.inkSubtle)
+            }
+        }
+    }
+
+    // MARK: Tabs
+
+    @ViewBuilder
+    private func tabContent(_ g: SportsGame) -> some View {
+        switch detail {
+        case .idle, .loading:
+            if tabs.isEmpty { LoadingView(caption: "Loading match details").frame(height: 260) } else { loadedTab(g) }
+        case .failed(let message):
+            if tabs.isEmpty {
+                StatusView(symbol: "exclamationmark.triangle", title: "Couldn't load match details", message: message, actionTitle: "Try again") {
+                    Task { await run() }
+                }
+            } else { loadedTab(g) }
+        case .loaded:
+            if tabs.isEmpty {
+                StatusView(symbol: "chart.bar.doc.horizontal", title: "No details published",
+                           message: g.state == .pre ? "Lineups and stats appear closer to the start." : "The feed has no stats for this game.")
+            } else { loadedTab(g) }
+        }
+    }
+
+    @ViewBuilder
+    private func loadedTab(_ g: SportsGame) -> some View {
+        switch currentTab {
+        case .timeline: if let info { SportsTimelineSection(detail: info, game: g) }
+        case .leaderboard: SportsLeaderboardSection(game: g)
+        case .stats: if let info { SportsStatsSection(detail: info, game: g) }
+        case .lineups: if let info { SportsLineupsSection(detail: info, game: g) }
+        case .players: if let info { SportsPlayerTablesSection(detail: info, game: g) }
+        case .table:
+            if let standings {
+                SportsStandingsContext(table: standings, teamIDs: [g.home.id, g.away.id])
+            }
+        case .watch:
+            if let sources {
+                VStack(spacing: 12) {
+                    ForEach(sources) { source in
+                        Button { play(source) } label: {
+                            ListRowLabel(symbol: source.kind == .channel ? "tv" : "play.rectangle", title: source.title, detail: source.detail,
+                                         value: source.isExact ? "This game" : nil)
+                        }
+                        .buttonStyle(ListRowButtonStyle())
+                    }
+                }
+                .padding(.horizontal, Metrics.gutter)
+                .focusSection()
+            }
+        case nil: EmptyView()
+        }
+    }
+}
+
+/// The big scoreboard at the top of the match centre.
+struct SportsScoreHeader: View {
+    let game: SportsGame
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: 22) {
+            HStack(spacing: 14) {
+                if let league = game.leagueDef {
+                    SportsLogo(url: league.logoURL, name: league.name, size: 40)
+                    Text(league.name).font(.harborLabel).foregroundStyle(theme.inkMuted)
+                }
+                if let stage = SportsFormat.stage(game) {
+                    Text(stage).font(.harborLabel).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                }
+                SportsStatusPill(game: game, large: true)
+            }
+            if game.isFieldEvent || game.away.name.isEmpty {
+                Text(game.title).font(.harborTitle).foregroundStyle(theme.ink).multilineTextAlignment(.center).lineLimit(2)
+            } else {
+                HStack(alignment: .center, spacing: 40) {
+                    side(game.home, other: game.away)
+                    scoreBlock
+                    side(game.away, other: game.home)
+                }
+            }
+            if showsPeriods { periodTable }
+            if let line = infoLine {
+                Text(line).font(.harborCaption).foregroundStyle(theme.inkSubtle).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Metrics.gutter)
+    }
+
+    private func side(_ side: SportsSide, other: SportsSide) -> some View {
+        VStack(spacing: 12) {
+            SportsLogo(url: side.logoURL, name: side.name, size: 170, portrait: side.isAthlete)
+            Text(side.name).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+            HStack(spacing: 10) {
+                if let rank = side.rank { Text("#\(rank)") }
+                if let record = side.record { Text(record) }
+                if game.state == .post, side.winner { Label("Winner", systemImage: "checkmark.circle.fill").foregroundStyle(theme.accent) }
+            }
+            .font(.harborCaption)
+            .foregroundStyle(theme.inkSubtle)
+        }
+        .frame(width: 460)
+    }
+
+    @ViewBuilder
+    private var scoreBlock: some View {
+        if game.state == .pre || (game.home.score.isEmpty && game.away.score.isEmpty) {
+            VStack(spacing: 8) {
+                Text("vs").font(.harborHero).foregroundStyle(theme.inkSubtle)
+                if let start = game.start { Text(SportsFormat.day(start)).font(.harborLabel).foregroundStyle(theme.inkMuted) }
+            }
+            .frame(minWidth: 360)
+        } else {
+            VStack(spacing: 6) {
+                HStack(spacing: 28) {
+                    Text(game.home.score.isEmpty ? "–" : game.home.score)
+                    Text(":").foregroundStyle(theme.inkSubtle)
+                    Text(game.away.score.isEmpty ? "–" : game.away.score)
+                }
+                .font(.system(size: 112, weight: .heavy)).monospacedDigit().foregroundStyle(theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.4)
+                if let point = pointLine { Text(point).font(.harborLabel).foregroundStyle(theme.accent) }
+                Text(SportsLeagueCatalog.scoreMetric(game.group)).font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
+            }
+            .frame(minWidth: 360)
+        }
+    }
+
+    /// Tennis game score, only when the feed publishes it.
+    private var pointLine: String? {
+        guard game.isLive, game.home.currentPoint != nil || game.away.currentPoint != nil else { return nil }
+        return "\(game.home.currentPoint ?? "–") – \(game.away.currentPoint ?? "–")"
+    }
+
+    private var periodNumbers: [Int] {
+        Array(Set(game.home.periods.map(\.period) + game.away.periods.map(\.period))).sorted()
+    }
+
+    /// Mirrors upstream's rule: a lone period equal to the total says nothing new.
+    private var showsPeriods: Bool {
+        guard game.state != .pre, !game.isFieldEvent, !periodNumbers.isEmpty else { return false }
+        let sides = [game.home, game.away]
+        return !sides.allSatisfy { $0.periods.count == 1 && $0.periods[0].value == $0.score }
+    }
+
+    private var periodTable: some View {
+        let numbers = Array(periodNumbers.prefix(14))
+        return VStack(spacing: 8) {
+            HStack(spacing: 0) {
+                Text("").frame(width: 130, alignment: .leading)
+                ForEach(numbers, id: \.self) { n in
+                    Text(SportsLeagueCatalog.periodLabel(game.group, n)).frame(width: 64)
+                }
+            }
+            .font(.harborTiny).foregroundStyle(theme.inkSubtle)
+            ForEach(Array([game.home, game.away].enumerated()), id: \.offset) { _, side in
+                HStack(spacing: 0) {
+                    Text(side.shortName).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(1).frame(width: 130, alignment: .leading)
+                    ForEach(numbers, id: \.self) { n in
+                        let period = side.periods.first { $0.period == n }
+                        Text(period.map { $0.tiebreak.map { t in "\(period!.value) (\(t))" } ?? $0.value } ?? "–")
+                            .font(.harborCaption).monospacedDigit()
+                            .fontWeight(period?.winner == true ? .bold : .regular)
+                            .foregroundStyle(period?.winner == true ? theme.ink : theme.inkMuted)
+                            .frame(width: 64)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 26).padding(.vertical, 16)
+        .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var infoLine: String? {
+        var parts: [String] = []
+        if let start = game.start, game.state != .live { parts.append(start.formatted(date: .abbreviated, time: .shortened)) }
+        if let venue = game.context?.venue, !venue.isEmpty { parts.append(venue) }
+        if let court = game.context?.court, !court.isEmpty { parts.append(court) }
+        if let bestOf = game.context?.bestOf { parts.append("Best of \(bestOf)") }
+        return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
+    }
+}

@@ -1,0 +1,379 @@
+import SwiftUI
+import UIKit
+import QuartzCore
+
+/// Two, three or four channels at once. Focus a tile to hear it, select it for full screen, hold for options.
+/// Present it full screen (the Live room uses a `fullScreenCover`); it shuts its engines down when it goes away.
+struct LiveMultiviewView: View {
+    @State private var model = LiveMultiviewModel()
+    @State private var store = IPTVStore.shared
+    @State private var picking: Int?
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focus: Int?
+
+    init() {}
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if !model.engineAvailable {
+                StatusView(symbol: "rectangle.split.2x2", title: "Multiview is not available",
+                           message: "This build does not include the playback engine.", actionTitle: "Close") { dismiss() }
+            } else if store.channels.isEmpty {
+                StatusView(symbol: "rectangle.split.2x2", title: "No channels yet",
+                           message: "Add a playlist in Live TV, then pick channels for each tile.", actionTitle: "Close") { dismiss() }
+            } else {
+                VStack(spacing: 0) {
+                    if model.zoomed == nil { toolbar }
+                    GeometryReader { geo in tiles(in: geo.size) }
+                }
+                .ignoresSafeArea(edges: model.zoomed == nil ? [] : .all)
+                .disabled(picking != nil)
+                if let index = picking {
+                    LiveMultiviewPicker(tile: index + 1, current: model.tiles[index].channel) { channel in
+                        if let channel { model.assign(channel, to: index) }
+                        picking = nil
+                        focus = index
+                    }
+                    .transition(.move(edge: .trailing))
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.22), value: picking)
+        .onAppear {
+            store.start()
+            model.open()
+            if focus == nil { focus = 0 }
+        }
+        .onDisappear { model.close() }
+        .onChange(of: focus) { _, index in
+            if let index, model.zoomed == nil { model.setAudio(index) }
+        }
+        .onExitCommand {
+            if picking != nil {
+                let index = picking
+                picking = nil
+                focus = index
+            } else if model.zoomed != nil {
+                model.unzoom()
+            } else {
+                dismiss()
+            }
+        }
+    }
+
+    // MARK: Toolbar
+
+    private var toolbar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 16) {
+                Text("Multiview").font(.harborRowTitle).foregroundStyle(.white)
+                ForEach(model.layouts, id: \.self) { count in
+                    Chip(title: count == 4 ? "2 × 2" : "\(count) tiles", symbol: count == 2 ? "rectangle.split.2x1" : (count == 3 ? "rectangle.split.3x1" : "rectangle.split.2x2"),
+                         selected: model.layout == count) {
+                        model.setLayout(count)
+                        if let current = focus, current >= count { focus = 0 }
+                    }
+                }
+                Spacer(minLength: 20)
+                Text("Select: full screen  ·  Play/Pause: change channel  ·  Hold: options")
+                    .font(.harborTiny).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                Button("Close") { dismiss() }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
+            }
+            if model.hasOfflineTile {
+                Text("Most providers cap simultaneous streams per account (commonly one or two). If a tile goes offline while others play, close a stream and retry.")
+                    .font(.harborTiny).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
+            }
+        }
+        .padding(.horizontal, 40)
+        .padding(.vertical, 14)
+        .focusSection()
+    }
+
+    // MARK: Tiles
+
+    private func frames(count: Int, in size: CGSize) -> [CGRect] {
+        let gap: CGFloat = 10
+        let w = size.width, h = size.height
+        func fit(_ rect: CGRect) -> CGRect {
+            // Tiles keep 16:9 inside their cell so the focus ring hugs the picture.
+            let width = min(rect.width, rect.height * 16 / 9), height = width * 9 / 16
+            return CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
+        }
+        switch count {
+        case 2:
+            let half = (w - gap) / 2
+            return [fit(CGRect(x: 0, y: 0, width: half, height: h)), fit(CGRect(x: half + gap, y: 0, width: half, height: h))]
+        case 3:
+            // One large tile and two stacked beside it, as upstream's three-up.
+            let small = (h - gap) / 2
+            let side = min(small * 16 / 9, w * 0.34)
+            let main = w - side - gap
+            return [fit(CGRect(x: 0, y: 0, width: main, height: h)),
+                    fit(CGRect(x: main + gap, y: 0, width: side, height: small)),
+                    fit(CGRect(x: main + gap, y: small + gap, width: side, height: small))]
+        default:
+            let cw = (w - gap) / 2, ch = (h - gap) / 2
+            return [fit(CGRect(x: 0, y: 0, width: cw, height: ch)), fit(CGRect(x: cw + gap, y: 0, width: cw, height: ch)),
+                    fit(CGRect(x: 0, y: ch + gap, width: cw, height: ch)), fit(CGRect(x: cw + gap, y: ch + gap, width: cw, height: ch))]
+        }
+    }
+
+    private func tiles(in size: CGSize) -> some View {
+        let rects = frames(count: model.layout, in: size)
+        return ZStack(alignment: .topLeading) {
+            ForEach(model.activeTiles) { tile in
+                let zoomedHere = model.zoomed == tile.id
+                let hidden = model.zoomed != nil && !zoomedHere
+                let rect = zoomedHere ? CGRect(origin: .zero, size: size) : rects[min(tile.id, rects.count - 1)]
+                LiveMultiviewTileView(tile: tile, audible: model.audioIndex == tile.id, zoomed: zoomedHere,
+                                      number: tile.channel.flatMap { store.number(for: $0) }) {
+                    if tile.channel == nil { picking = tile.id } else if zoomedHere { model.unzoom() } else { model.zoom(tile.id) }
+                } onPick: {
+                    picking = tile.id
+                } onReload: {
+                    model.reload(tile.id)
+                } onRemove: {
+                    model.clear(tile.id)
+                }
+                .focused($focus, equals: tile.id)
+                .frame(width: rect.width, height: rect.height)
+                .offset(x: rect.minX, y: rect.minY)
+                .opacity(hidden ? 0 : 1)
+                .disabled(hidden)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .focusSection()
+    }
+}
+
+// MARK: - Tile
+
+private struct LiveMultiviewTileView: View {
+    let tile: LiveMultiviewTile
+    let audible: Bool
+    let zoomed: Bool
+    let number: String?
+    let action: () -> Void
+    let onPick: () -> Void
+    let onReload: () -> Void
+    let onRemove: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Color.black
+                if let layer = tile.layer {
+                    LiveMultiviewSurface(videoLayer: layer)
+                }
+                overlay
+                if let channel = tile.channel, !zoomed {
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 10) {
+                            Image(systemName: audible ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(audible ? theme.accent : .white.opacity(0.6))
+                            if let number { Text(number).font(.harborTiny).monospacedDigit().foregroundStyle(.white.opacity(0.6)) }
+                            Text(channel.name).font(.harborTiny).foregroundStyle(.white).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+                    }
+                }
+            }
+        }
+        .buttonStyle(LiveMultiviewTileStyle(zoomed: zoomed))
+        .onPlayPauseCommand(perform: onPick)
+        .contextMenu {
+            Button(action: onPick) { Label(tile.channel == nil ? "Add a channel" : "Change channel", systemImage: "rectangle.2.swap") }
+            if tile.channel != nil {
+                Button(action: onReload) { Label("Reload stream", systemImage: "arrow.clockwise") }
+                Button(role: .destructive, action: onRemove) { Label("Remove from tile", systemImage: "xmark") }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var overlay: some View {
+        switch tile.status {
+        case .empty:
+            VStack(spacing: 14) {
+                Image(systemName: "plus.circle").font(.system(size: 54, weight: .light))
+                Text("Add a channel").font(.harborLabel)
+            }
+            .foregroundStyle(.white.opacity(0.7))
+        case .waiting, .loading:
+            VStack(spacing: 14) {
+                ProgressView()
+                Text(tile.status == .waiting ? "Waiting to start" : "Tuning in").font(.harborCaption).foregroundStyle(.white.opacity(0.7))
+            }
+        case .retrying:
+            VStack(spacing: 14) {
+                ProgressView()
+                Text("Reconnecting").font(.harborCaption).foregroundStyle(.white.opacity(0.7))
+            }
+            .padding(24)
+            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        case .offline(let message):
+            VStack(spacing: 10) {
+                Image(systemName: "wifi.slash").font(.system(size: 40, weight: .light))
+                Text(message).font(.harborCaption).multilineTextAlignment(.center).lineLimit(3)
+                Text("Hold for options").font(.harborTiny).opacity(0.6)
+            }
+            .foregroundStyle(.white.opacity(0.8))
+            .padding(24)
+        case .playing:
+            EmptyView()
+        }
+    }
+}
+
+/// A bright ring on the focused tile and no scaling, so the video layer is never resampled.
+private struct LiveMultiviewTileStyle: ButtonStyle {
+    let zoomed: Bool
+    func makeBody(configuration: Configuration) -> some View { Ring(configuration: configuration, zoomed: zoomed) }
+
+    private struct Ring: View {
+        let configuration: ButtonStyle.Configuration
+        let zoomed: Bool
+        @Environment(\.isFocused) private var focused
+        @Environment(\.theme) private var theme
+
+        var body: some View {
+            let radius: CGFloat = zoomed ? 0 : 12
+            configuration.label
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(focused && !zoomed ? theme.ink : .white.opacity(zoomed ? 0 : 0.12), lineWidth: focused && !zoomed ? 5 : 1)
+                )
+                .opacity(configuration.isPressed ? 0.85 : 1)
+        }
+    }
+}
+
+/// Hosts an engine's Metal layer and keeps its drawable matched to the tile, including when a tile goes full screen.
+private struct LiveMultiviewSurface: UIViewRepresentable {
+    let videoLayer: CALayer
+
+    func makeUIView(context: Context) -> LiveMultiviewSurfaceView { LiveMultiviewSurfaceView() }
+    func updateUIView(_ view: LiveMultiviewSurfaceView, context: Context) { view.setVideoLayer(videoLayer) }
+    static func dismantleUIView(_ view: LiveMultiviewSurfaceView, coordinator: ()) { view.setVideoLayer(nil) }
+}
+
+private final class LiveMultiviewSurfaceView: UIView {
+    private var videoLayer: CALayer?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        isUserInteractionEnabled = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func setVideoLayer(_ layer: CALayer?) {
+        guard layer !== videoLayer else { return }
+        videoLayer?.removeFromSuperlayer()
+        videoLayer = layer
+        if let layer {
+            self.layer.addSublayer(layer)
+            fit()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        fit()
+    }
+
+    private func fit() {
+        guard let videoLayer, bounds.width > 1, bounds.height > 1 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        videoLayer.frame = bounds
+        // The engine sizes its layer for the whole screen; a tile needs the drawable to follow its own bounds.
+        if let metal = videoLayer as? CAMetalLayer {
+            let scale = metal.contentsScale
+            metal.drawableSize = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
+        }
+        CATransaction.commit()
+    }
+}
+
+// MARK: - Channel picker
+
+/// The side panel that picks a channel for a tile: favourites and recents first, then the lineup, with search.
+private struct LiveMultiviewPicker: View {
+    let tile: Int
+    let current: IPTVChannel?
+    let done: (IPTVChannel?) -> Void
+
+    @State private var store = IPTVStore.shared
+    @State private var guide = IPTVEPGStore.shared
+    @State private var query = ""
+    @State private var results: [IPTVChannel] = []
+    @Environment(\.theme) private var theme
+    @FocusState private var searchFocused: Bool
+
+    private static let limit = 200
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Tile \(tile)").font(.harborTiny).tracking(2).foregroundStyle(theme.accent)
+                Text("Choose a channel").font(.harborRowTitle).foregroundStyle(theme.ink)
+                TextField("Search channels", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($searchFocused)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(results) { channel in
+                            Button { done(channel) } label: {
+                                ListRowLabel(title: channel.name, detail: guide.now(for: channel)?.title ?? IPTVCountry.stripPrefix(channel.groupName),
+                                             value: store.number(for: channel), checked: channel.id == current?.id)
+                            }
+                            .buttonStyle(ListRowButtonStyle(selected: channel.id == current?.id))
+                        }
+                        if results.isEmpty {
+                            Text(query.isEmpty ? "No channels." : "No channel matches “\(query)”.")
+                                .font(.harborLabel).foregroundStyle(theme.inkMuted).padding(.top, 20)
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 6)
+                }
+                .focusSection()
+                Button("Cancel") { done(nil) }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
+            }
+            .padding(40)
+            .frame(width: 720)
+            .frame(maxHeight: .infinity)
+            .background(theme.canvas.opacity(0.96))
+        }
+        .ignoresSafeArea()
+        .task(id: query) {
+            let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if needle.isEmpty {
+                // The viewer's own channels first, then the lineup in guide order.
+                var seen = Set<String>()
+                let own = store.favoriteChannels + store.recentChannels(limit: 20)
+                let rest = store.guideOrder.isEmpty ? store.channels : store.guideOrder
+                results = Array((own + rest.prefix(Self.limit)).filter { seen.insert($0.id).inserted }.prefix(Self.limit))
+            } else {
+                try? await Task.sleep(for: .milliseconds(220))
+                guard !Task.isCancelled else { return }
+                let found = await store.search(needle, limit: Self.limit)
+                if !Task.isCancelled { results = found }
+            }
+        }
+    }
+}

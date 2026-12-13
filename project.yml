@@ -1,0 +1,58 @@
+name: HarborTV
+options:
+  bundleIdPrefix: io.github.dynnx
+  deploymentTarget:
+    tvOS: "18.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+packages:
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit.git
+    exactVersion: 1.1.0-n9.0.2
+# Who signs the app and under which name: Config/Signing.xcconfig (yours go in Config/Local.xcconfig).
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "1.0.4"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+targets:
+  HarborTV:
+    type: application
+    platform: tvOS
+    sources:
+      - path: HarborTV
+        excludes:
+          - Resources/Subling
+      # Subling's JavaScript, kept as a folder in the app (Services/Subling/SublingEngine.swift runs it).
+      - path: HarborTV/Resources/Subling
+        type: folder
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(HARBOR_BUNDLE_ID)
+        PRODUCT_NAME: Harbor
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: HarborTV/Resources/Info.plist
+        ENABLE_PREVIEWS: "YES"
+        OTHER_LDFLAGS: "$(inherited) -ObjC"
+schemes:
+  HarborTV:
+    build:
+      targets:
+        HarborTV: all
+    run:
+      config: Debug
+      disableMainThreadChecker: true
+      environmentVariables:
+        MTL_DEBUG_LAYER: "0"

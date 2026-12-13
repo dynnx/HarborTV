@@ -1,0 +1,380 @@
+import SwiftUI
+import Observation
+
+/// One rail as the room draws it. `items == nil` means it has not loaded yet (draw a skeleton).
+struct HomeRailSection: Identifiable {
+    let id: String
+    var title: String
+    var subtitle: String?
+    var ranked: Bool
+    var items: [MediaItem]?
+    var seeAll: Route?
+}
+
+/// Home's rows: builds the spec list for the current sources, loads rails lazily and concurrently, de-duplicates
+/// titles down the page the way upstream does, picks the hero, and keeps the last result on disk for the next launch.
+@MainActor
+@Observable
+final class HomeModel {
+    static let shared = HomeModel()
+
+    /// Rows loaded as soon as Home opens; the rest load as they scroll near.
+    static let eagerRows = 5
+    static let heroSlides = 4
+    /// The head of each row that takes part in de-duplication (upstream's FIRST_PAGE).
+    private static let dedupHead = 20
+    private static let snapshotMaxAge: TimeInterval = 48 * 60 * 60
+    private static let snapshotRows = 24
+
+    private(set) var specs: [HomeRowSpec] = []
+    private(set) var isClassic = false
+    private(set) var hero: [MediaItem] = []
+    private(set) var newEpisodes: [HomeNewEpisode] = []
+    /// True once the first rows of this build have settled (or a snapshot is on screen).
+    private(set) var hasContent = false
+    /// Every row of this build came back empty and at least one source failed.
+    private(set) var failed = false
+
+    /// Finished rails by spec id. Kept across rebuilds so the page never blanks while refreshing.
+    private var display: [String: [MediaItem]] = [:]
+    private var rankedIDs: Set<String> = []
+    private var emptyIDs: Set<String> = []
+    private var top10Title = ""
+    /// Bumped when the saved arrangement changes so `sections` recomputes.
+    private var layoutRevision = 0
+
+    @ObservationIgnored private var raw: [String: [MediaItem]] = [:]
+    @ObservationIgnored private var loading: Set<String> = []
+    @ObservationIgnored private var finalized: Set<String> = []
+    @ObservationIgnored private var seen: Set<String> = []
+    @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var heroReady = false
+    @ObservationIgnored private var hydratedHero: [String: MediaItem] = [:]
+    @ObservationIgnored private var episodesByShow: [String: [Episode]] = [:]
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var rebuildTask: Task<Void, Never>?
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var episodesTask: Task<Void, Never>?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    private init() {
+        let center = NotificationCenter.default
+        let rebuild: [Notification.Name] = [.harborSourcesChanged, .harborTrackersChanged]
+        for name in rebuild {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.scheduleRebuild() }
+            })
+        }
+        observers.append(center.addObserver(forName: .harborProfileChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.profileChanged() }
+        })
+        observers.append(center.addObserver(forName: .harborLibraryChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.scheduleNewEpisodes() }
+        })
+    }
+
+    // MARK: Output
+
+    /// Specs in the viewer's order, hidden ones included (the customizer lists these).
+    var arrangedSpecs: [HomeRowSpec] {
+        _ = layoutRevision
+        let byID = Dictionary(specs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return HomeLayout.arranged(specs.map(\.id)).compactMap { byID[$0] }
+    }
+
+    private var shownSpecs: [HomeRowSpec] {
+        let hidden = HomeLayout.hidden
+        return arrangedSpecs.filter { !hidden.contains($0.id) }
+    }
+
+    /// The rails to draw, in order. Rows known to be empty are left out.
+    var sections: [HomeRailSection] {
+        let shown = shownSpecs
+        let hideTop10 = HomeLayout.isHidden(HomeRowID.top10)
+        return shown.enumerated().compactMap { index, spec in
+            if emptyIDs.contains(spec.id) { return nil }
+            // The first row always feeds the Top 10 (upstream consumes it either way), so hiding "Top 10" hides that row.
+            let feedsTop10 = index == 0 && !isClassic && spec.kind != .ranked
+            if feedsTop10, hideTop10 { return nil }
+            let isTop10 = feedsTop10 && rankedIDs.contains(spec.id)
+            return HomeRailSection(id: spec.id, title: isTop10 ? top10Title : spec.title, subtitle: spec.subtitle,
+                                   ranked: rankedIDs.contains(spec.id), items: display[spec.id], seeAll: spec.seeAll)
+        }
+    }
+
+    func episodes(forShow id: String) -> [Episode] { episodesByShow[id] ?? [] }
+
+    // MARK: Lifecycle
+
+    /// Called when the room appears. The first call restores the snapshot and starts loading.
+    func start() {
+        guard !started else { return }
+        started = true
+        rebuild(restoringSnapshot: true)
+    }
+
+    /// Rebuild the spec list and reload. Rails on screen stay until their replacement arrives.
+    func rebuild() { rebuild(restoringSnapshot: false) }
+
+    /// The arrangement (order / hidden rows) changed: re-run de-duplication over what is loaded.
+    func layoutChanged() {
+        layoutRevision &+= 1
+        finalized = []
+        seen = Set(hero.map(\.id))
+        settle()
+        requestEager()
+    }
+
+    /// A rail (or its skeleton) scrolled near: load it and every row above it.
+    func request(_ id: String) {
+        let shown = shownSpecs
+        guard let index = shown.firstIndex(where: { $0.id == id }) else { return }
+        for spec in shown[...index] { load(spec) }
+    }
+
+    func retry() { rebuild() }
+
+    private func scheduleRebuild() {
+        guard started else { return }
+        rebuildTask?.cancel()
+        rebuildTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { self?.rebuild() }
+        }
+    }
+
+    private func profileChanged() {
+        display = [:]; rankedIDs = []; emptyIDs = []; hero = []; hydratedHero = [:]; newEpisodes = []; hasContent = false
+        guard started else { return }
+        rebuild(restoringSnapshot: true)
+    }
+
+    private func rebuild(restoringSnapshot: Bool) {
+        generation &+= 1
+        isClassic = AppSettings.shared[.homeClassicMode]
+        specs = HomeRowCatalog.specs(classic: isClassic)
+        raw = [:]; loading = []; finalized = []; seen = []; failures = 0
+        emptyIDs = []
+        failed = false
+        heroReady = isClassic
+        if isClassic { hero = [] }
+        let live = Set(specs.map(\.id))
+        display = display.filter { live.contains($0.key) }
+        if restoringSnapshot { restoreSnapshot() }
+        requestEager()
+        scheduleNewEpisodes()
+    }
+
+    private func requestEager() {
+        for spec in specs where spec.heroRank != nil { load(spec) }
+        for spec in shownSpecs.prefix(Self.eagerRows) { load(spec) }
+        if specs.isEmpty { hasContent = true }
+    }
+
+    // MARK: Loading
+
+    private func load(_ spec: HomeRowSpec) {
+        guard raw[spec.id] == nil, !loading.contains(spec.id) else { return }
+        loading.insert(spec.id)
+        let token = generation
+        Task { [weak self] in
+            var items: [MediaItem]?
+            do { items = try await spec.load() } catch { items = nil }
+            guard let self, token == self.generation else { return }
+            self.loading.remove(spec.id)
+            if items == nil { self.failures += 1 }
+            self.raw[spec.id] = items ?? []
+            self.settle()
+        }
+    }
+
+    /// Finalizes rows strictly top to bottom, so what a row drops as "already shown above" never changes afterwards.
+    private func settle() {
+        if !heroReady {
+            let sources = specs.filter { $0.heroRank != nil }
+            guard sources.allSatisfy({ raw[$0.id] != nil }) else { return }
+            pickHero(from: sources.sorted { ($0.heroRank ?? 0) < ($1.heroRank ?? 0) })
+            heroReady = true
+        }
+        let shown = shownSpecs
+        for (index, spec) in shown.enumerated() where !finalized.contains(spec.id) {
+            guard let items = raw[spec.id] else { break }
+            finalize(spec, items, isFirst: index == 0)
+        }
+        let settled = shown.prefix(Self.eagerRows).allSatisfy { finalized.contains($0.id) }
+        if settled || !display.isEmpty { hasContent = true }
+        failed = failures > 0 && display.isEmpty && loading.isEmpty && shown.prefix(Self.eagerRows).allSatisfy { raw[$0.id] != nil }
+        scheduleSave()
+    }
+
+    private func finalize(_ spec: HomeRowSpec, _ items: [MediaItem], isFirst: Bool) {
+        finalized.insert(spec.id)
+        var list: [MediaItem]
+        var ranked = spec.kind == .ranked
+        let head = Array(items.prefix(Self.dedupHead))
+        if isFirst, !isClassic, spec.kind != .ranked {
+            // The first row feeds the Top 10: ten titles the hero is not already showing.
+            let top = Array(head.filter { !seen.contains($0.id) }.prefix(10))
+            if top.count >= 10 {
+                list = top
+                ranked = true
+                top10Title = spec.title.lowercased().contains("top") ? spec.title : "Top 10 \(spec.title)"
+            } else {
+                list = Array(items.prefix(HomeRowCatalog.maximumPerRow))
+            }
+            seen.formUnion(list.map(\.id))
+        } else if isClassic || spec.noDedup {
+            list = Array(items.prefix(HomeRowCatalog.maximumPerRow))
+            if !isClassic { seen.formUnion(head.map(\.id)) }
+        } else {
+            let fresh = head.filter { !seen.contains($0.id) }
+            if fresh.count < 4 {
+                list = []
+            } else {
+                seen.formUnion(fresh.map(\.id))
+                list = fresh + items.dropFirst(Self.dedupHead).prefix(HomeRowCatalog.maximumPerRow - Self.dedupHead)
+            }
+        }
+        if list.count < spec.minimumCount { list = [] }
+        if list.isEmpty {
+            emptyIDs.insert(spec.id)
+            display[spec.id] = nil
+            rankedIDs.remove(spec.id)
+            return
+        }
+        if ranked {
+            list = list.enumerated().map { index, item in var item = item; item.rank = index + 1; return item }
+            rankedIDs.insert(spec.id)
+        } else {
+            rankedIDs.remove(spec.id)
+        }
+        emptyIDs.remove(spec.id)
+        display[spec.id] = list
+    }
+
+    // MARK: Hero
+
+    private func pickHero(from sources: [HomeRowSpec]) {
+        var picked: [MediaItem] = []
+        var ids = Set<String>()
+        func take(_ item: MediaItem) {
+            guard picked.count < Self.heroSlides, item.backdrop != nil || item.poster != nil, ids.insert(item.id).inserted else { return }
+            picked.append(item)
+        }
+        // One title from each source row first, backdrops preferred, then top up from the rows in order.
+        for spec in sources {
+            let items = raw[spec.id] ?? []
+            if let first = items.first(where: { $0.backdrop != nil && !ids.contains($0.id) }) ?? items.first(where: { !ids.contains($0.id) }) {
+                take(first)
+            }
+        }
+        for spec in sources where picked.count < Self.heroSlides {
+            for item in raw[spec.id] ?? [] { take(item) }
+        }
+        seen.formUnion(ids)
+        guard !picked.isEmpty else { return }
+        hero = picked.map { hydratedHero[$0.id] ?? $0 }
+        hydrateHero(picked)
+    }
+
+    /// Hero slides come from list endpoints (w1280 backdrops, no logo, clipped facts): fetch each title's detail so the
+    /// billboard always has original-size textless art, a logo, runtime and certification.
+    private func hydrateHero(_ picked: [MediaItem]) {
+        let token = generation
+        for item in picked where hydratedHero[item.id] == nil {
+            Task { [weak self] in
+                guard let detail = try? await MetadataService.detail(for: item) else { return }
+                guard let self, token == self.generation else { return }
+                var full = detail.item
+                full.id = item.id
+                full.poster = full.poster ?? item.poster
+                full.backdrop = full.backdrop ?? item.backdrop
+                full.overview = full.overview?.nilIfEmpty ?? item.overview
+                self.hydratedHero[item.id] = full
+                if let index = self.hero.firstIndex(where: { $0.id == item.id }) {
+                    self.hero[index] = full
+                    self.scheduleSave()
+                }
+            }
+        }
+    }
+
+    // MARK: New episodes
+
+    private func scheduleNewEpisodes() {
+        guard started else { return }
+        episodesTask?.cancel()
+        guard AppSettings.shared[.homeNewEpisodes], !HomeLayout.isHidden(HomeRowID.newEpisodes) else {
+            newEpisodes = []
+            return
+        }
+        episodesTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            let result = await HomeNewEpisodes.load()
+            guard let self, !Task.isCancelled else { return }
+            self.episodesByShow = result.episodesByShow
+            if result.cards != self.newEpisodes { self.newEpisodes = result.cards }
+        }
+    }
+
+    func refreshNewEpisodes() { scheduleNewEpisodes() }
+
+    func dismissNewEpisodes(_ keys: [String]) {
+        HomeNewEpisodes.dismiss(keys)
+        let gone = Set(keys)
+        newEpisodes.removeAll { gone.contains($0.key) }
+    }
+
+    // MARK: Snapshot
+
+    private struct Snapshot: Codable {
+        var signature: String
+        var hero: [MediaItem]
+        var rows: [String: [MediaItem]]
+        var ranked: [String]
+        var top10Title: String
+    }
+
+    private var snapshotKey: String { AppSettings.shared.profileFile("home-rows.json") }
+
+    /// What the rows depend on. A snapshot taken under other sources is not shown.
+    private var signature: String {
+        let settings = AppSettings.shared
+        return [
+            isClassic ? "classic" : "harbor",
+            MetadataService.hasTMDB ? "tmdb" : "cinemeta",
+            settings[.region], settings[.metadataLanguage],
+            specs.map(\.id).joined(separator: ","),
+        ].joined(separator: "|")
+    }
+
+    private func restoreSnapshot() {
+        guard let snapshot = DiskCache.data.load(Snapshot.self, snapshotKey, maxAge: Self.snapshotMaxAge),
+              snapshot.signature == signature, !snapshot.rows.isEmpty else { return }
+        display = snapshot.rows
+        rankedIDs = Set(snapshot.ranked)
+        top10Title = snapshot.top10Title
+        if !isClassic {
+            hero = snapshot.hero
+            for item in snapshot.hero where item.logo != nil { hydratedHero[item.id] = item }
+        }
+        hasContent = true
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, !Task.isCancelled else { return }
+            let keep = self.shownSpecs.map(\.id).filter { self.display[$0] != nil }.prefix(Self.snapshotRows)
+            guard !keep.isEmpty else { return }
+            let rows = Dictionary(uniqueKeysWithValues: keep.map { ($0, self.display[$0] ?? []) })
+            let snapshot = Snapshot(signature: self.signature, hero: self.hero, rows: rows,
+                                    ranked: keep.filter { self.rankedIDs.contains($0) }, top10Title: self.top10Title)
+            let key = self.snapshotKey
+            Task.detached(priority: .utility) { DiskCache.data.save(key, snapshot) }
+        }
+    }
+}

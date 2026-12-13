@@ -1,0 +1,7 @@
+// The app's identity. To sign with your own Apple account, don't edit this file: run ./install.sh, or create
+// Config/Local.xcconfig (git ignores it) with these two lines:
+//   DEVELOPMENT_TEAM = <your 10-character team id>
+//   HARBOR_BUNDLE_ID = <a name nobody else uses, like com.yourname.harbor>
+HARBOR_BUNDLE_ID = io.github.dynnx.harbortv
+
+#include? "Local.xcconfig"
