@@ -139,6 +139,12 @@ final class MangaTracking {
         setLink(Link(anilistID: entry.id, malID: entry.malID, title: entry.title, country: entry.country), for: mangaID)
     }
 
+    /// The paired iPhone's match for a title, unless there is one here.
+    func adopt(_ anilistID: Int, malID: Int?, title: String, for mangaID: String) {
+        if let held = links[mangaID], held.chosen || held.anilistID != nil { return }
+        setLink(Link(anilistID: anilistID, malID: malID, title: title), for: mangaID)
+    }
+
     /// One name for a series whichever source it is read from.
     func series(_ mangaID: String) -> String {
         if let id = links[mangaID]?.anilistID { return "a:\(id)" }

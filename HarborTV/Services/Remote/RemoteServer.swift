@@ -6,7 +6,7 @@ import UIKit
 /// `/remote/v1`, announced as `_harbor-link._tcp`. Runs while the app is in the foreground and the setting is on.
 ///
 /// It shares the phone page's HTTP code and nothing else: its own port, its own tokens, and no way to reach keys,
-/// addons or stream addresses.
+/// addons or stream addresses. A paired iPhone can also share its manga lists and have manga extensions installed.
 @Observable
 @MainActor
 final class RemoteServer {
@@ -176,6 +176,9 @@ final class RemoteServer {
         case "/open":
             guard request.method == .post else { return Self.wrongMethod }
             return open(body)
+        case "/manga/sync", "/manga/open", "/manga/extensions":
+            guard request.method == .post else { return Self.wrongMethod }
+            return await manga(String(route.dropFirst("/manga/".count)), body)
         default:
             return .json(404, ["error": "not-found"])
         }
@@ -188,7 +191,7 @@ final class RemoteServer {
         return RemoteDevices.device(token: header.dropFirst(7).trimmingCharacters(in: .whitespaces))
     }
 
-    private static func text(_ value: Any?, max: Int) -> String? {
+    static func text(_ value: Any?, max: Int) -> String? {
         guard let raw = value as? String else { return nil }
         let visible = String(String.UnicodeScalarView(raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
         let trimmed = visible.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -196,7 +199,7 @@ final class RemoteServer {
     }
 
     /// A finite number; JSON true and false also arrive as NSNumber and are refused.
-    private static func number(_ value: Any?) -> Double? {
+    static func number(_ value: Any?) -> Double? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite else { return nil }
         return number.doubleValue
     }
@@ -313,5 +316,26 @@ final class RemoteServer {
         let position = Self.number(body["position"]).map { max(0, $0) }
         RemoteOpener.shared.open(type: type, id: id, title: title, poster: poster, videoID: Self.text(body["videoId"], max: 300), position: position)
         return .json(202, ["accepted": true])
+    }
+
+    private func manga(_ action: String, _ body: [String: Any]) async -> PhoneLinkHTTPResponse {
+        guard AppGates.isPastGates else {
+            return .json(409, ["error": "profile", "message": "Choose a profile on the Apple TV first."])
+        }
+        // Nobody can tell which of these titles suit a child.
+        guard !ParentalGate.isActive else {
+            return .json(403, ["error": "kids", "message": "The Apple TV is on a kids profile, which doesn't take manga from an iPhone."])
+        }
+        switch action {
+        case "sync": return .json(RemoteManga.sync(body))
+        case "open":
+            guard let item = RemoteManga.Item(body) else { return .json(400, ["error": "invalid", "message": "The Apple TV can't look that title up."]) }
+            RemoteOpener.shared.open(item)
+            return .json(202, ["accepted": true])
+        default:
+            let addresses = (body["urls"] as? [Any] ?? []).compactMap { Self.text($0, max: 1000) }
+            guard !addresses.isEmpty else { return .json(400, ["error": "invalid", "message": "There is nothing to install."]) }
+            return .json(await RemoteManga.install(Array(addresses.prefix(12))))
+        }
     }
 }

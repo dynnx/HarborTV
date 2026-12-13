@@ -26,6 +26,8 @@ struct MangaSummary: Codable, Hashable, Identifiable {
     var languages: [String]?
     var anilistID: Int?
     var malID: Int?
+    /// Only in the list of followed titles.
+    var followedAt: Date?
 
     /// Every name the source gives it.
     var names: [String] { [title] + (altTitles ?? altTitle.map { [$0] } ?? []) }

@@ -24,6 +24,7 @@ final class RemoteOpener {
                 PlaybackMonitor.shared.finishOpening(error: nil)
                 // The viewer may have been sent back to "Who's watching?" while the stream was being found.
                 guard AppGates.isPastGates else { return }
+                MangaReaderWindow.shared.close()
                 PlayerPresenter.shared.play(request)
             case .failure(let reason):
                 PlaybackMonitor.shared.finishOpening(error: reason.message)
@@ -32,7 +33,32 @@ final class RemoteOpener {
         }
     }
 
-    private struct Reason: Error { var message: String }
+    /// Opens a manga chapter in the reader.
+    func open(_ manga: RemoteManga.Item) {
+        task?.cancel()
+        generation += 1
+        let run = generation, profile = AppSettings.shared.activeProfileID
+        PlaybackMonitor.shared.setOpening(title: manga.title, poster: PlaybackMonitor.publicArtwork(manga.cover))
+        RemoteOverlay.shared.showOpening(title: manga.title, poster: manga.cover)
+        task = Task { [weak self] in
+            let outcome = await RemoteManga.session(for: manga)
+            guard let self, self.generation == run, !Task.isCancelled else { return }
+            RemoteOverlay.shared.hideOpening()
+            switch outcome {
+            case .success(let session):
+                PlaybackMonitor.shared.finishOpening(error: nil)
+                guard AppGates.isPastGates, AppSettings.shared.activeProfileID == profile else { return }
+                _ = PlaybackMonitor.shared.perform("stop", value: nil, id: nil)
+                MangaReaderWindow.shared.close()
+                MangaReaderWindow.shared.open(session)
+            case .failure(let reason):
+                PlaybackMonitor.shared.finishOpening(error: reason.message)
+                RemoteOverlay.shared.show(notice: reason.message)
+            }
+        }
+    }
+
+    struct Reason: Error { var message: String }
 
     private static func prepare(type: MediaType, id: String, title: String, poster: String?, videoID: String?,
                                 position: Double?) async -> Result<PlaybackRequest, Reason> {

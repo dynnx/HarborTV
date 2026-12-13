@@ -57,7 +57,11 @@ final class MangaLibraryStore {
             // Keep the stored list small: the title page reloads the synopsis anyway.
             slim.overview = nil
             slim.genres = Array(manga.genres.prefix(4))
+            slim.followedAt = Date()
             list.insert(slim, at: 0)
+            RemoteManga.forgetRemoved(manga.id, from: .follow)
+        } else {
+            RemoteManga.noteRemoved(manga.id, from: .follow)
         }
         follows = Array(list.prefix(Self.followLimit))
         AppSettings.shared[.mangaFollows] = follows
@@ -99,6 +103,37 @@ final class MangaLibraryStore {
         history.removeAll { $0.id == mangaID || tracking.series($0.id) == series }
         AppSettings.shared[.mangaProgress] = history
         tracking.forgetCarried(series)
+        RemoteManga.noteRemoved(mangaID, from: .reading)
+    }
+
+    /// Takes over what the paired iPhone and this Apple TV agreed on. Nothing is sent to servers or lists: the device it
+    /// was read on has done that.
+    func adopt(history newHistory: [MangaProgressEntry], follows newFollows: [MangaSummary], read: [(mangaID: String, chapterID: String)]) {
+        let newHistory = Array(newHistory.sorted { $0.updatedAt > $1.updatedAt }.prefix(Self.historyLimit))
+        if newHistory != history {
+            let kept = Set(newHistory.map { MangaTracking.shared.series($0.id) })
+            for gone in history.map({ MangaTracking.shared.series($0.id) }) where !kept.contains(gone) && newHistory.count < Self.historyLimit {
+                MangaTracking.shared.forgetCarried(gone)
+            }
+            history = newHistory
+            AppSettings.shared[.mangaProgress] = history
+        }
+        let order = newFollows.enumerated().sorted {
+            let a = $0.element.followedAt ?? .distantPast, b = $1.element.followedAt ?? .distantPast
+            return a == b ? $0.offset < $1.offset : a > b
+        }
+        let newFollows = Array(order.map(\.element).prefix(Self.followLimit))
+        if newFollows != follows {
+            follows = newFollows
+            AppSettings.shared[.mangaFollows] = follows
+            NotificationCenter.default.post(name: .harborLibraryChanged, object: nil)
+        }
+        var marked = false
+        for item in read where readChapters[item.mangaID]?.contains(item.chapterID) != true {
+            readChapters[item.mangaID, default: []].insert(item.chapterID)
+            marked = true
+        }
+        if marked { saveReadMarks() }
     }
 
     // MARK: Reading record
