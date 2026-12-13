@@ -205,7 +205,8 @@ enum RemoteManga {
             return MangaReaderSession(manga: manga, chapters: chapters, chapterID: chapter.id, page: wanted.page)
         }
         let tracking = MangaTracking.shared
-        if let id = local(item.id), hasSource(id), let chapters = try? await MangaCatalog.chapters(id) {
+        // A source that sends its pages shuffled is only used for what nothing else can find.
+        if let id = local(item.id), hasSource(id), item.anilistID == nil || !MangaOrder.isShuffled(MangaID.route(id)?.server ?? ""), let chapters = try? await MangaCatalog.chapters(id) {
             if let al = item.anilistID { tracking.adopt(al, malID: item.malID, title: item.title, for: id) }
             if let session = open(MangaSummary(id: id, title: item.title, cover: item.cover), chapters) { return .success(session) }
         }
