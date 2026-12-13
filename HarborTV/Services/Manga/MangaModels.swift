@@ -2,7 +2,7 @@ import Foundation
 
 /// One manga title as shown on a card or a title page.
 ///
-/// `id` is routed: `"<serverID>::<sourceID>~<mangaID>"` for a title on a Suwayomi server, or
+/// `id` is routed: `"<serverID>::<sourceID>~<mangaID>"` for a title in a source (MangaDex, an extension or a Suwayomi server), or
 /// `"mangaupdates:<seriesID>"` for a catalogue-only ("portable") title that still has to be matched to a source.
 struct MangaSummary: Codable, Hashable, Identifiable {
     var id: String
@@ -20,7 +20,15 @@ struct MangaSummary: Codable, Hashable, Identifiable {
     var rating: Double?
     /// Name of the extension or catalogue the title came from.
     var sourceName: String?
+    /// Every other name the source knows, for matching the same series elsewhere.
+    var altTitles: [String]?
+    /// Languages the source has chapters in (MangaDex codes), when it says.
+    var languages: [String]?
+    var anilistID: Int?
+    var malID: Int?
 
+    /// Id of the source the title belongs to ("" for a catalogue-only title).
+    var sourceID: String { MangaID.route(id)?.server ?? "" }
     var isPortable: Bool { MangaID.isPortable(id) }
 
     var statusText: String? {
@@ -48,6 +56,22 @@ struct MangaChapter: Codable, Hashable, Identifiable {
     /// Read state kept by the Suwayomi server.
     var serverRead: Bool = false
     var serverPage: Int?
+    /// Set when the publisher hosts the chapter itself; it can't be opened in the reader.
+    var externalURL: String?
+
+    /// The whole chapter number trackers count in: 12 for "12.5", nil for unnumbered extras.
+    var trackedNumber: Int? { sortNumber.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } }
+    var externalSite: String? {
+        externalURL.flatMap { URL(string: $0)?.host }?.replacingOccurrences(of: "www.", with: "")
+    }
+
+    /// What the source lacks between the last chapter read and this one: "Chapters 1001–1147 aren't on this source."
+    func gap(after last: Double?) -> String? {
+        guard let last, let n = sortNumber else { return nil }
+        let from = Int(last) + 1, to = Int(n.rounded(.up)) - 1
+        guard from <= to else { return nil }
+        return from == to ? "Chapter \(from) isn't on this source." : "Chapters \(from)–\(to) aren't on this source."
+    }
 
     /// "Chapter 12" / "Chapter 12 · The Duel" / the bare title for unnumbered chapters.
     var label: String {
@@ -125,6 +149,7 @@ struct MangaCommunitySource: Codable, Hashable, Identifiable {
 
 enum MangaError: LocalizedError {
     case noSource
+    case sourceGone
     case unreachable(String)
     case server(String)
     case notFound
@@ -133,6 +158,7 @@ enum MangaError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noSource: return "No manga source is set up yet."
+        case .sourceGone: return "The source this title came from is no longer added."
         case .unreachable(let host): return "\(host) did not respond."
         case .server(let message): return message
         case .notFound: return "This title is no longer available from its source."
@@ -195,6 +221,9 @@ enum MangaLanguage {
         "fil": "Filipino",
     ]
     private static let agnostic: Set<String> = ["multi", "all"]
+
+    /// Languages offered for chapters.
+    static let chapterLanguages = ["en", "es", "es-la", "fr", "pt-br", "pt", "de", "it", "id", "vi", "tr", "pl", "ru", "uk", "ar", "th", "ja", "ko", "zh", "zh-hk"]
 
     static func name(_ code: String) -> String {
         let key = code.lowercased()

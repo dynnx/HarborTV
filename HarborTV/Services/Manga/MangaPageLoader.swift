@@ -43,13 +43,25 @@ final class MangaPageLoader: @unchecked Sendable {
             let task = Task<UIImage?, Never>.detached(priority: .userInitiated) { [session, memory] in
                 var request = URLRequest(url: ref.url)
                 for (name, value) in ref.headers { request.setValue(value, forHTTPHeaderField: name) }
+                let began = Date()
+                var bytes = 0, cached = false, result: UIImage?
+                defer {
+                    if !Task.isCancelled {
+                        MangaDexProvider.reportImage(ref.url, ok: result != nil, bytes: bytes, ms: Int(Date().timeIntervalSince(began) * 1000), cached: cached)
+                    }
+                }
                 // Extensions fetch pages lazily, so a first request can fail while the server is still downloading.
                 for attempt in 0..<2 {
                     if attempt > 0 { try? await Task.sleep(for: .milliseconds(900)) }
                     guard !Task.isCancelled, let (data, response) = try? await session.data(for: request) else { continue }
-                    if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { continue }
+                    bytes = data.count
+                    if let http = response as? HTTPURLResponse {
+                        cached = http.value(forHTTPHeaderField: "X-Cache")?.hasPrefix("HIT") ?? false
+                        guard (200..<300).contains(http.statusCode) else { continue }
+                    }
                     guard let image = Self.decode(data, maxWidth: maxWidth) else { continue }
                     memory.setObject(image, forKey: k as NSString, cost: Int(image.size.width * image.size.height * 4))
+                    result = image
                     return image
                 }
                 return nil
@@ -71,8 +83,23 @@ final class MangaPageLoader: @unchecked Sendable {
 
     func cover(for url: URL?) -> MangaPageRef? {
         guard let url else { return nil }
-        let server = MangaCatalog.servers.first { URL(string: $0.baseURL)?.host == url.host && url.absoluteString.hasPrefix($0.baseURL) }
-        return MangaPageRef(url: url, headers: server?.authHeader.map { ["Authorization": $0] } ?? [:])
+        if let server = MangaCatalog.servers.first(where: { URL(string: $0.baseURL)?.host == url.host && url.absoluteString.hasPrefix($0.baseURL) }) {
+            return MangaPageRef(url: url, headers: server.authHeader.map { ["Authorization": $0] } ?? [:])
+        }
+        guard let host = url.host, let own = AppSettings.shared[.mangaCoverHeaders][host] else { return MangaPageRef(url: url) }
+        return MangaPageRef(url: url, headers: Self.browserHeaders.merging(own) { $1 })
+    }
+
+    /// What extension sites expect of a reader.
+    static let browserHeaders = ["User-Agent": MangaScript.userAgent]
+
+    /// Remembers the headers (usually a Referer) an extension's covers are served with.
+    func keepCoverHeaders(_ headers: [String: String], for url: URL) {
+        guard let host = url.host else { return }
+        Task { @MainActor in
+            guard AppSettings.shared[.mangaCoverHeaders][host] != headers else { return }
+            AppSettings.shared[.mangaCoverHeaders][host] = headers
+        }
     }
 
     private static func decode(_ data: Data, maxWidth: CGFloat) -> UIImage? {

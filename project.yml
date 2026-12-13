@@ -29,8 +29,12 @@ targets:
       - path: HarborTV
         excludes:
           - Resources/Subling
+          - Resources/MangaExtensions
       # Subling's JavaScript, kept as a folder in the app (Services/Subling/SublingEngine.swift runs it).
       - path: HarborTV/Resources/Subling
+        type: folder
+      # What manga extensions run on (Services/Manga/Extensions/MangaScript.swift).
+      - path: HarborTV/Resources/MangaExtensions
         type: folder
     dependencies:
       - package: MPVKit

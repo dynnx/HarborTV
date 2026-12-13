@@ -2,14 +2,11 @@ import Foundation
 
 /// Everything Harbor asks of one Suwayomi server: merged popular/latest feeds across its extensions, per-extension
 /// browsing, search across extensions, title detail, chapters, page URLs and progress write-back.
-actor MangaSuwayomiProvider {
+actor MangaSuwayomiProvider: MangaSourceProvider {
     typealias Transport = MangaSuwayomiClient.Transport
     typealias BrowseKind = MangaSuwayomiClient.BrowseKind
 
-    struct Page: Sendable {
-        var items: [MangaSummary]
-        var hasNext: Bool
-    }
+    typealias Page = MangaCatalog.Page
 
     nonisolated let server: MangaServerConfig
     private let client: MangaSuwayomiClient
@@ -138,7 +135,11 @@ actor MangaSuwayomiProvider {
     // MARK: Browse
 
     /// One page (1-based) of an extension's popular, latest or search listing, or the whole of a category.
-    func browse(tag: String, kind: BrowseKind, page: Int, query: String = "", burst: Bool = false) async throws -> Page {
+    func browse(tag: String, kind: BrowseKind, page: Int, query: String) async throws -> Page {
+        try await browse(tag: tag, kind: kind, page: page, query: query, burst: false)
+    }
+
+    private func browse(tag: String, kind: BrowseKind, page: Int, query: String, burst: Bool) async throws -> Page {
         if tag.hasPrefix(Self.categoryPrefix) {
             guard page <= 1 else { return Page(items: [], hasNext: false) }
             return Page(items: try await category(String(tag.dropFirst(Self.categoryPrefix.count)), query: query), hasNext: false)
@@ -177,7 +178,7 @@ actor MangaSuwayomiProvider {
                     for source in lane {
                         var count = 0
                         for page in 1...Self.feedPages {
-                            guard let result = try? await self.browse(tag: source.id, kind: kind, page: page), !result.items.isEmpty else { break }
+                            guard let result = try? await self.browse(tag: source.id, kind: kind, page: page, query: ""), !result.items.isEmpty else { break }
                             out += result.items
                             count += result.items.count
                             if count >= perSource || !result.hasNext { break }

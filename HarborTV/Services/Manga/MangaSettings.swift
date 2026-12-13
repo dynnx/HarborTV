@@ -80,3 +80,34 @@ extension SettingKey where Value == [MangaProgressEntry] {
     /// Continue-reading history, newest first, capped by `MangaLibraryStore.historyLimit`.
     static let mangaProgress = SettingKey("manga.progress", default: [])
 }
+
+extension SettingKey where Value == String {
+    /// Language chapters are listed in, on MangaDex and extensions that offer several. Suwayomi servers decide their own.
+    static let mangaChapterLanguage = SettingKey("manga.chapterLanguage", default: "en")
+    /// The source last picked by hand on a title page; it is tried first for the next title.
+    static let mangaPreferredSource = SettingKey("manga.preferredSource", default: "")
+}
+
+extension SettingKey where Value == [String: String] {
+    /// Titles read in another language than the usual one: manga id → language code.
+    static let mangaTitleLanguages = SettingKey("manga.titleLanguages", default: [:])
+}
+
+extension SettingKey where Value == [String: [String: String]] {
+    /// Headers an extension's covers need, by image host: covers outlive the search that found them.
+    static let mangaCoverHeaders = SettingKey("manga.coverHeaders", default: [:], scope: .global)
+}
+
+extension SettingKey where Value == [MangaExtension] {
+    /// Installed extensions of the active profile. Their code is in the Caches folder (tvOS gives apps no other room for
+    /// files) and is downloaded again when tvOS clears it.
+    static let mangaExtensions = SettingKey("manga.extensions", default: [])
+}
+
+extension SettingKey where Value == Bool {
+    /// MangaDex, the source that needs no setup.
+    static let mangaUsesMangaDex = SettingKey("manga.usesMangaDex", default: true)
+    /// Smaller, recompressed pages from MangaDex.
+    static let mangaDataSaver = SettingKey("manga.dataSaver", default: false)
+    static let mangaRecommendedDismissed = SettingKey("manga.recommended.dismissed", default: false)
+}
