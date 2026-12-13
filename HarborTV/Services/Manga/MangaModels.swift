@@ -27,9 +27,10 @@ struct MangaSummary: Codable, Hashable, Identifiable {
     var anilistID: Int?
     var malID: Int?
 
+    /// Every name the source gives it.
+    var names: [String] { [title] + (altTitles ?? altTitle.map { [$0] } ?? []) }
     /// Id of the source the title belongs to ("" for a catalogue-only title).
     var sourceID: String { MangaID.route(id)?.server ?? "" }
-    var isPortable: Bool { MangaID.isPortable(id) }
 
     var statusText: String? {
         guard let status, !status.isEmpty else { return nil }
@@ -153,7 +154,6 @@ enum MangaError: LocalizedError {
     case unreachable(String)
     case server(String)
     case notFound
-    case noMatch(String)
 
     var errorDescription: String? {
         switch self {
@@ -162,7 +162,6 @@ enum MangaError: LocalizedError {
         case .unreachable(let host): return "\(host) did not respond."
         case .server(let message): return message
         case .notFound: return "This title is no longer available from its source."
-        case .noMatch(let title): return "None of your sources carries \u{201C}\(title)\u{201D}."
         }
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
-/// The manga room's single entry point: routes ids to the source that owns them, searches every source at once
-/// and resolves catalogue-only (MangaUpdates) titles to a readable copy.
+/// The way to the viewer's manga sources: routes ids to the source that owns them and keeps what they answered for a while.
+/// `MangaDirectory` is the catalogue of everything, whichever source has it.
 enum MangaCatalog {
     typealias BrowseKind = MangaSuwayomiClient.BrowseKind
 
@@ -157,31 +157,12 @@ enum MangaCatalog {
         try await provider.searchAll(query, languages: languages, adult: adult, onChunk: onChunk)
     }
 
-    /// Searches every source at once.
-    static func search(_ query: String, onChunk: @escaping @Sendable ([MangaSummary]) async -> Void) async throws {
-        let sources = sources
-        guard !sources.isEmpty else { throw MangaError.noSource }
-        let failures = await withTaskGroup(of: Error?.self) { group in
-            for source in sources {
-                group.addTask {
-                    do { try await search(query, in: source, onChunk: onChunk); return nil } catch { return error }
-                }
-            }
-            return await group.reduce(into: [Error]()) { if let error = $1 { $0.append(error) } }
-        }
-        if failures.count == sources.count, let first = failures.first { throw first }
-    }
-
     // MARK: Title
 
     private static let memo = MangaMemo()
     private static let memoTTL: TimeInterval = 20 * 60
 
     static func detail(_ id: String) async throws -> MangaSummary {
-        if let seriesID = MangaID.seriesID(id) {
-            guard let info = await MangaUpdatesClient.series(seriesID) else { throw MangaError.notFound }
-            return info.summary
-        }
         if let hit: MangaSummary = await memo.get("detail|\(id)", ttl: memoTTL) { return hit }
         guard let routed = MangaID.route(id), let provider = provider(id: routed.server) else { throw MangaError.sourceGone }
         guard let detail = try await provider.detail(local: routed.local) else { throw MangaError.notFound }
@@ -229,27 +210,7 @@ enum MangaCatalog {
         await provider.pushProgress(localChapter: routed.local, page: page, totalPages: totalPages, completed: completed)
     }
 
-    // MARK: Catalogue titles
-
-    /// Finds the copy of a MangaUpdates title in the viewer's sources: same name (or a known alternative), and the same
-    /// author when both sides name one. Returns the routed manga id.
-    static func resolve(portable id: String) async throws -> String {
-        if let hit: String = await memo.get("resolve|\(id)", ttl: memoTTL) { return hit }
-        guard let seriesID = MangaID.seriesID(id), let info = await MangaUpdatesClient.series(seriesID) else { throw MangaError.notFound }
-        guard hasSource else { throw MangaError.noSource }
-        let names = Set(([info.title] + info.altTitles).map(MangaText.name))
-        let collector = MangaChunkCollector()
-        try await search(info.title) { await collector.add($0) }
-        let authors = info.authors.map { MangaText.name($0.name) }.filter { !$0.isEmpty }
-        let match = await collector.items.first { candidate in
-            guard [candidate.title, candidate.altTitle].compactMap({ $0 }).contains(where: { names.contains(MangaText.name($0)) }) else { return false }
-            guard let author = candidate.author.map(MangaText.name), !author.isEmpty, !authors.isEmpty else { return true }
-            return authors.contains { author.contains($0) }
-        }
-        guard let match else { throw MangaError.noMatch(info.title) }
-        await memo.set("resolve|\(id)", match.id)
-        return match.id
-    }
+    // MARK: Facts
 
     /// Catalogue metadata (genres, rating, year, authors) for a source title.
     static func catalogueInfo(for title: String) async -> MangaUpdatesClient.Info? {

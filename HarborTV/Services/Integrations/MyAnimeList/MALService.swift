@@ -131,6 +131,33 @@ final class MALService {
 
     // MARK: Progress
 
+    /// Records that `chapter` of a manga was read. Never lowers existing progress, and leaves a completed entry alone.
+    /// False means try again later.
+    func markRead(malID: Int, chapter: Int, title: String) async -> Bool {
+        guard MALAPI.session != nil, chapter > 0 else { return false }
+        let profileID = AppSettings.shared.activeProfileID
+        do {
+            let info = try await MALAPI.shared.request("/manga/\(malID)?fields=num_chapters,my_list_status")
+            let total = info["num_chapters"]?.int ?? 0
+            let current = info["my_list_status"]?["num_chapters_read"]?.int ?? 0
+            let status = info["my_list_status"]?["status"]?.string
+            if status == "completed" || (current >= chapter && status == "reading") { return true }
+            let progress = max(current, total > 0 ? min(chapter, total) : chapter)
+            let completed = total > 0 && progress >= total
+            guard AppSettings.shared.activeProfileID == profileID else { return false }
+            _ = try await MALAPI.shared.request("/manga/\(malID)/my_list_status", method: "PATCH",
+                                                form: [("status", completed ? "completed" : "reading"), ("num_chapters_read", String(progress))])
+            if AppSettings.shared.activeProfileID == profileID {
+                lastUpdate = "\(title): chapter \(progress)" + (completed ? " (completed)" : "")
+            }
+            return true
+        } catch let error as AnimeListFailure where error.status == 404 {
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Records that the target's episode was watched. Never lowers existing progress, and leaves completed or
     /// rewatching entries alone. `known` is the entry from a list snapshot, when the caller already has one.
     @discardableResult

@@ -81,6 +81,7 @@ final class AniListService {
         lastUpdate = nil
         syncSummary = nil
         tracker.reset(key: nil)
+        if MALAPI.session == nil { MangaTracking.shared.forgetPending() }
     }
 
     // MARK: Progress
@@ -88,14 +89,14 @@ final class AniListService {
     /// Records that the target's episode was watched. Never lowers existing progress, and leaves completed or
     /// rewatching entries alone. `known` is the entry from a list snapshot, when the caller already has one.
     @discardableResult
-    func markWatched(_ target: AnimeListTarget, mediaID resolved: Int? = nil, known: AniListEntry? = nil) async -> AnimeListOutcome {
+    func markWatched(_ target: AnimeListTarget, mediaID resolved: Int? = nil, known: AniListProgress? = nil) async -> AnimeListOutcome {
         guard AniListAPI.session != nil, target.episode > 0 else { return .skipped }
         let profileID = AppSettings.shared.activeProfileID
         let found: Int?
         if let resolved { found = resolved } else { found = await target.anilistID() }
         guard let mediaID = found else { return .skipped }
         do {
-            let fetched: AniListEntry?
+            let fetched: AniListProgress?
             if let known { fetched = known } else { fetched = try await AniListAPI.entry(mediaID: mediaID) }
             guard let entry = fetched else { return .skipped }
             // Finished or rewatching entries are left alone: a replay must not rewrite a completed list entry.
@@ -108,10 +109,42 @@ final class AniListService {
             try await AniListAPI.save(mediaID: mediaID, progress: progress, status: completed ? "COMPLETED" : "CURRENT")
             if AppSettings.shared.activeProfileID == profileID {
                 lastUpdate = AnimeListText.note(target, progress: progress, completed: completed)
+                AniListLibrary.shared.mirror(mediaID, .anime, progress: progress, status: completed ? .completed : .current)
             }
             return .updated(progress: progress, completed: completed)
         } catch {
             return .failed
+        }
+    }
+
+    /// Records that `chapter` was read. Never lowers existing progress, and leaves finished or rereading entries alone.
+    /// False means try again later.
+    func markRead(mediaID: Int, chapter: Int, title: String) async -> Bool {
+        guard AniListAPI.session != nil, chapter > 0 else { return false }
+        let profileID = AppSettings.shared.activeProfileID
+        do {
+            let media = try await AniListAPI.graphql("""
+                query ($id: Int) { Media(id: $id, type: MANGA) { id chapters mediaListEntry { id progress status } } }
+                """, ["id": mediaID])["Media"]
+            guard let media, media["id"]?.int != nil else { return false }
+            let current = media["mediaListEntry"]?["progress"]?.int ?? 0
+            let status = media["mediaListEntry"]?["status"]?.string.flatMap(AniListStatus.init)
+            if status == .completed || status == .repeating || (status == .current && current >= chapter) { return true }
+            // Sources sometimes count extras AniList doesn't, so the total is a ceiling.
+            let total = media["chapters"]?.int ?? 0
+            let progress = max(current, total > 0 ? min(chapter, total) : chapter)
+            let completed = total > 0 && progress >= total
+            guard AppSettings.shared.activeProfileID == profileID else { return false }
+            _ = try await AniListAPI.saveEntry(mediaID: mediaID, status: completed ? .completed : .current, progress: progress, score: nil)
+            if AppSettings.shared.activeProfileID == profileID {
+                lastUpdate = "\(title): chapter \(progress)" + (completed ? " (completed)" : "")
+                AniListLibrary.shared.mirror(mediaID, .manga, progress: progress, status: completed ? .completed : .current)
+            }
+            return true
+        } catch let error as AnimeListFailure where error.status == 404 {
+            return true     // the title is gone from AniList; retrying can't help
+        } catch {
+            return false
         }
     }
 

@@ -41,6 +41,7 @@ struct MangaProgressEntry: Codable, Hashable, Identifiable {
     var updatedAt: Date
     var completed: Bool = false
 
+    var summary: MangaSummary { MangaSummary(id: id, title: title, cover: cover) }
     var fraction: Double { totalPages > 0 ? min(1, Double(page + 1) / Double(totalPages)) : 0 }
 }
 

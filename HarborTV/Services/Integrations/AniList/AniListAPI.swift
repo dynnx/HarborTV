@@ -11,8 +11,8 @@ struct AniListSession: Codable, Hashable {
     var isConnected: Bool { !accessToken.isEmpty && expiresAt > Date() }
 }
 
-/// One entry of the viewer's AniList anime list.
-struct AniListEntry: Hashable {
+/// Where the viewer stands in one anime, as the episode sync needs it. `AniListEntry` is the full list entry.
+struct AniListProgress: Hashable {
     var progress: Int
     /// "CURRENT", "COMPLETED", "REPEATING", "PLANNING", "PAUSED", "DROPPED"
     var status: String?
@@ -22,7 +22,13 @@ struct AniListEntry: Hashable {
 
 /// AniList GraphQL access for the signed-in viewer (the public catalog reads live in `AnimeAniList`).
 enum AniListAPI {
-    static let endpoint = "https://graphql.anilist.co"
+    static let endpoint: String = {
+        #if DEBUG
+        // `HARBOR_ANILIST_URL=http://127.0.0.1:8787` points every signed-in call at a stand-in server.
+        if let raw = ProcessInfo.processInfo.environment["HARBOR_ANILIST_URL"] { return raw }
+        #endif
+        return "https://graphql.anilist.co"
+    }()
     // Harbor's public AniList client, the one the desktop and iOS apps use. Its redirect is AniList's own PIN page,
     // so the token is shown to the viewer and no secret or redirect server is involved.
     static let harborClientID = "54032"
@@ -32,9 +38,17 @@ enum AniListAPI {
     // MARK: Session storage
 
     static var session: AniListSession? {
+        #if DEBUG
+        // `HARBOR_ANILIST_USER=<id>`: that user's public lists, read without an account (nothing is stored).
+        if let id = ProcessInfo.processInfo.environment["HARBOR_ANILIST_USER"].flatMap(Int.init) {
+            return AniListSession(accessToken: debugToken, userID: id, username: "Debug user", expiresAt: .distantFuture)
+        }
+        #endif
         let stored = AppSettings.shared[.aniListSession]
         return stored.isConnected ? stored : nil
     }
+
+    private static let debugToken = "debug"
 
     static func store(_ session: AniListSession?) {
         AppSettings.shared[.aniListSession] = session ?? .none
@@ -75,7 +89,8 @@ enum AniListAPI {
     static func graphql(_ query: String, _ variables: [String: Any] = [:], token: String? = nil) async throws -> JSONValue {
         let owner = token == nil ? session : nil
         guard let bearer = token ?? owner?.accessToken else { throw AnimeListFailure(status: 0, message: "AniList is not connected.") }
-        let headers = ["Authorization": "Bearer \(bearer)", "Accept": "application/json"]
+        var headers = ["Authorization": "Bearer \(bearer)", "Accept": "application/json"]
+        if bearer == debugToken { headers["Authorization"] = nil }
         let body: [String: Any] = ["query": query, "variables": variables]
         var answer = try await IntegrationHTTP.request(endpoint, method: "POST", headers: headers, body: body, timeout: 20)
         if answer.status == 429 {
@@ -103,13 +118,13 @@ enum AniListAPI {
     }
 
     /// The viewer's entry for one title and the title's episode count.
-    static func entry(mediaID: Int) async throws -> AniListEntry? {
+    static func entry(mediaID: Int) async throws -> AniListProgress? {
         let data = try await graphql("""
             query ($id: Int) { Media(id: $id, type: ANIME) { id episodes mediaListEntry { id progress status } } }
             """, ["id": mediaID])
         guard let media = data["Media"], media["id"]?.int != nil else { return nil }
         let mine = media["mediaListEntry"]
-        return AniListEntry(progress: mine?["progress"]?.int ?? 0, status: mine?["status"]?.string, total: media["episodes"]?.int)
+        return AniListProgress(progress: mine?["progress"]?.int ?? 0, status: mine?["status"]?.string, total: media["episodes"]?.int)
     }
 
     static func save(mediaID: Int, progress: Int, status: String) async throws {
@@ -121,8 +136,8 @@ enum AniListAPI {
     }
 
     /// The viewer's whole anime list by media id, so a sync asks once instead of once per title.
-    static func list(userID: Int) async throws -> [Int: AniListEntry] {
-        var out: [Int: AniListEntry] = [:]
+    static func list(userID: Int) async throws -> [Int: AniListProgress] {
+        var out: [Int: AniListProgress] = [:]
         var chunk = 1
         while chunk <= 20 {
             let data = try await graphql("""
@@ -137,7 +152,7 @@ enum AniListAPI {
             for list in collection?["lists"]?.array ?? [] {
                 for row in list["entries"]?.array ?? [] {
                     guard let id = row["mediaId"]?.int else { continue }
-                    out[id] = AniListEntry(progress: row["progress"]?.int ?? 0, status: row["status"]?.string,
+                    out[id] = AniListProgress(progress: row["progress"]?.int ?? 0, status: row["status"]?.string,
                                            total: row["media"]?["episodes"]?.int)
                 }
             }

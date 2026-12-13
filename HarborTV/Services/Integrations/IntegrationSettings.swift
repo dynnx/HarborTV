@@ -33,6 +33,11 @@ extension SettingKey where Value == Bool {
     /// Move AniList / MyAnimeList episode progress forward when an anime episode is finished.
     static let aniListSyncEnabled = SettingKey("anilist.sync", default: true)
     static let malSyncEnabled = SettingKey("mal.sync", default: true)
+    /// Move manga progress forward when a chapter is finished.
+    static let aniListMangaSyncEnabled = SettingKey("anilist.mangaSync", default: true)
+    static let malMangaSyncEnabled = SettingKey("mal.mangaSync", default: true)
+    /// Show what the AniList lists have next on Home and in the Anime and Manga rooms.
+    static let aniListOnHome = SettingKey("anilist.showOnHome", default: true)
     /// Subtitle providers (upstream defaults: OpenSubtitles v3 and addons on, Wyzie only with a key).
     static let subtitlesUseOpenSubtitles = SettingKey("subtitles.providers.opensubtitles", default: true)
     static let subtitlesUseAddons = SettingKey("subtitles.providers.addons", default: true)
@@ -63,6 +68,11 @@ extension SettingKey where Value == String {
 extension SettingKey where Value == Int {
     /// Percent of the runtime after which trackers and media servers record a title as watched (upstream default 90).
     static let trackerWatchedPercent = SettingKey("trackers.watchedPercent", default: 90)
+}
+
+extension SettingKey where Value == [String: Int] {
+    /// AniList titles taken off the Continue rows, with the progress they had: they return when it moves.
+    static let aniListHidden = SettingKey("anilist.hidden", default: [:])
 }
 
 extension Notification.Name {

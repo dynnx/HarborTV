@@ -79,7 +79,7 @@ final class MangaLibraryStore {
                                        totalPages: totalPages, updatedAt: Date(), completed: finished)
         history = Array(([entry] + history.filter { $0.id != manga.id }).prefix(Self.historyLimit))
         AppSettings.shared[.mangaProgress] = history
-        if finished { setRead(chapter.id, in: manga.id, true, push: false) }
+        if finished { setRead(chapter, of: manga, true, push: false) }
         queuePush(entry)
     }
 
@@ -91,35 +91,42 @@ final class MangaLibraryStore {
     // MARK: Read marks
 
     func isRead(_ chapter: MangaChapter, in mangaID: String) -> Bool {
-        readChapters[mangaID]?.contains(chapter.id) == true || chapter.serverRead
+        if readChapters[mangaID]?.contains(chapter.id) == true || chapter.serverRead { return true }
+        // Read somewhere else, according to AniList.
+        guard let number = chapter.sortNumber, let done = MangaTracking.shared.listProgress(mangaID) else { return false }
+        return number <= Double(done)
     }
+
+    /// Whether the mark is this Apple TV's own, so it can be taken back here.
+    func isMarkedHere(_ chapter: MangaChapter, in mangaID: String) -> Bool { readChapters[mangaID]?.contains(chapter.id) == true }
 
     func readCount(in mangaID: String, of chapters: [MangaChapter]) -> Int {
         chapters.reduce(0) { $0 + (isRead($1, in: mangaID) ? 1 : 0) }
     }
 
-    func setRead(_ chapterID: String, in mangaID: String, _ read: Bool, push: Bool = true) {
-        var set = readChapters[mangaID] ?? []
-        guard set.contains(chapterID) != read else { return }
-        if read { set.insert(chapterID) } else { set.remove(chapterID) }
-        readChapters[mangaID] = set.isEmpty ? nil : set
+    func setRead(_ chapter: MangaChapter, of manga: MangaSummary, _ read: Bool, push: Bool = true) {
+        var set = readChapters[manga.id] ?? []
+        guard set.contains(chapter.id) != read else { return }
+        if read { set.insert(chapter.id) } else { set.remove(chapter.id) }
+        readChapters[manga.id] = set.isEmpty ? nil : set
         saveReadMarks()
-        // The server only ever learns "read": un-reading stays local so another device's finished chapter survives.
-        if read, push {
-            Task { await MangaCatalog.pushProgress(chapter: chapterID, page: 0, totalPages: 0, completed: true) }
-        }
+        // Servers and lists only ever learn "read": un-reading stays local so another device's finished chapter survives.
+        guard read else { return }
+        MangaTracking.shared.finished(chapter, of: manga)
+        if push { Task { await MangaCatalog.pushProgress(chapter: chapter.id, page: 0, totalPages: 0, completed: true) } }
     }
 
     /// Marks every chapter up to and including `chapter` (in reading order) as read.
-    func markRead(through chapter: MangaChapter, of chapters: [MangaChapter], in mangaID: String) {
+    func markRead(through chapter: MangaChapter, of chapters: [MangaChapter], in manga: MangaSummary) {
         guard let end = chapters.firstIndex(where: { $0.id == chapter.id }) else { return }
-        var set = readChapters[mangaID] ?? []
+        var set = readChapters[manga.id] ?? []
         for item in chapters[...end] where set.insert(item.id).inserted && !item.serverRead {
             let id = item.id
             Task { await MangaCatalog.pushProgress(chapter: id, page: 0, totalPages: 0, completed: true) }
         }
-        readChapters[mangaID] = set
+        readChapters[manga.id] = set
         saveReadMarks()
+        MangaTracking.shared.finished(chapter, of: manga)
     }
 
     private func saveReadMarks() {
@@ -134,20 +141,45 @@ final class MangaLibraryStore {
 
     // MARK: Resume
 
-    /// The chapter and page a "Start / Continue" button should open: the chapter in progress, the one after a finished
-    /// chapter, else the first unread chapter (server progress included), else the first chapter.
-    func resumePoint(for mangaID: String, in chapters: [MangaChapter]) -> (chapter: MangaChapter, page: Int)? {
-        guard !chapters.isEmpty else { return nil }
-        if let entry = progress(for: mangaID), let index = chapters.firstIndex(where: { $0.id == entry.chapterID }) {
-            if !entry.completed { return (chapters[index], entry.page) }
-            if index + 1 < chapters.count { return (chapters[index + 1], 0) }
-            return (chapters[index], 0)
+    /// What a "Start / Continue" button opens.
+    struct Resume {
+        var chapter: MangaChapter
+        var page = 0
+        var title: String
+        /// Chapters the source lacks between the last one read and this one.
+        var gap: String?
+    }
+
+    /// The chapter in progress, the one after a finished chapter (here, in another source or on AniList, whichever is
+    /// further), else the first unread one, else the first. `chapters` are in reading order.
+    func resumePoint(for mangaID: String, in chapters: [MangaChapter]) -> Resume? {
+        guard let first = chapters.first, let last = chapters.last else { return nil }
+        func next(_ chapter: MangaChapter, after done: Double?) -> Resume {
+            let gap = chapter.gap(after: done)
+            return Resume(chapter: chapter, title: (gap == nil ? "Continue · " : "Skip to ") + chapter.shortLabel, gap: gap)
         }
-        if let next = chapters.first(where: { !isRead($0, in: mangaID) }) {
-            let page = next.serverPage ?? 0
-            return (next, next.pages > 0 ? min(page, next.pages - 1) : page)
+        let entry = progress(for: mangaID), elsewhere = MangaTracking.shared.listProgress(mangaID).map(Double.init)
+        // Read further elsewhere: pick up after the last chapter read anywhere.
+        if let elsewhere, elsewhere > entry?.chapterNumber.flatMap(Double.init) ?? 0 {
+            if let chapter = chapters.first(where: { ($0.sortNumber ?? 0) > elsewhere }) { return next(chapter, after: elsewhere) }
+            return Resume(chapter: last, title: "Read \(last.shortLabel) again")
         }
-        return (chapters[0], 0)
+        if let entry, let index = chapters.firstIndex(where: { $0.id == entry.chapterID }) {
+            let chapter = chapters[index]
+            if !entry.completed {
+                return Resume(chapter: chapter, page: entry.page,
+                              title: "Continue · \(chapter.shortLabel)" + (entry.page > 0 ? " · page \(entry.page + 1)" : ""))
+            }
+            return index + 1 < chapters.count ? next(chapters[index + 1], after: chapter.sortNumber)
+                : Resume(chapter: chapter, title: "Read \(chapter.shortLabel) again")
+        }
+        if let chapter = chapters.first(where: { !isRead($0, in: mangaID) }) {
+            let page = chapter.serverPage ?? 0
+            let started = chapter.id != first.id || page > 0
+            return Resume(chapter: chapter, page: chapter.pages > 0 ? min(page, chapter.pages - 1) : page,
+                          title: (started ? "Continue · " : "Start ") + chapter.shortLabel)
+        }
+        return Resume(chapter: first, title: "Read again")
     }
 
     // MARK: Server write-back

@@ -1,0 +1,190 @@
+import Foundation
+import Observation
+
+/// Connects a source's manga to its AniList (and MyAnimeList) entry: finished chapters move the list forward,
+/// and catalogue titles open the right title in a source.
+@MainActor
+@Observable
+final class MangaTracking {
+    static let shared = MangaTracking()
+
+    struct Link: Codable, Hashable {
+        /// nil when the viewer said this title is not on AniList.
+        var anilistID: Int?
+        var malID: Int?
+        var title: String?
+        /// Picked by hand, so a source's own id never replaces it.
+        var chosen = false
+        var at = Date()
+    }
+
+    private(set) var links: [String: Link] = [:]
+    /// Chapters finished but not yet accepted by the lists: manga id → chapter number.
+    private var pending: [String: Int] = [:]
+    @ObservationIgnored private var isRetrying = false
+    @ObservationIgnored private var pushes: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var observer: NSObjectProtocol?
+
+    private static let linkLimit = 400
+
+    private init() {
+        reload()
+        observer = NotificationCenter.default.addObserver(forName: .harborProfileChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.reload() }
+        }
+    }
+
+    private func reload() {
+        pushes.values.forEach { $0.cancel() }
+        pushes = [:]
+        links = AppSettings.shared[.mangaLinks]
+        pending = AppSettings.shared[.mangaPending]
+    }
+
+    private func setLink(_ link: Link, for mangaID: String) {
+        links[mangaID] = link
+        if links.count > Self.linkLimit {
+            // Settings have little room on tvOS. A match that wasn't made by hand is found again when it is needed.
+            let spare = links.filter { !$0.value.chosen }.sorted { $0.value.at < $1.value.at }.prefix(links.count - Self.linkLimit * 3 / 4)
+            for (id, _) in spare { links[id] = nil }
+        }
+        AppSettings.shared[.mangaLinks] = links
+    }
+
+    // MARK: Matching
+
+    func entry(for mangaID: String) -> AniListEntry? {
+        links[mangaID]?.anilistID.flatMap { AniListLibrary.shared.entry($0, .manga) }
+    }
+
+    /// Chapters read according to the list, or to the same series read from another source.
+    func listProgress(_ mangaID: String) -> Int? {
+        guard let id = links[mangaID]?.anilistID else { return nil }
+        let entry = entry(for: mangaID)
+        guard entry?.status != .repeating else { return nil }
+        var done = entry?.progress ?? 0
+        for other in MangaLibraryStore.shared.history where other.id != mangaID && links[other.id]?.anilistID == id {
+            let number = Int(other.chapterNumber.flatMap(Double.init) ?? 0)
+            done = max(done, other.completed ? number : number - 1)
+        }
+        return done > 0 ? done : nil
+    }
+
+    func choose(_ entry: AniListEntry?, for mangaID: String) {
+        setLink(Link(anilistID: entry?.id, malID: entry?.malID, title: entry?.title, chosen: true), for: mangaID)
+    }
+
+    /// MangaDex names the AniList entry itself. Other sources are matched by exact name only: a near miss would
+    /// write progress to somebody else's series.
+    @discardableResult
+    func link(_ manga: MangaSummary) async -> Link? { try? await match(manga) }
+
+    /// nil when AniList has nothing by that name; throws when it couldn't be asked.
+    private func match(_ manga: MangaSummary) async throws -> Link? {
+        if let held = links[manga.id], held.chosen || held.anilistID != nil { return held }
+        let profile = AppSettings.shared.activeProfileID
+        var manga = manga
+        // Titles reopened from the reading history carry only a name.
+        if manga.sourceID == MangaDexProvider.sourceID, manga.anilistID == nil, manga.malID == nil {
+            manga = try await MangaCatalog.detail(manga.id)
+        }
+        var found: Link?
+        if let id = manga.anilistID {
+            found = Link(anilistID: id, malID: manga.malID, title: manga.title)
+        } else {
+            let hits = try await AniListAPI.search(manga.title, .manga)
+            if let hit = hits.first(where: { manga.malID != nil ? $0.malID == manga.malID : $0.matches(title: manga.title) }) {
+                found = Link(anilistID: hit.id, malID: hit.malID, title: hit.title)
+            } else if let mal = manga.malID {
+                found = Link(anilistID: nil, malID: mal, title: manga.title)
+            }
+        }
+        guard let found else { return nil }
+        guard AppSettings.shared.activeProfileID == profile else { throw CancellationError() }
+        setLink(found, for: manga.id)
+        return found
+    }
+
+    /// The same series in the sources it was already read or followed in; the latest read first.
+    func known(_ anilistID: Int) -> [MangaSummary] {
+        let library = MangaLibraryStore.shared
+        let sources = Set(MangaCatalog.sources.map(\.id))
+        return (library.history.map(\.summary) + library.follows).filter { links[$0.id]?.anilistID == anilistID && sources.contains($0.sourceID) }
+    }
+
+    /// Ties a source's title to the AniList entry it was found for.
+    func attach(_ entry: AniListEntry, to mangaID: String) {
+        if let held = links[mangaID], held.chosen || held.anilistID != nil { return }
+        setLink(Link(anilistID: entry.id, malID: entry.malID, title: entry.title), for: mangaID)
+    }
+
+    /// AniList's page for a source's title, when it has one.
+    func listing(for manga: MangaSummary) async -> AniListEntry? {
+        guard let id = await link(manga)?.anilistID else { return nil }
+        if let mine = AniListLibrary.shared.entry(id, .manga) { return mine }
+        return try? await AniListAPI.media(id, .manga)
+    }
+
+    // MARK: Progress
+
+    private var writesAniList: Bool { AniListAPI.session != nil && AppSettings.shared[.aniListMangaSyncEnabled] }
+    private var writesMAL: Bool { MALAPI.session != nil && AppSettings.shared[.malMangaSyncEnabled] }
+
+    /// A chapter was finished or marked read. Several in a row become one write, for the furthest.
+    func finished(_ chapter: MangaChapter, of manga: MangaSummary) {
+        guard writesAniList || writesMAL, let number = chapter.trackedNumber else { return }
+        pending[manga.id] = max(pending[manga.id] ?? 0, number)
+        AppSettings.shared[.mangaPending] = pending
+        pushes[manga.id]?.cancel()
+        pushes[manga.id] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            // From here on the write finishes even if the next chapter is marked meanwhile.
+            self?.pushes[manga.id] = nil
+            await self?.push(manga)
+        }
+    }
+
+    private func push(_ manga: MangaSummary) async {
+        guard let number = pending[manga.id] else { return }
+        let profile = AppSettings.shared.activeProfileID
+        let link: Link?
+        do { link = try await match(manga) } catch { return }   // offline: stays queued
+        func isCurrent() -> Bool { AppSettings.shared.activeProfileID == profile }
+        var accepted = true
+        if let id = link?.anilistID, isCurrent(), writesAniList {
+            accepted = await AniListService.shared.markRead(mediaID: id, chapter: number, title: manga.title)
+        }
+        if let id = link?.malID, isCurrent(), writesMAL {
+            accepted = await MALService.shared.markRead(malID: id, chapter: number, title: manga.title) && accepted
+        }
+        if accepted, isCurrent(), pending[manga.id] == number {
+            pending[manga.id] = nil
+            AppSettings.shared[.mangaPending] = pending
+        }
+    }
+
+    /// Sends what couldn't be sent before (offline, or the service was down).
+    func retryPending() async {
+        guard !pending.isEmpty, writesAniList || writesMAL, !isRetrying else { return }
+        isRetrying = true
+        defer { isRetrying = false }
+        let known = Dictionary(MangaLibraryStore.shared.history.map { ($0.id, $0.summary) }, uniquingKeysWith: { a, _ in a })
+        for id in Array(pending.keys) {
+            if let manga = known[id] ?? links[id].map({ MangaSummary(id: id, title: $0.title ?? "") }) { await push(manga) }
+        }
+    }
+
+    func forgetPending() {
+        pending = [:]
+        AppSettings.shared[.mangaPending] = [:]
+    }
+}
+
+extension SettingKey where Value == [String: MangaTracking.Link] {
+    static let mangaLinks = SettingKey("manga.links", default: [:])
+}
+
+extension SettingKey where Value == [String: Int] {
+    static let mangaPending = SettingKey("manga.pending", default: [:])
+}
