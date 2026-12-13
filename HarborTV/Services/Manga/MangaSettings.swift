@@ -74,6 +74,21 @@ extension SettingKey where Value == Bool {
     static let mangaSyncProgress = SettingKey("manga.syncProgress", default: true)
 }
 
+extension SettingKey where Value == Bool {
+    /// Cut the blank border off pages.
+    static let mangaCropMargins = SettingKey("manga.reader.crop", default: false)
+    /// Space between the pages of a long strip.
+    static let mangaPageGap = SettingKey("manga.reader.gap", default: false)
+}
+
+extension SettingKey where Value == Double {
+    /// 0…1.
+    static let mangaDim = SettingKey("manga.reader.dim", default: 0)
+    static let mangaWarmth = SettingKey("manga.reader.warmth", default: 0)
+    /// Points per second.
+    static let mangaScrollSpeed = SettingKey("manga.reader.scrollSpeed", default: 110)
+}
+
 extension SettingKey where Value == [MangaSummary] {
     /// Followed titles (kept small: id, title, cover and a few facts each).
     static let mangaFollows = SettingKey("manga.follows", default: [])

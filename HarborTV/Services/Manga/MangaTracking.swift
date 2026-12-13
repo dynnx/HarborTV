@@ -64,12 +64,26 @@ final class MangaTracking {
         guard let id = links[mangaID]?.anilistID else { return nil }
         let entry = entry(for: mangaID)
         guard entry?.status != .repeating else { return nil }
-        var done = entry?.progress ?? 0
+        var done = max(entry?.progress ?? 0, AppSettings.shared[.mangaCarried]["a:\(id)"] ?? 0)
         for other in MangaLibraryStore.shared.history where other.id != mangaID && links[other.id]?.anilistID == id {
             let number = Int(other.chapterNumber.flatMap(Double.init) ?? 0)
             done = max(done, other.completed ? number : number - 1)
         }
         return done > 0 ? done : nil
+    }
+
+    /// How far a series was read in a source it has since been moved from, or on the paired iPhone.
+    func noteRead(_ number: Int, series: String) {
+        var carried = AppSettings.shared[.mangaCarried]
+        guard number > carried[series] ?? 0 else { return }
+        // Settings have little room on tvOS.
+        if carried.count >= 300 { carried.keys.sorted().prefix(60).forEach { carried[$0] = nil } }
+        carried[series] = number
+        AppSettings.shared[.mangaCarried] = carried
+    }
+    /// Reading starts over: what another source had read no longer counts.
+    func forgetCarried(_ series: String) {
+        if AppSettings.shared[.mangaCarried][series] != nil { AppSettings.shared[.mangaCarried][series] = nil }
     }
 
     func choose(_ entry: AniListEntry?, for mangaID: String) {
@@ -126,12 +140,21 @@ final class MangaTracking {
     }
 
     /// One name for a series whichever source it is read from.
-    func series(_ mangaID: String) -> String { links[mangaID]?.anilistID.map { "a:\($0)" } ?? mangaID }
+    func series(_ mangaID: String) -> String {
+        if let id = links[mangaID]?.anilistID { return "a:\(id)" }
+        // Followed from the catalogue, before any source was picked.
+        return mangaID.hasPrefix("anilist-") ? "a:" + mangaID.dropFirst("anilist-".count) : mangaID
+    }
     func country(_ mangaID: String) -> String? { links[mangaID]?.country }
 
     /// AniList's page for a source's title, when it has one.
     func listing(for manga: MangaSummary) async -> AniListEntry? {
         guard let id = await link(manga)?.anilistID else { return nil }
+        return await Self.full(id)
+    }
+
+    /// Everything AniList says about a title, from the viewer's list when it is there.
+    static func full(_ id: Int) async -> AniListEntry? {
         if let mine = AniListLibrary.shared.entry(id, .manga) { return mine }
         return try? await AniListAPI.media(id, .manga)
     }
@@ -198,4 +221,8 @@ extension SettingKey where Value == [String: MangaTracking.Link] {
 
 extension SettingKey where Value == [String: Int] {
     static let mangaPending = SettingKey("manga.pending", default: [:])
+    /// Series → chapter read up to somewhere else than in the source it is read from now.
+    static let mangaCarried = SettingKey("manga.carried", default: [:])
+    /// Chapters finished per day ("2026-12-13"), for the last months.
+    static let mangaReadingLog = SettingKey("manga.readingLog", default: [:])
 }

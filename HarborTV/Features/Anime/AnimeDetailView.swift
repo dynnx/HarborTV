@@ -17,6 +17,9 @@ struct AnimeDetailView: View {
         self.item = item
     }
 
+    /// The manga the anime was made from.
+    @State private var source: AniListEntry?
+
     var body: some View {
         Group {
             if let detail = model.detail, let playItem = model.playItem {
@@ -34,6 +37,12 @@ struct AnimeDetailView: View {
         }
         .ignoresSafeArea(edges: .top)
         .task { await model.load(item) }
+        .task(id: model.playItem?.id) {
+            source = nil
+            guard let playItem = model.playItem, AppGates.roomAllowed(.manga),
+                  let id = await AnimeListTarget(item: playItem, episode: nil)?.anilistID() else { return }
+            source = try? await AniListAPI.mangaSource(ofAnime: id)
+        }
     }
 
     private func page(_ detail: AnimeDetail, _ playItem: MediaItem) -> some View {
@@ -174,6 +183,10 @@ struct AnimeDetailView: View {
                     })
                 } label: { Label(mine?.progressText ?? "AniList", systemImage: mine?.status?.symbol ?? "plus.circle") }
                     .buttonStyle(HarborButtonStyle(.secondary))
+            }
+
+            if let source {
+                Button { navigate(.mangaListing(source)) } label: { Label("Read manga", systemImage: "book.pages") }.buttonStyle(HarborButtonStyle(.secondary))
             }
 
             if let trailer = detail.trailerYouTubeID?.nilIfEmpty {

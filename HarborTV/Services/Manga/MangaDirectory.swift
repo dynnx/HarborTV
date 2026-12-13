@@ -44,10 +44,25 @@ struct MangaFilter: Hashable, Identifiable {
     var title: String
     var symbol: String?
     var sort = "POPULARITY_DESC"
-    var genre: String?
+    /// A title has to have all of them.
+    var genres: [String] = []
     var country: String?
     var recent = false
+    /// "FINISHED" or "RELEASING".
+    var status: String?
+    /// Average score out of 100.
+    var minScore = 0
     var id: String { title }
+    var cacheKey: String { ([title, sort, country ?? "", status ?? "", "\(minScore)"] + genres).joined(separator: "-").replacingOccurrences(of: "/", with: "_") }
+
+    static let genreNames = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological",
+                             "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"]
+    static let sorts: [(title: String, value: String)] = [("Most popular", "POPULARITY_DESC"), ("Trending now", "TRENDING_DESC"), ("Best rated", "SCORE_DESC"),
+                                                          ("Most loved", "FAVOURITES_DESC"), ("Newest", "START_DATE_DESC")]
+    /// Put together on the filter screen.
+    static let custom = MangaFilter(title: "Filters")
+    var isCustom: Bool { title == Self.custom.title }
+    var customCount: Int { genres.count + (country == nil ? 0 : 1) + (status == nil ? 0 : 1) + (minScore == 0 ? 0 : 1) }
 
     static let popular = MangaFilter(title: "Popular", symbol: "flame")
     static let all: [MangaFilter] = [
@@ -58,7 +73,7 @@ struct MangaFilter: Hashable, Identifiable {
         .init(title: "Manhwa", country: "KR"),
         .init(title: "Manhua", country: "CN"),
     ] + ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life",
-         "Sports", "Supernatural", "Thriller"].map { .init(title: $0, genre: $0) }
+         "Sports", "Supernatural", "Thriller"].map { .init(title: $0, genres: [$0]) }
 }
 
 /// Every manga there is: AniList's catalogue together with what only the viewer's sources have.
@@ -157,7 +172,7 @@ final class MangaDirectoryModel {
     }
 
     private func browse(_ filter: MangaFilter, _ run: Int) async {
-        let key = "manga-directory-" + filter.title
+        let key = "manga-directory-" + filter.cacheKey
         // What was here last time, while the current list loads.
         items = (DiskCache.data.load([AniListEntry].self, key, maxAge: 30 * 86_400) ?? []).map(MangaItem.listed)
         do {
@@ -218,6 +233,7 @@ final class MangaSourcesModel {
             case .looking: return "Looking…"
             case .missing: return "Doesn't have it"
             case .failed: return "Not answering"
+            case .found where MangaOrder.isShuffled(id): return "Pages out of order"
             case .found(_, let count, let latest, let code):
                 let language = AppSettings.shared[.mangaChapterLanguage] == "en" ? "" : MangaLanguage.name(code) + " · "
                 return language + (count == 1 ? "1 chapter" : "\(count) chapters") + (latest > 0 ? " · up to \(latest.formatted(.number.grouping(.never)))" : "")
@@ -231,7 +247,10 @@ final class MangaSourcesModel {
 
     /// A source in the viewer's language has answered.
     var hasOwnLanguage: Bool {
-        rows.contains { if case .found(_, _, _, let code) = $0.state { return Self.matches(code, AppSettings.shared[.mangaChapterLanguage]) } else { return false } }
+        rows.contains { row in
+            guard case .found(_, _, _, let code) = row.state, !MangaOrder.isShuffled(row.id) else { return false }
+            return Self.matches(code, AppSettings.shared[.mangaChapterLanguage])
+        }
     }
     var isSettled: Bool { !rows.contains { $0.state == .looking } }
 
@@ -290,8 +309,10 @@ final class MangaSourcesModel {
             guard case .found(let manga, let count, let latest, let code) = row.state else { return nil }
             return (row.id, manga, count, latest.rounded(.down), Self.matches(code, wanted))
         }
-        let mine = all.filter(\.mine)
-        let found = mine.isEmpty ? all : mine
+        let ordered = all.filter { !MangaOrder.isShuffled($0.id) }
+        let sound = ordered.isEmpty ? all : ordered
+        let mine = sound.filter(\.mine)
+        let found = mine.isEmpty ? sound : mine
         let latest = found.map(\.latest).max() ?? 0
         let current = found.filter { $0.latest >= latest }
         let most = current.map(\.chapters).max() ?? 0

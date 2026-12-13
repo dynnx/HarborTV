@@ -17,13 +17,14 @@ struct MangaRecommendation: Identifiable, Hashable {
     var icon: String { Self.repository + iconFile }
 
     static let all: [MangaRecommendation] = [
-        .init(id: "atsumaru", name: "Atsumaru", pitch: "The best all-rounder: a huge library, and the fastest to load.",
-              languages: "English", path: "src/manga/atsumaru/manifest.json", iconFile: "public/atsumaru.ico"),
-        .init(id: "dipland-mangafire", name: "MangaFire", pitch: "The one for other languages. Follows your chapter language.",
+        .init(id: "dipland-mangafire", name: "MangaFire", pitch: "The best all-rounder: a huge library, in your chapter language.",
               languages: "English, French, Spanish, Portuguese, Japanese", path: "src/manga/mangafire/manifest.json", iconFile: "public/mangafire.png"),
-        .init(id: "chikari", name: "Chikari", pitch: "Sharp covers and pages. A good backup for the other two.",
+        .init(id: "chikari", name: "Chikari", pitch: "Sharp covers and pages. A good backup for MangaFire.",
               languages: "English", path: "src/manga/chikari/manifest.json", iconFile: "public/chikari.png"),
     ]
+
+    /// Installed by some on an earlier recommendation, until its site began to send every chapter's pages shuffled.
+    static let shuffled: Set<String> = [MangaExtensions.prefix + "atsumaru"]
 }
 
 /// Adds recommendations and remembers whether the suggestion was turned down.

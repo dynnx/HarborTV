@@ -10,6 +10,7 @@ struct MangaRoomView: View {
     @FocusState private var focusedAction: Action?
 
     private enum Action: Hashable { case search, sources }
+    @State private var isRolling = false
 
     init() {}
 
@@ -19,11 +20,13 @@ struct MangaRoomView: View {
                 MangaHero(manga: highlighted ?? model.items.first?.summary, eyebrow: highlighted == nil ? "Manga" : nil)
                 actions
                 MangaRecommendedCard()
+                MangaUpdatesRail(onFocus: highlight)
                 ContinueReadingRow(onFocus: highlight)
                 if !library.follows.isEmpty {
                     MangaRail(title: "Following", subtitle: "\(library.follows.count)", items: library.follows.map(MangaItem.title), onFocus: highlight)
                 }
                 planned
+                picks
                 filters
                 listing
             }
@@ -34,6 +37,11 @@ struct MangaRoomView: View {
         .task {
             model.loadIfNeeded()
             await AniListLibrary.shared.refreshIfStale()
+            await MangaPicks.shared.refresh()
+            #if DEBUG
+            if let count = ProcessInfo.processInfo.environment["HARBOR_MANGA_NEWS"].flatMap(Int.init) { await MangaUpdates.shared.debugForget(count) }
+            #endif
+            await MangaUpdates.shared.checkIfStale()
         }
         .onReceive(NotificationCenter.default.publisher(for: .harborProfileChanged)) { _ in highlighted = nil; model.reload() }
     }
@@ -56,6 +64,10 @@ struct MangaRoomView: View {
             Button { navigate(.mangaSources) } label: { Label("Sources", systemImage: "books.vertical") }
                 .buttonStyle(HarborButtonStyle(.secondary))
                 .focused($focusedAction, equals: .sources)
+            if !library.history.isEmpty {
+                Button { navigate(.mangaHistory) } label: { Label("Your reading", systemImage: "clock") }
+                    .buttonStyle(HarborButtonStyle(.secondary))
+            }
         }
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
@@ -70,11 +82,44 @@ struct MangaRoomView: View {
         }
     }
 
+    @ViewBuilder
+    private var picks: some View {
+        let picks = MangaPicks.shared.entries
+        if !picks.isEmpty {
+            MangaRail(title: "Picked for you", subtitle: "Liked by readers of what you read", items: picks.prefix(24).map(MangaItem.listed), onFocus: highlight)
+        }
+    }
+
+    /// Opens a well-liked title that isn't on the viewer's lists, from what the filter covers.
+    private func surprise() {
+        guard !isRolling else { return }
+        isRolling = true
+        Task {
+            defer { isRolling = false }
+            var filter = model.filter
+            filter.minScore = max(filter.minScore, 73)
+            filter.sort = "POPULARITY_DESC"
+            let mine = Set(AniListLibrary.shared.manga.map(\.id) + library.history.compactMap { MangaTracking.shared.links[$0.id]?.anilistID })
+            // A narrow filter may have a single page.
+            for page in [Int.random(in: 1...12), 1] {
+                let found = (try? await AniListAPI.mangaPage(filter, page: page))?.entries ?? []
+                if let pick = found.filter({ !mine.contains($0.id) && $0.mediaStatus != "NOT_YET_RELEASED" }).randomElement() {
+                    return navigate(.mangaListing(pick))
+                }
+            }
+        }
+    }
+
     private var filters: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        let count = model.filter.isCustom ? model.filter.customCount : 0
+        return VStack(alignment: .leading, spacing: 18) {
             RowHeader(title: "All manga")
             ScrollView(.horizontal) {
                 HStack(spacing: 14) {
+                    Chip(title: count > 0 ? "Filters · \(count)" : "Filters", symbol: "slider.horizontal.3", selected: model.filter.isCustom) {
+                        navigate(.mangaFilters(model.filter) { model.select($0) })
+                    }
+                    Chip(title: isRolling ? "Picking…" : "Surprise me", symbol: "dice", action: surprise)
                     ForEach(MangaFilter.all) { filter in
                         Chip(title: filter.title, symbol: filter.symbol, selected: model.filter == filter) { model.select(filter) }
                     }

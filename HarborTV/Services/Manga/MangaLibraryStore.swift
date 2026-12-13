@@ -50,7 +50,8 @@ final class MangaLibraryStore {
     }
 
     func setFollowing(_ manga: MangaSummary, _ following: Bool) {
-        var list = follows.filter { $0.id != manga.id }
+        let tracking = MangaTracking.shared, series = tracking.series(manga.id)
+        var list = follows.filter { $0.id != manga.id && tracking.series($0.id) != series }
         if following {
             var slim = manga
             // Keep the stored list small: the title page reloads the synopsis anyway.
@@ -81,8 +82,14 @@ final class MangaLibraryStore {
         let entry = MangaProgressEntry(id: manga.id, title: manga.title, cover: manga.cover, chapterID: chapter.id,
                                        chapterNumber: chapter.number, chapterLabel: chapter.label, page: clamped,
                                        totalPages: totalPages, updatedAt: Date(), completed: finished)
-        history = Array(([entry] + history.filter { $0.id != manga.id }).prefix(Self.historyLimit))
+        // One entry per series, where it was read last; what was finished in the other source stays counted.
+        let tracking = MangaTracking.shared, series = tracking.series(manga.id)
+        for other in history where other.id != manga.id && tracking.series(other.id) == series {
+            if let number = other.chapterNumber.flatMap(Double.init) { tracking.noteRead(other.completed ? Int(number) : Int(number) - 1, series: series) }
+        }
+        history = Array(([entry] + history.filter { $0.id != manga.id && tracking.series($0.id) != series }).prefix(Self.historyLimit))
         AppSettings.shared[.mangaProgress] = history
+        if finished, readChapters[manga.id]?.contains(chapter.id) != true { logFinished() }
         if finished { setRead(chapter, of: manga, true, push: false) }
         queuePush(entry)
     }
@@ -91,6 +98,31 @@ final class MangaLibraryStore {
         let tracking = MangaTracking.shared, series = tracking.series(mangaID)
         history.removeAll { $0.id == mangaID || tracking.series($0.id) == series }
         AppSettings.shared[.mangaProgress] = history
+        tracking.forgetCarried(series)
+    }
+
+    // MARK: Reading record
+
+    static func dayKey(_ date: Date) -> String {
+        let day = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", day.year ?? 0, day.month ?? 0, day.day ?? 0)
+    }
+
+    private func logFinished() {
+        var log = AppSettings.shared[.mangaReadingLog]
+        log[Self.dayKey(Date()), default: 0] += 1
+        if log.count > 120 { log.keys.sorted().prefix(log.count - 120).forEach { log[$0] = nil } }
+        AppSettings.shared[.mangaReadingLog] = log
+    }
+
+    /// Days in a row with a finished chapter, up to today or yesterday.
+    var readingStreak: Int {
+        let log = AppSettings.shared[.mangaReadingLog], calendar = Calendar.current
+        var day = Date(), count = 0
+        func back() { day = calendar.date(byAdding: .day, value: -1, to: day) ?? .distantPast }
+        if log[Self.dayKey(day)] == nil { back() }
+        while log[Self.dayKey(day)] != nil { count += 1; back() }
+        return count
     }
 
     // MARK: Read marks

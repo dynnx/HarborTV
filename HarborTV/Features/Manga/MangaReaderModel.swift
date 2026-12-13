@@ -20,8 +20,8 @@ final class MangaReaderModel {
     enum Phase: Equatable { case loading, ready, failed(String) }
     private enum Landing { case page(Int), first, last, resume }
 
-    let manga: MangaSummary
-    let chapters: [MangaChapter]
+    private(set) var manga: MangaSummary
+    private(set) var chapters: [MangaChapter]
 
     private(set) var chapterIndex: Int
     private(set) var pages: [MangaPageRef] = []
@@ -41,6 +41,16 @@ final class MangaReaderModel {
     /// Switching direction in a manhwa or manhua is for this reading only: they read left to right, unlike the usual setting.
     var rtl: Bool { didSet { if !MangaLayout.readsLeftToRight(manga.id) { AppSettings.shared[.mangaReaderRTL] = rtl } } }
     var autoNext: Bool { didSet { AppSettings.shared[.mangaAutoNextChapter] = autoNext } }
+    /// Cut the blank border off pages.
+    var crop: Bool { didSet { AppSettings.shared[.mangaCropMargins] = crop; remeasure() } }
+    var hasGap: Bool { didSet { AppSettings.shared[.mangaPageGap] = hasGap; relayoutStrip() } }
+    var dim: Double { didSet { AppSettings.shared[.mangaDim] = dim } }
+    var warmth: Double { didSet { AppSettings.shared[.mangaWarmth] = warmth } }
+    var scrollSpeed: Double { didSet { AppSettings.shared[.mangaScrollSpeed] = scrollSpeed } }
+    /// The strip moves by itself.
+    private(set) var isScrolling = false
+    /// Lasts until the reader closes: nothing is kept here or sent to a list or server.
+    var isPrivate = false
     var singleCover: Bool { didSet { AppSettings.shared[.mangaSingleCover] = singleCover } }
 
     @ObservationIgnored private var stripWidth: CGFloat = 1100
@@ -64,6 +74,11 @@ final class MangaReaderModel {
         rtl = settings[.mangaReaderRTL] && !MangaLayout.readsLeftToRight(session.manga.id)
         autoNext = settings[.mangaAutoNextChapter]
         singleCover = settings[.mangaSingleCover]
+        crop = settings[.mangaCropMargins]
+        hasGap = settings[.mangaPageGap]
+        dim = settings[.mangaDim]
+        warmth = settings[.mangaWarmth]
+        scrollSpeed = settings[.mangaScrollSpeed]
         open(chapterIndex, landing: session.page.map(Landing.page) ?? .resume)
     }
 
@@ -140,7 +155,71 @@ final class MangaReaderModel {
         flash(chapters[chapterIndex].label)
     }
 
+    func openChapter(_ index: Int) {
+        guard index != chapterIndex || phase != .ready else { return }
+        open(index, landing: .resume)
+    }
+
+    /// The source is known to send pages in the wrong order.
+    var isShuffled: Bool { MangaOrder.isShuffled(manga.sourceID) }
+
+    /// Goes on in another source, at the same chapter.
+    func move(to other: MangaSummary) async {
+        // A place in shuffled pages means nothing elsewhere.
+        let number = chapter?.sortNumber, at = isShuffled ? 0 : page
+        loadTask?.cancel()
+        phase = .loading
+        do {
+            let list = try await MangaCatalog.chapters(other.id).filter { $0.externalURL == nil }
+            guard !list.isEmpty else { throw MangaError.server("That source lists no chapters for this title.") }
+            let same = number.flatMap { n in list.firstIndex { $0.sortNumber == n } }
+            let near = number.flatMap { n in list.firstIndex { ($0.sortNumber ?? -1) > n } }
+            manga = other
+            chapters = list
+            // The same chapter is cut into about as many pages everywhere.
+            open(same ?? near ?? 0, landing: same == nil ? .first : .page(at))
+        } catch { phase = .failed(error.localizedDescription) }
+    }
+
+    // MARK: Scrolling by itself
+
+    func setScrolling(_ on: Bool) {
+        guard on != isScrolling, !on || mode == .strip else { return }
+        isScrolling = on
+        // Nobody touches the remote meanwhile, and the screen saver must not take that for an empty room.
+        UIApplication.shared.isIdleTimerDisabled = on
+    }
+
+    /// Where the moving strip has got to.
+    func scrolled(to y: CGFloat) {
+        guard mode == .strip, phase == .ready else { return }
+        stripAnimated = false
+        stripY = clampStrip(y)
+        syncStripPage()
+    }
+
+    func scrolledToEnd() {
+        guard isScrolling else { return }
+        if autoNext, hasNextChapter { openNextChapter() } else { setScrolling(false); chapterEnd() }
+    }
+
     // MARK: Layout facts
+
+    static let gap: CGFloat = 28
+
+    /// Cropped pages have other shapes: measure them anew, keeping the page.
+    private func remeasure() {
+        aspects = [:]
+        preloading = []
+        warmedNextChapter = nil
+        relayoutStrip()
+    }
+
+    private func relayoutStrip() {
+        stripAnimated = false
+        stripY = clampStrip(stripTop(of: page))
+        positionChanged()
+    }
 
     /// Changes the layout of this title, for good.
     func pick(_ new: MangaReaderMode) {
@@ -177,7 +256,7 @@ final class MangaReaderModel {
         stripY = clampStrip(stripTop(of: page))
     }
 
-    func stripHeight(of index: Int) -> CGFloat { stripWidth * (aspects[index] ?? Self.unknownAspect) }
+    func stripHeight(of index: Int) -> CGFloat { stripWidth * (aspects[index] ?? Self.unknownAspect) + (hasGap ? Self.gap : 0) }
 
     private func stripTop(of index: Int) -> CGFloat {
         (0..<max(0, min(index, pages.count))).reduce(0) { $0 + stripHeight(of: $1) }
@@ -226,6 +305,7 @@ final class MangaReaderModel {
 
     func move(_ direction: MoveCommandDirection) {
         guard phase == .ready else { return }
+        setScrolling(false)
         switch (mode, direction) {
         case (.strip, .down): scrollStrip(forward: true)
         case (.strip, .up): scrollStrip(forward: false)
@@ -306,6 +386,7 @@ final class MangaReaderModel {
     }
 
     private func modeChanged(from old: MangaReaderMode) {
+        if mode != .strip { setScrolling(false) }
         guard old != mode, phase == .ready else { return }
         if mode == .double { page = spread(containing: page).first ?? page }
         stripAnimated = false
@@ -318,19 +399,19 @@ final class MangaReaderModel {
     private func positionChanged() {
         guard phase == .ready, let chapter else { return }
         let furthest = mode == .double ? (spread(containing: page).last ?? page) : page
-        MangaLibraryStore.shared.record(manga: manga, chapter: chapter, page: furthest, totalPages: pages.count)
+        if !isPrivate { MangaLibraryStore.shared.record(manga: manga, chapter: chapter, page: furthest, totalPages: pages.count) }
         preload(from: furthest)
     }
 
     private func preload(from index: Int) {
         let wanted = (max(0, index - 1)...min(pages.count - 1, index + Self.preloadAhead)).filter { aspects[$0] == nil && !preloading.contains($0) }
-        let chapterID = chapter?.id
+        let chapterID = chapter?.id, crop = crop
         for i in wanted {
             preloading.insert(i)
             let ref = pages[i]
             Task { [weak self] in
-                let image = await MangaPageLoader.shared.load(ref)
-                guard let self, self.chapter?.id == chapterID else { return }
+                let image = await MangaPageLoader.shared.load(ref, crop: crop)
+                guard let self, self.chapter?.id == chapterID, self.crop == crop else { return }
                 self.preloading.remove(i)
                 if let image { self.setAspect(i, size: image.size) }
             }
@@ -342,7 +423,7 @@ final class MangaReaderModel {
             warmedNextChapter = next
             Task.detached(priority: .utility) {
                 guard let refs = try? await MangaCatalog.pages(chapter: next) else { return }
-                MangaPageLoader.shared.prefetch(Array(refs.prefix(3)))
+                MangaPageLoader.shared.prefetch(Array(refs.prefix(3)), crop: crop)
             }
         }
     }
@@ -357,6 +438,7 @@ final class MangaReaderModel {
     }
 
     func close() {
+        setScrolling(false)
         loadTask?.cancel()
         MangaLibraryStore.shared.flush()
     }

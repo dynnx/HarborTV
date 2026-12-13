@@ -7,7 +7,11 @@ struct MangaReaderHUD: View {
     @Environment(\.theme) private var theme
     @FocusState private var focused: Control?
 
-    private enum Control: Hashable { case mode, retry }
+    @State private var section = Section.main
+    @State private var sources = MangaSourcesModel()
+
+    private enum Control: Hashable { case mode, retry, done, chapter(String) }
+    private enum Section { case main, chapters, sources, comfort }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,45 +59,33 @@ struct MangaReaderHUD: View {
                         .font(.harborCaption).monospacedDigit().foregroundStyle(.white.opacity(0.65))
                 }
             }
-            ScrollView(.horizontal) {
+            if model.isShuffled, section == .main {
                 HStack(spacing: 20) {
-                    if isFailed {
-                        Button { model.retry(); model.hudVisible = false } label: { Label("Try again", systemImage: "arrow.clockwise") }
-                            .buttonStyle(HarborButtonStyle(.primary, compact: true))
-                            .focused($focused, equals: .retry)
-                    }
-                    Button { model.pick(next(after: model.mode)) } label: { Label(model.mode.title, systemImage: model.mode.symbol) }
-                        .buttonStyle(HarborButtonStyle(.secondary, compact: true))
-                        .focused($focused, equals: .mode)
-                    if model.mode != .strip {
-                        Button { model.rtl.toggle() } label: {
-                            Label(model.rtl ? "Right to left" : "Left to right", systemImage: model.rtl ? "arrow.left" : "arrow.right")
-                        }
-                        .buttonStyle(HarborButtonStyle(.secondary, compact: true))
-                    }
-                    if model.mode == .double {
-                        Button { model.singleCover.toggle() } label: {
-                            Label(model.singleCover ? "Cover alone" : "Cover paired", systemImage: "rectangle.portrait.lefthalf.inset.filled")
-                        }
-                        .buttonStyle(HarborButtonStyle(.secondary, compact: true))
-                    }
-                    Button { model.autoNext.toggle() } label: {
-                        Label(model.autoNext ? "Auto next chapter" : "Ask before next chapter", systemImage: "forward.end")
-                    }
-                    .buttonStyle(HarborButtonStyle(.secondary, compact: true))
-                    Button { model.openPreviousChapter() } label: { Label("Previous chapter", systemImage: "chevron.left") }
-                        .buttonStyle(HarborButtonStyle(.ghost, compact: true))
-                        .disabled(!model.hasPreviousChapter)
-                    Button { model.openNextChapter() } label: { Label("Next chapter", systemImage: "chevron.right") }
-                        .buttonStyle(HarborButtonStyle(.ghost, compact: true))
-                        .disabled(!model.hasNextChapter)
-                    Button(action: close) { Label("Close reader", systemImage: "xmark") }
-                        .buttonStyle(HarborButtonStyle(.ghost, compact: true))
+                    Image(systemName: "shuffle").foregroundStyle(theme.accent)
+                    Text("\(MangaCatalog.source(model.manga.sourceID)?.name ?? "This source") sends pages out of order. Pick another under Source.")
+                        .font(.harborLabel).foregroundStyle(.white)
                 }
-                .padding(.horizontal, Metrics.gutter)
-                .padding(.vertical, 24)
             }
-            .scrollClipDisabled()
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 20) {
+                        switch section {
+                        case .main: mainButtons
+                        case .chapters: chapterButtons
+                        case .sources: sourceButtons
+                        case .comfort: comfortButtons
+                        }
+                    }
+                    .padding(.horizontal, Metrics.gutter)
+                    .padding(.vertical, 24)
+                }
+                .scrollClipDisabled()
+                .frame(height: 120)
+                .onChange(of: section) { _, now in
+                    guard now == .chapters, let id = model.chapter?.id else { return }
+                    proxy.scrollTo(id, anchor: .center)
+                }
+            }
             .padding(.horizontal, -Metrics.gutter)
             .padding(.vertical, -24)
             Text(hint).font(.harborTiny).foregroundStyle(.white.opacity(0.5))
@@ -103,7 +95,134 @@ struct MangaReaderHUD: View {
         .focusSection()
     }
 
+    private func show(_ next: Section) {
+        section = next
+        switch next {
+        case .main: focused = isFailed ? .retry : .mode
+        case .chapters: focused = model.chapter.map { .chapter($0.id) }
+        default: focused = .done
+        }
+    }
+
+    @ViewBuilder
+    private var mainButtons: some View {
+        if isFailed {
+            Button { model.retry(); model.hudVisible = false } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                .buttonStyle(HarborButtonStyle(.primary, compact: true))
+                .focused($focused, equals: .retry)
+        }
+        Button { model.pick(next(after: model.mode)) } label: { Label(model.mode.title, systemImage: model.mode.symbol) }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            .focused($focused, equals: .mode)
+        if model.mode != .strip {
+            Button { model.rtl.toggle() } label: {
+                Label(model.rtl ? "Right to left" : "Left to right", systemImage: model.rtl ? "arrow.left" : "arrow.right")
+            }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        }
+        if model.mode == .double {
+            Button { model.singleCover.toggle() } label: {
+                Label(model.singleCover ? "Cover alone" : "Cover paired", systemImage: "rectangle.portrait.lefthalf.inset.filled")
+            }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        }
+        if model.mode == .strip {
+            Button { model.hudVisible = false; model.setScrolling(true) } label: { Label("Scroll by itself", systemImage: "play.fill") }
+                .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        }
+        Button { show(.chapters) } label: { Label("Chapters", systemImage: "list.bullet") }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        if MangaCatalog.sources.count > 1 {
+            Button { show(.sources) } label: { Label("Source", systemImage: "books.vertical") }
+                .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        }
+        Button { show(.comfort) } label: { Label("Look", systemImage: "sun.min") }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        Button { model.autoNext.toggle() } label: {
+            Label(model.autoNext ? "Auto next chapter" : "Ask before next chapter", systemImage: "forward.end")
+        }
+        .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        Button { model.openPreviousChapter() } label: { Label("Previous chapter", systemImage: "chevron.left") }
+            .buttonStyle(HarborButtonStyle(.ghost, compact: true))
+            .disabled(!model.hasPreviousChapter)
+        Button { model.openNextChapter() } label: { Label("Next chapter", systemImage: "chevron.right") }
+            .buttonStyle(HarborButtonStyle(.ghost, compact: true))
+            .disabled(!model.hasNextChapter)
+        Button(action: close) { Label("Close reader", systemImage: "xmark") }
+            .buttonStyle(HarborButtonStyle(.ghost, compact: true))
+    }
+
+    private var doneButton: some View {
+        Button { show(.main) } label: { Label("Done", systemImage: "chevron.left") }
+            .buttonStyle(HarborButtonStyle(.primary, compact: true))
+            .focused($focused, equals: .done)
+    }
+
+    @ViewBuilder
+    private var chapterButtons: some View {
+        doneButton
+        ForEach(Array(model.chapters.enumerated()), id: \.element.id) { index, chapter in
+            Button {
+                model.openChapter(index)
+                model.hudVisible = false
+            } label: {
+                if MangaLibraryStore.shared.isRead(chapter, in: model.manga.id) { Label(chapter.shortLabel, systemImage: "checkmark") } else { Text(chapter.shortLabel) }
+            }
+            .buttonStyle(ChipButtonStyle(selected: index == model.chapterIndex))
+            .focused($focused, equals: .chapter(chapter.id))
+            .id(chapter.id)
+        }
+    }
+
+    /// Goes on reading the same chapter from another source.
+    @ViewBuilder
+    private var sourceButtons: some View {
+        doneButton.task {
+            guard sources.rows.isEmpty else { return }
+            let tracking = MangaTracking.shared, manga = model.manga
+            let listing = await tracking.listing(for: manga) ?? AniListEntry(id: 0, kind: .manga, title: manga.title, altTitles: manga.altTitles ?? [])
+            await sources.load(listing, known: [manga] + (listing.id > 0 ? tracking.known(listing.id) : []))
+            if listing.id > 0 { for hit in sources.rows.compactMap(\.hit) { tracking.attach(listing, to: hit.id) } }
+        }
+        if sources.rows.isEmpty { ProgressView() }
+        ForEach(sources.rows) { row in
+            Button {
+                guard let hit = row.hit, hit.id != model.manga.id else { return }
+                model.hudVisible = false
+                Task { await model.move(to: hit) }
+            } label: { Text("\(row.source.name) · \(row.status)") }
+                .buttonStyle(ChipButtonStyle(selected: row.id == model.manga.sourceID))
+                .disabled(row.hit == nil)
+        }
+    }
+
+    @ViewBuilder
+    private var comfortButtons: some View {
+        doneButton
+        Button { model.dim = step(model.dim) } label: { Label("Dim: \(level(model.dim))", systemImage: "sun.min") }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        Button { model.warmth = step(model.warmth) } label: { Label("Warmth: \(level(model.warmth))", systemImage: "flame") }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        Button { model.crop.toggle() } label: { Label(model.crop ? "Blank borders cut" : "Cut blank borders", systemImage: "crop") }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        if model.mode == .strip {
+            Button { model.hasGap.toggle() } label: { Label(model.hasGap ? "Gap between pages" : "No gap between pages", systemImage: "rectangle.split.1x2") }
+                .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            Button { model.scrollSpeed = Self.speeds[((Self.speeds.firstIndex { $0 >= model.scrollSpeed } ?? 0) + 1) % Self.speeds.count] } label: {
+                Label("Scroll speed: \((Self.speeds.firstIndex { $0 >= model.scrollSpeed } ?? 0) + 1)", systemImage: "speedometer")
+            }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        }
+        Button { model.isPrivate.toggle() } label: { Label(model.isPrivate ? "Private: not kept" : "Private reading", systemImage: model.isPrivate ? "eye.slash.fill" : "eye.slash") }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+    }
+
+    private static let speeds: [Double] = [50, 80, 110, 150, 200, 260]
+    private func step(_ value: Double) -> Double { value >= 0.99 ? 0 : min(1, (value * 4).rounded() / 4 + 0.25) }
+    private func level(_ value: Double) -> String { value == 0 ? "off" : "\(Int((value * 100).rounded()))%" }
+
     private var hint: String {
+        if section == .comfort, model.isPrivate { return "Private reading lasts until you close the reader. Nothing is kept here or sent to your lists." }
         switch model.mode {
         case .strip: return "Up and down scroll · Left and right jump a page · Play/Pause or Back hides this menu"
         default: return "\(model.rtl ? "Left" : "Right") turns to the next page · Play/Pause or Back hides this menu"

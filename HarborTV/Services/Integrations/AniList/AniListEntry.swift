@@ -216,7 +216,14 @@ extension AniListAPI {
         if let filter {
             arguments.append("isAdult: false")
             add("sort", "[MediaSort]", "sort", .array([.string(filter.sort)]))
-            if let genre = filter.genre { add("genre", "String", "genre", .string(genre)) }
+            if !filter.genres.isEmpty { add("genre_in", "[String]", "genres", .array(filter.genres.map(JSONValue.string))) }
+            if let status = filter.status { add("status", "MediaStatus", "status", .string(status)) }
+            if filter.minScore > 0 { add("averageScore_greater", "Int", "score", .number(Double(filter.minScore - 1))) }
+            if filter.sort == "START_DATE_DESC" {
+                // The newest that is out, not what was announced for years from now.
+                let today = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date())
+                add("startDate_lesser", "FuzzyDateInt", "now", .number(Double((today.year ?? 2026) * 10_000 + (today.month ?? 1) * 100 + (today.day ?? 1) + 1)))
+            }
             if let country = filter.country { add("countryOfOrigin", "CountryCode", "country", .string(country)) }
             if filter.recent {
                 let year = Calendar(identifier: .gregorian).component(.year, from: Date()) - 1

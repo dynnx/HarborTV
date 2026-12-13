@@ -24,6 +24,7 @@ struct MangaReaderView: View {
             ZStack {
                 Color(red: 0.043, green: 0.043, blue: 0.051).ignoresSafeArea()
                 content(geo.size)
+                comfort
                 pageCatcher
                 if let toast = model.toast, !model.hudVisible { toastView(toast) }
                 if model.hudVisible {
@@ -44,7 +45,19 @@ struct MangaReaderView: View {
         .animation(.easeOut(duration: 0.2), value: model.toast)
     }
 
+    /// Softer light for a dark room, over the pages only.
+    private var comfort: some View {
+        ZStack {
+            if model.warmth > 0 { Color(red: 1, green: 1 - 0.28 * model.warmth, blue: 1 - 0.62 * model.warmth).blendMode(.multiply) }
+            if model.dim > 0 { Color.black.opacity(model.dim * 0.8) }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     private func toggleHUD() {
+        model.setScrolling(false)
         model.hudVisible.toggle()
         focus = model.hudVisible ? .hud : .page
     }
@@ -119,7 +132,7 @@ struct MangaReaderPage: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        MangaRemoteImage(ref: model.pages.indices.contains(index) ? model.pages[index] : nil, contentMode: .fit,
+        MangaRemoteImage(ref: model.pages.indices.contains(index) ? model.pages[index] : nil, contentMode: .fit, crop: model.crop,
                          onLoad: { model.setAspect(index, size: $0) }) { failed in
             VStack(spacing: 14) {
                 if failed {
@@ -134,6 +147,69 @@ struct MangaReaderPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+}
+
+/// Moves the scroll view it sits in at an even pace. Animating `stripY` would redraw the whole strip for every step.
+private struct MangaAutoScroller: UIViewRepresentable {
+    var isOn: Bool
+    /// Points per second.
+    var speed: Double
+    var moved: (CGFloat) -> Void
+    var reachedEnd: () -> Void
+
+    final class Driver: UIView {
+        var speed = 0.0
+        var moved: (CGFloat) -> Void = { _ in }
+        var reachedEnd: () -> Void = {}
+        private var link: CADisplayLink?
+        private var rest = 0.0
+        private var told = 0.0
+
+        func set(on: Bool) {
+            if on, link == nil {
+                link = CADisplayLink(target: self, selector: #selector(step))
+                // Gives a new chapter a moment to be seen before it moves.
+                told = CACurrentMediaTime() + 0.8
+                link?.add(to: .main, forMode: .common)
+            } else if !on, link != nil {
+                link?.invalidate()
+                link = nil
+            }
+        }
+
+        private var scrollView: UIScrollView? {
+            var view = superview
+            while let here = view { if let scroll = here as? UIScrollView { return scroll }; view = here.superview }
+            return nil
+        }
+
+        @objc private func step(_ link: CADisplayLink) {
+            guard let scroll = scrollView, link.timestamp > told - 0.5 else { return }
+            rest += speed * (link.targetTimestamp - link.timestamp)
+            // Whole pixels only, carrying the remainder, or slow speeds would never move.
+            let pixel = 1 / max(1, scroll.traitCollection.displayScale), move = (rest / pixel).rounded(.down) * pixel
+            guard move > 0 else { return }
+            rest -= move
+            let bottom = scroll.contentSize.height - scroll.bounds.height
+            guard scroll.contentOffset.y < bottom - 0.5 else { reachedEnd(); return }
+            scroll.contentOffset.y = min(bottom, scroll.contentOffset.y + move)
+            if link.timestamp > told {
+                told = link.timestamp + 0.5
+                moved(scroll.contentOffset.y)
+            }
+        }
+
+        override func willMove(toWindow window: UIWindow?) { if window == nil { set(on: false) } }
+    }
+
+    func makeUIView(context: Context) -> Driver { let view = Driver(); view.isUserInteractionEnabled = false; return view }
+    func updateUIView(_ view: Driver, context: Context) {
+        view.speed = speed
+        view.moved = moved
+        view.reachedEnd = reachedEnd
+        view.set(on: isOn)
+    }
+    static func dismantleUIView(_ view: Driver, coordinator: ()) { view.set(on: false) }
 }
 
 /// The long strip: every page at the strip width, stacked. Scrolling is driven by the model (`stripY`), not by focus.
@@ -152,10 +228,15 @@ private struct MangaStripPages: View {
                     Group {
                         if model.isNear(index) { MangaReaderPage(model: model, index: index) } else { Color.clear }
                     }
+                    .padding(.bottom, model.hasGap ? MangaReaderModel.gap : 0)
                     .frame(width: width, height: model.stripHeight(of: index))
                 }
             }
             .frame(maxWidth: .infinity)
+            .background(alignment: .top) {
+                MangaAutoScroller(isOn: model.isScrolling, speed: model.scrollSpeed, moved: { model.scrolled(to: $0) }, reachedEnd: { model.scrolledToEnd() })
+                    .frame(width: 1, height: 1)
+            }
         }
         .scrollIndicators(.hidden)
         .scrollPosition($position)
@@ -166,6 +247,8 @@ private struct MangaStripPages: View {
             position.scrollTo(y: model.stripY)
         }
         .onChange(of: model.stripY) { _, y in
+            // The scroller is already there.
+            if model.isScrolling { return }
             if model.stripAnimated, !AppSettings.shared[.reduceMotion] {
                 withAnimation(.easeInOut(duration: 0.32)) { position.scrollTo(y: y) }
             } else {

@@ -29,14 +29,15 @@ final class MangaPageLoader: @unchecked Sendable {
         session = URLSession(configuration: config)
     }
 
-    private func key(_ url: URL, _ maxWidth: CGFloat) -> String { "\(url.absoluteString)#\(Int(maxWidth))" }
+    private func key(_ url: URL, _ maxWidth: CGFloat, _ crop: Bool) -> String { "\(url.absoluteString)#\(Int(maxWidth))\(crop ? "c" : "")" }
 
-    func cached(_ ref: MangaPageRef, maxWidth: CGFloat = pageWidth) -> UIImage? {
-        memory.object(forKey: key(ref.url, maxWidth) as NSString)
+    func cached(_ ref: MangaPageRef, maxWidth: CGFloat = pageWidth, crop: Bool = false) -> UIImage? {
+        memory.object(forKey: key(ref.url, maxWidth, crop) as NSString)
     }
 
-    func load(_ ref: MangaPageRef, maxWidth: CGFloat = pageWidth) async -> UIImage? {
-        let k = key(ref.url, maxWidth)
+    /// `crop` cuts the blank border off a page.
+    func load(_ ref: MangaPageRef, maxWidth: CGFloat = pageWidth, crop: Bool = false) async -> UIImage? {
+        let k = key(ref.url, maxWidth, crop)
         if let hit = memory.object(forKey: k as NSString) { return hit }
         let (task, isNew): (Task<UIImage?, Never>, Bool) = lock.withLock {
             if let running = inFlight[k] { return (running, false) }
@@ -59,7 +60,8 @@ final class MangaPageLoader: @unchecked Sendable {
                         cached = http.value(forHTTPHeaderField: "X-Cache")?.hasPrefix("HIT") ?? false
                         guard (200..<300).contains(http.statusCode) else { continue }
                     }
-                    guard let image = Self.decode(data, maxWidth: maxWidth) else { continue }
+                    guard let whole = Self.decode(data, maxWidth: maxWidth) else { continue }
+                    let image = crop ? Self.cropped(whole) : whole
                     memory.setObject(image, forKey: k as NSString, cost: Int(image.size.width * image.size.height * 4))
                     result = image
                     return image
@@ -75,9 +77,9 @@ final class MangaPageLoader: @unchecked Sendable {
     }
 
     /// Warm the cache for pages the reader is about to show.
-    func prefetch(_ refs: [MangaPageRef], maxWidth: CGFloat = pageWidth) {
-        for ref in refs where cached(ref, maxWidth: maxWidth) == nil {
-            Task.detached(priority: .utility) { _ = await self.load(ref, maxWidth: maxWidth) }
+    func prefetch(_ refs: [MangaPageRef], maxWidth: CGFloat = pageWidth, crop: Bool = false) {
+        for ref in refs where cached(ref, maxWidth: maxWidth, crop: crop) == nil {
+            Task.detached(priority: .utility) { _ = await self.load(ref, maxWidth: maxWidth, crop: crop) }
         }
     }
 
@@ -123,11 +125,45 @@ final class MangaPageLoader: @unchecked Sendable {
     }
 }
 
+extension MangaPageLoader {
+    /// The page without its blank border: rows and columns from each edge that are all the corner's colour, up to a fifth.
+    static func cropped(_ image: UIImage) -> UIImage {
+        guard let cg = image.cgImage, cg.width > 100, cg.height > 100 else { return image }
+        let w = 160, h = min(1200, max(1, cg.height * w / cg.width))
+        var pixels = [UInt8](repeating: 0, count: w * h)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        // Only paper-white and black borders: anything else is art.
+        let blank = Int(pixels[0])
+        guard drawn, blank > 225 || blank < 30 else { return image }
+        func isBlank(_ i: Int) -> Bool { abs(Int(pixels[i]) - blank) < 22 }
+        func row(_ y: Int) -> Bool { (0..<w).allSatisfy { isBlank(y * w + $0) } }
+        func column(_ x: Int) -> Bool { (0..<h).allSatisfy { isBlank($0 * w + x) } }
+        var top = 0, bottom = 0, left = 0, right = 0
+        while top < h / 5, row(top) { top += 1 }
+        while bottom < h / 5, row(h - 1 - bottom) { bottom += 1 }
+        while left < w / 5, column(left) { left += 1 }
+        while right < w / 5, column(w - 1 - right) { right += 1 }
+        guard top + bottom + left + right > 4 else { return image }
+        let sx = CGFloat(cg.width) / CGFloat(w), sy = CGFloat(cg.height) / CGFloat(h)
+        // A hair of the border stays, so nothing touches the edge.
+        func keep(_ n: Int) -> CGFloat { CGFloat(max(0, n - 1)) }
+        let rect = CGRect(x: keep(left) * sx, y: keep(top) * sy, width: CGFloat(cg.width) - (keep(left) + keep(right)) * sx,
+                          height: CGFloat(cg.height) - (keep(top) + keep(bottom)) * sy).integral
+        return cg.cropping(to: rect).map { UIImage(cgImage: $0) } ?? image
+    }
+}
+
 /// An image fetched through `MangaPageLoader`.
 struct MangaRemoteImage<Placeholder: View>: View {
     let ref: MangaPageRef?
     var maxWidth: CGFloat = MangaPageLoader.pageWidth
     var contentMode: ContentMode = .fit
+    var crop = false
     /// Reports the decoded size once, so the reader can lay pages out by their real aspect.
     var onLoad: ((CGSize) -> Void)? = nil
     @ViewBuilder var placeholder: (_ failed: Bool) -> Placeholder
@@ -147,16 +183,16 @@ struct MangaRemoteImage<Placeholder: View>: View {
                 placeholder(failed)
             }
         }
-        .task(id: ref) {
+        .task(id: "\(ref?.url.absoluteString ?? "")\(crop)") {
             guard let ref else { image = nil; return }
-            if let hit = MangaPageLoader.shared.cached(ref, maxWidth: maxWidth) {
+            if let hit = MangaPageLoader.shared.cached(ref, maxWidth: maxWidth, crop: crop) {
                 image = hit
                 onLoad?(hit.size)
                 return
             }
             image = nil
             failed = false
-            let loaded = await MangaPageLoader.shared.load(ref, maxWidth: maxWidth)
+            let loaded = await MangaPageLoader.shared.load(ref, maxWidth: maxWidth, crop: crop)
             guard !Task.isCancelled else { return }
             image = loaded
             failed = loaded == nil

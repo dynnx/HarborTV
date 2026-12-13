@@ -197,6 +197,7 @@ enum MangaCatalog {
         guard let routed = MangaID.route(id), let provider = provider(id: routed.server) else { throw MangaError.sourceGone }
         let pages = try await provider.pages(localChapter: routed.local)
         if !pages.isEmpty { await memo.set("pages|\(id)", pages) }
+        await MainActor.run { MangaOrder.note(pages.map(\.url), from: routed.server) }
         return pages
     }
 

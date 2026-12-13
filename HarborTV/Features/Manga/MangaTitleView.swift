@@ -14,7 +14,9 @@ struct MangaTitleView: View {
     @State private var chapters: [MangaChapter] = []
     @State private var isLoading = true
     @State private var error: String?
-    @State private var newestFirst = true
+    @State private var extras: MangaExtras?
+    @State private var extrasFailed = false
+    @State private var tab = Tab.chapters
     @State private var refreshing = false
     @State private var library = MangaLibraryStore.shared
     @Environment(\.navigate) private var navigate
@@ -22,18 +24,19 @@ struct MangaTitleView: View {
     @FocusState private var focus: Field?
 
     private enum Field: Hashable { case primary }
+    private enum Tab: Hashable { case chapters, about }
     private var tracking: MangaTracking { .shared }
 
     init(manga: MangaSummary) {
         start = manga
         // A title followed from the catalogue belongs to no source yet.
-        _picked = State(initialValue: manga.sourceID.isEmpty ? nil : manga)
+        _picked = State(initialValue: manga.sourceID.isEmpty || MangaOrder.isShuffled(manga.sourceID) ? nil : manga)
     }
 
     init(entry: AniListEntry) {
         start = nil
         _listing = State(initialValue: entry)
-        _picked = State(initialValue: MangaTracking.shared.known(entry.id).first)
+        _picked = State(initialValue: MangaTracking.shared.known(entry.id).first { !MangaOrder.isShuffled($0.sourceID) })
     }
 
     /// Until a source is found, what the catalogue says stands in.
@@ -72,9 +75,19 @@ struct MangaTitleView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 40) {
                 header
-                MangaSourcesSection(model: sources, picked: picked?.sourceID, title: current.title, pick: pick)
-                officialLinks
-                if picked != nil { chapterSection }
+                HStack(spacing: 16) {
+                    Chip(title: "Chapters", symbol: "list.bullet", selected: tab == .chapters) { tab = .chapters }
+                    Chip(title: "About", symbol: "info.circle", selected: tab == .about) { tab = .about }
+                }
+                .padding(.horizontal, Metrics.gutter)
+                .focusSection()
+                switch tab {
+                case .chapters:
+                    MangaSourcesSection(model: sources, picked: picked?.sourceID, title: current.title, pick: pick)
+                    if picked != nil { chapterSection }
+                case .about:
+                    MangaAboutSection(listing: listing, extras: extras, failed: extrasFailed) { Task { await loadExtras() } }
+                }
             }
             .padding(.top, 50)
             .padding(.bottom, 80)
@@ -82,11 +95,12 @@ struct MangaTitleView: View {
         .defaultFocus($focus, .primary)
         .task(id: picked?.id) { await load() }
         .task(id: sourceIDs) { await findSources() }
+        .task(id: listing?.id) { await loadExtras() }
         .task(id: current.title) { if info == nil, !current.title.isEmpty { info = await MangaCatalog.catalogueInfo(for: current.title) } }
         .onChange(of: tracking.links[manga.id]) { _, link in
             // Matched to another title by hand: the page is about that one now.
             guard start != nil, let picked, link?.chosen == true, link?.anilistID != listing?.id else { return }
-            Task { listing = await tracking.listing(for: picked) }
+            Task { extras = nil; listing = await tracking.listing(for: picked) }
         }
     }
 
@@ -157,6 +171,9 @@ struct MangaTitleView: View {
                 }
                 .buttonStyle(HarborButtonStyle(.secondary))
             }
+            if let anime = extras?.adaptation {
+                Button { navigate(.aniListTitle(anime)) } label: { Label("Watch anime", systemImage: "play.tv") }.buttonStyle(HarborButtonStyle(.secondary))
+            }
             if chapters.count > 1, library.progress(for: manga.id) != nil, let first = chapters.first(where: { $0.externalURL == nil }) {
                 Button { open(first, page: 0) } label: { Label("Start over", systemImage: "arrow.counterclockwise") }
                     .buttonStyle(HarborButtonStyle(.ghost))
@@ -223,30 +240,6 @@ struct MangaTitleView: View {
         }
     }
 
-    @ViewBuilder
-    private var officialLinks: some View {
-        let links = (listing ?? tracking.entry(for: manga.id))?.officialLinks ?? []
-        if !links.isEmpty {
-            VStack(alignment: .leading, spacing: 18) {
-                RowHeader(title: "Read officially", subtitle: "Opens on your phone")
-                ScrollView(.horizontal) {
-                    HStack(spacing: 16) {
-                        ForEach(links) { link in
-                            Chip(title: link.site, symbol: "qrcode") {
-                                navigate(.webLink(link.site, "Scan this with your phone to read \(current.title) there.", url: link.url))
-                            }
-                        }
-                    }
-                    .padding(.horizontal, Metrics.gutter)
-                    .padding(.vertical, 14)
-                }
-                .scrollClipDisabled()
-                .padding(.vertical, -14)
-            }
-            .focusSection()
-        }
-    }
-
     // MARK: Chapters
 
     private var languages: [String] { current.languages ?? [] }
@@ -267,23 +260,11 @@ struct MangaTitleView: View {
     }
 
     private var chapterList: some View {
-        let read = library.readCount(in: manga.id, of: chapters)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 20) {
-                Text("Chapters").font(.harborRowTitle).foregroundStyle(theme.ink)
-                Text("\(read) of \(chapters.count) read").font(.harborCaption).foregroundStyle(theme.inkSubtle)
-                Spacer()
-                if languages.count > 1 { languageMenu }
-                Chip(title: newestFirst ? "Newest first" : "Oldest first", symbol: "arrow.up.arrow.down") { newestFirst.toggle() }
-                Chip(title: refreshing ? "Checking…" : "Check for new chapters", symbol: "arrow.clockwise") { Task { await refresh() } }
-            }
-            .focusSection()
-            LazyVStack(spacing: 10) {
-                ForEach(newestFirst ? chapters.reversed() : chapters) { chapterRow($0) }
-            }
-            .focusSection()
+        MangaChapterList(manga: current, chapters: chapters, resumeID: resume?.chapter.id, refreshing: refreshing, refresh: { Task { await refresh() } },
+                         open: { open($0, page: $1) }) {
+            if languages.count > 1 { languageMenu }
         }
-        .padding(.horizontal, Metrics.gutter)
+        .id(manga.id)
     }
 
     private var languageMenu: some View {
@@ -300,43 +281,6 @@ struct MangaTitleView: View {
             }
         } label: { Label(MangaLanguage.name(selected), systemImage: "globe") }
             .buttonStyle(ChipButtonStyle())
-    }
-
-    private func chapterRow(_ chapter: MangaChapter) -> some View {
-        let subject = current
-        let isRead = library.isRead(chapter, in: subject.id)
-        let reading = library.progress(for: subject.id).flatMap { $0.chapterID == chapter.id && !$0.completed ? $0 : nil }
-        return Button { open(chapter, page: reading?.page) } label: {
-            ListRowLabel(symbol: chapter.externalURL != nil ? "qrcode" : isRead ? "checkmark.circle.fill" : (reading != nil ? "bookmark.fill" : "circle"),
-                         title: chapter.label, detail: facts(of: chapter),
-                         value: reading.map { "Page \($0.page + 1) of \($0.totalPages)" } ?? (isRead ? "Read" : nil))
-        }
-        .buttonStyle(ListRowButtonStyle(selected: reading != nil))
-        .contextMenu {
-            if !isRead {
-                Button { library.setRead(chapter, of: subject, true) } label: { Label("Mark as read", systemImage: "checkmark.circle") }
-            } else if library.isMarkedHere(chapter, in: subject.id) {
-                // What the server or AniList calls read can't be taken back from here.
-                Button { library.setRead(chapter, of: subject, false) } label: { Label("Mark as unread", systemImage: "circle") }
-            }
-            Button { library.markRead(through: chapter, of: chapters, in: subject) } label: {
-                Label("Mark this and earlier as read", systemImage: "checkmark.circle.badge.plus")
-            }
-            if chapter.externalURL == nil {
-                Button { open(chapter, page: 0) } label: { Label("Read from the first page", systemImage: "arrow.counterclockwise") }
-            }
-        }
-    }
-
-    private func facts(of chapter: MangaChapter) -> String? {
-        var parts: [String] = []
-        if let group = chapter.group { parts.append(group) }
-        if let site = chapter.externalSite { parts.append("on " + site) }
-        if let date = chapter.published { parts.append(date.formatted(date: .abbreviated, time: .omitted)) }
-        if chapter.pages > 0 { parts.append("\(chapter.pages) page\(chapter.pages == 1 ? "" : "s")") }
-        let code = chapter.language.lowercased()
-        if !["", "en", "localsourcelang"].contains(code) { parts.append(MangaLanguage.name(code)) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// Opens a chapter in the reader, or hands it to the phone when only its publisher has it.
@@ -362,7 +306,7 @@ struct MangaTitleView: View {
         let names = current
         let subject = listing ?? AniListEntry(id: 0, kind: .manga, title: names.title, altTitles: names.altTitles ?? [])
         guard !subject.title.isEmpty else { return }
-        let known = (picked.map { [$0] } ?? []) + (listing.map { tracking.known($0.id) } ?? [])
+        let known = ((picked ?? start).flatMap { $0.sourceID.isEmpty ? nil : [$0] } ?? []) + (listing.map { tracking.known($0.id) } ?? [])
         async let asking: Void = sources.load(subject, known: known, refresh: refresh)
         // Slow sources shouldn't hold up reading: a moment after the first answer is enough to compare.
         while picked == nil, !Task.isCancelled {
@@ -373,6 +317,15 @@ struct MangaTitleView: View {
             if settled || sourceIDs.isEmpty { break }
         }
         await asking
+    }
+
+    private func loadExtras() async {
+        guard let id = listing?.id, id > 0 else { return }
+        extrasFailed = false
+        // A card carries only the basics of a title.
+        if listing?.synopsis == nil, let full = await MangaTracking.full(id), listing?.id == id { listing = full }
+        guard extras == nil else { return }
+        do { extras = try await AniListAPI.extras(id) } catch { if !Task.isCancelled { extrasFailed = true } }
     }
 
     private func show(_ manga: MangaSummary) {
