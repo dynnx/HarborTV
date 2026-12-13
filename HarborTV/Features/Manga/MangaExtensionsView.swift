@@ -6,10 +6,18 @@ extension Route {
     static func mangaSource(_ source: MangaSource) -> Route { Route(id: "manga-source:\(source.id)") { MangaSourceBrowseView(source: source) } }
 }
 
+/// Extensions found at a link, waiting for the viewer to choose: typed here or sent from the phone.
+@MainActor
+@Observable
+final class MangaExtensionInbox {
+    static let shared = MangaExtensionInbox()
+    var found: [MangaExtensionManifest] = []
+}
+
 /// Installed Seanime manga extensions, the recommended ones, and adding more from a link.
 struct MangaExtensionsView: View {
     @State private var link = ""
-    @State private var found: [MangaExtensionManifest] = []
+    private var inbox: MangaExtensionInbox { .shared }
     @State private var isLooking = false
     @State private var isChecking = false
     @State private var busy: Set<String> = []
@@ -31,7 +39,7 @@ struct MangaExtensionsView: View {
                     if !installed.isEmpty { self.installed(installed) }
                     if !picks.missing.isEmpty { recommended }
                     add
-                    if !found.isEmpty { results }
+                    if !inbox.found.isEmpty { results }
                 }
             }
             .padding(.top, 40)
@@ -97,8 +105,8 @@ struct MangaExtensionsView: View {
     }
 
     private var results: some View {
-        section(found.count == 1 ? "Manga extension" : "\(found.count) manga extensions") {
-            ForEach(found) { manifest in
+        section(inbox.found.count == 1 ? "Manga extension" : "\(inbox.found.count) manga extensions") {
+            ForEach(inbox.found) { manifest in
                 let held = MangaExtensions.installed.first { $0.id == manifest.id }
                 Button {
                     if held == nil { install(manifest) } else { navigate(.mangaExtension(manifest.id)) }
@@ -143,9 +151,9 @@ struct MangaExtensionsView: View {
         guard !isLooking, !text.isEmpty else { return }
         isLooking = true
         failure = nil
-        found = []
+        inbox.found = []
         Task {
-            do { found = try await MangaExtensions.lookUp(text) } catch { failure = error.localizedDescription }
+            do { inbox.found = try await MangaExtensions.lookUp(text) } catch { failure = error.localizedDescription }
             isLooking = false
         }
     }

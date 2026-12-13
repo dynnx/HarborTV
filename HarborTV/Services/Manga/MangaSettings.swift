@@ -63,6 +63,8 @@ extension SettingKey where Value == MangaReaderMode {
 extension SettingKey where Value == Bool {
     /// Right-to-left page order (manga). Off for left-to-right comics.
     static let mangaReaderRTL = SettingKey("manga.reader.rtl", default: true)
+    /// Webtoons scroll and manga turns pages; the page layout setting is for the rest.
+    static let mangaAutoLayout = SettingKey("manga.reader.autoLayout", default: true)
     static let mangaAutoNextChapter = SettingKey("manga.reader.autoNextChapter", default: true)
     /// In double-page mode, keep wide images (spreads) on their own instead of pairing them.
     static let mangaSmartSpreads = SettingKey("manga.reader.smartSpreads", default: true)
@@ -89,7 +91,55 @@ extension SettingKey where Value == String {
     static let mangaPreferredSource = SettingKey("manga.preferredSource", default: "")
 }
 
+/// How each title is laid out in the reader.
+@MainActor
+enum MangaLayout {
+    private static let limit = 200
+    private static let western = ["KR", "CN", "TW"]
+
+    /// Picked for this title, else what suits it: webtoons scroll, manga turns pages.
+    static func mode(for mangaID: String) -> MangaReaderMode {
+        let settings = AppSettings.shared, series = MangaTracking.shared.series(mangaID), usual = settings[.mangaReaderMode]
+        if let picked = settings[.mangaLayouts][series].flatMap(MangaReaderMode.init) { return picked }
+        guard settings[.mangaAutoLayout] else { return usual }
+        if settings[.mangaWebtoons].contains(series) { return .strip }
+        switch MangaTracking.shared.country(mangaID) {
+        case let country? where western.contains(country): return .strip
+        case "JP": return usual == .strip ? .paged : usual
+        default: return usual
+        }
+    }
+
+    static func pick(_ mode: MangaReaderMode, for mangaID: String) {
+        var picks = AppSettings.shared[.mangaLayouts]
+        // Settings have little room on tvOS.
+        if picks.count >= limit { picks.keys.sorted().prefix(limit / 4).forEach { picks[$0] = nil } }
+        picks[MangaTracking.shared.series(mangaID)] = mode.rawValue
+        AppSettings.shared[.mangaLayouts] = picks
+    }
+
+    /// Whether the pages themselves may still change the layout.
+    static func isOpen(for mangaID: String) -> Bool {
+        AppSettings.shared[.mangaAutoLayout] && AppSettings.shared[.mangaLayouts][MangaTracking.shared.series(mangaID)] == nil
+    }
+
+    static func noteWebtoon(_ mangaID: String) {
+        let series = MangaTracking.shared.series(mangaID)
+        AppSettings.shared[.mangaWebtoons] = Array(([series] + AppSettings.shared[.mangaWebtoons].filter { $0 != series }).prefix(limit))
+    }
+
+    /// Korean and Chinese titles read left to right.
+    static func readsLeftToRight(_ mangaID: String) -> Bool { western.contains(MangaTracking.shared.country(mangaID) ?? "") }
+}
+
+extension SettingKey where Value == [String] {
+    /// Series whose pages turned out to be long strips.
+    static let mangaWebtoons = SettingKey("manga.webtoons", default: [])
+}
+
 extension SettingKey where Value == [String: String] {
+    /// Layouts picked by hand: series → layout.
+    static let mangaLayouts = SettingKey("manga.layouts", default: [:])
     /// Titles read in another language than the usual one: manga id → language code.
     static let mangaTitleLanguages = SettingKey("manga.titleLanguages", default: [:])
 }

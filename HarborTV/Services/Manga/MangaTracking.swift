@@ -15,6 +15,8 @@ final class MangaTracking {
         var title: String?
         /// Picked by hand, so a source's own id never replaces it.
         var chosen = false
+        /// The entry's country of origin, which says how it is laid out.
+        var country: String?
         var at = Date()
     }
 
@@ -71,7 +73,7 @@ final class MangaTracking {
     }
 
     func choose(_ entry: AniListEntry?, for mangaID: String) {
-        setLink(Link(anilistID: entry?.id, malID: entry?.malID, title: entry?.title, chosen: true), for: mangaID)
+        setLink(Link(anilistID: entry?.id, malID: entry?.malID, title: entry?.title, chosen: true, country: entry?.country), for: mangaID)
     }
 
     /// MangaDex names the AniList entry itself. Other sources are matched by exact name only: a near miss would
@@ -94,7 +96,7 @@ final class MangaTracking {
         } else {
             let hits = try await AniListAPI.search(manga.title, .manga)
             if let hit = hits.first(where: { manga.malID != nil ? $0.malID == manga.malID : $0.matches(title: manga.title) }) {
-                found = Link(anilistID: hit.id, malID: hit.malID, title: hit.title)
+                found = Link(anilistID: hit.id, malID: hit.malID, title: hit.title, country: hit.country)
             } else if let mal = manga.malID {
                 found = Link(anilistID: nil, malID: mal, title: manga.title)
             }
@@ -114,9 +116,18 @@ final class MangaTracking {
 
     /// Ties a source's title to the AniList entry it was found for.
     func attach(_ entry: AniListEntry, to mangaID: String) {
-        if let held = links[mangaID], held.chosen || held.anilistID != nil { return }
-        setLink(Link(anilistID: entry.id, malID: entry.malID, title: entry.title), for: mangaID)
+        if var held = links[mangaID], held.chosen || held.anilistID != nil {
+            guard held.anilistID == entry.id, held.country == nil, entry.country != nil else { return }
+            held.country = entry.country
+            return setLink(held, for: mangaID)
+        }
+        guard entry.id > 0 else { return }
+        setLink(Link(anilistID: entry.id, malID: entry.malID, title: entry.title, country: entry.country), for: mangaID)
     }
+
+    /// One name for a series whichever source it is read from.
+    func series(_ mangaID: String) -> String { links[mangaID]?.anilistID.map { "a:\($0)" } ?? mangaID }
+    func country(_ mangaID: String) -> String? { links[mangaID]?.country }
 
     /// AniList's page for a source's title, when it has one.
     func listing(for manga: MangaSummary) async -> AniListEntry? {

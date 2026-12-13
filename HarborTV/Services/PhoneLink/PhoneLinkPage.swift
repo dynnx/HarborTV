@@ -110,6 +110,17 @@ h3{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
     </form>
   </section>
 
+  <section id="s-manga">
+    <h2>Add a manga extension</h2>
+    <p>Paste the link to a Seanime manga extension and it is added as a source on your TV.</p>
+    <form data-api="manga">
+      <label for="manga-url">Extension link</label>
+      <textarea id="manga-url" name="url" rows="2" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://…/manifest.json"></textarea>
+      <div class="actions"><button type="submit">Add to TV</button></div>
+      <div class="msg" role="status"></div>
+    </form>
+  </section>
+
   <section id="s-text">
     <h2>Send text to the TV</h2>
     <p id="text-info">When you choose Type on phone next to a field on the TV, what you type here lands in it.</p>
@@ -305,6 +316,14 @@ document.querySelector("form[data-api=install]").addEventListener("submit", func
   e.preventDefault();
   var form = this;
   send(form, "/api/install", {url: form.elements.url.value.trim()}, "Installing on your TV…").then(function(data){
+    if (data.ok) form.elements.url.value = "";
+  });
+});
+
+document.querySelector("form[data-api=manga]").addEventListener("submit", function(e){
+  e.preventDefault();
+  var form = this;
+  send(form, "/api/manga", {url: form.elements.url.value.trim()}, "Adding to your TV…").then(function(data){
     if (data.ok) form.elements.url.value = "";
   });
 });

@@ -29,6 +29,7 @@ struct MangaRoomView: View {
             }
             .padding(.bottom, 80)
         }
+        .ignoresSafeArea(edges: .top)
         .defaultFocus($focusedAction, .search)
         .task {
             model.loadIfNeeded()
@@ -106,7 +107,7 @@ struct MangaRoomView: View {
 struct MangaHero: View {
     let manga: MangaSummary?
     var eyebrow: String? = nil
-    var height: CGFloat = 500
+    var height: CGFloat = 600
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -117,10 +118,12 @@ struct MangaHero: View {
                     .opacity(0.45)
                     .frame(maxWidth: .infinity, maxHeight: height)
                     .clipped()
+                    .padding(.horizontal, -Metrics.roomInset)
                     .id(manga.id)
                     .transition(.opacity)
             }
             LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: theme.canvas, location: 1)], startPoint: .top, endPoint: .bottom)
+                .padding(.horizontal, -Metrics.roomInset)
             if let manga {
                 HStack(alignment: .bottom, spacing: 48) {
                     VStack(alignment: .leading, spacing: 16) {
@@ -148,7 +151,6 @@ struct MangaHero: View {
         }
         .frame(height: height)
         .frame(maxWidth: .infinity)
-        .clipped()
     }
 }
 

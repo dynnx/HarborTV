@@ -37,8 +37,9 @@ final class MangaReaderModel {
     private(set) var toast: String?
     var hudVisible = false
 
-    var mode: MangaReaderMode { didSet { AppSettings.shared[.mangaReaderMode] = mode; modeChanged(from: oldValue) } }
-    var rtl: Bool { didSet { AppSettings.shared[.mangaReaderRTL] = rtl } }
+    private(set) var mode: MangaReaderMode { didSet { modeChanged(from: oldValue) } }
+    /// Switching direction in a manhwa or manhua is for this reading only: they read left to right, unlike the usual setting.
+    var rtl: Bool { didSet { if !MangaLayout.readsLeftToRight(manga.id) { AppSettings.shared[.mangaReaderRTL] = rtl } } }
     var autoNext: Bool { didSet { AppSettings.shared[.mangaAutoNextChapter] = autoNext } }
     var singleCover: Bool { didSet { AppSettings.shared[.mangaSingleCover] = singleCover } }
 
@@ -59,8 +60,8 @@ final class MangaReaderModel {
         chapters = session.chapters
         chapterIndex = session.chapters.firstIndex { $0.id == session.chapterID } ?? 0
         let settings = AppSettings.shared
-        mode = settings[.mangaReaderMode]
-        rtl = settings[.mangaReaderRTL]
+        mode = MangaLayout.mode(for: session.manga.id)
+        rtl = settings[.mangaReaderRTL] && !MangaLayout.readsLeftToRight(session.manga.id)
         autoNext = settings[.mangaAutoNextChapter]
         singleCover = settings[.mangaSingleCover]
         open(chapterIndex, landing: session.page.map(Landing.page) ?? .resume)
@@ -141,6 +142,21 @@ final class MangaReaderModel {
 
     // MARK: Layout facts
 
+    /// Changes the layout of this title, for good.
+    func pick(_ new: MangaReaderMode) {
+        MangaLayout.pick(new, for: manga.id)
+        mode = new
+    }
+
+    /// Pages several times taller than wide are a webtoon's strips, whatever AniList says or doesn't.
+    private func noticeWebtoon() {
+        guard mode != .strip, MangaLayout.isOpen(for: manga.id) else { return }
+        let seen = aspects.values
+        guard seen.count >= 3, seen.filter({ $0 > 2.2 }).count * 2 > seen.count else { return }
+        MangaLayout.noteWebtoon(manga.id)
+        mode = .strip
+    }
+
     func setAspect(_ index: Int, size: CGSize) {
         guard size.width > 0, size.height > 0, aspects[index] == nil else { return }
         let before = stripTop(of: page)
@@ -150,6 +166,7 @@ final class MangaReaderModel {
             stripAnimated = false
             stripY = clampStrip(stripY + stripTop(of: page) - before)
         }
+        noticeWebtoon()
     }
 
     func setViewport(stripWidth: CGFloat, height: CGFloat) {

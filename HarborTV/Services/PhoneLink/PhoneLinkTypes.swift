@@ -84,6 +84,8 @@ enum PhoneLinkHandlers {
 
     /// A manifest, configure-page or stremio:// link to install.
     static var installAddon: @MainActor (String) async -> PhoneLinkResult = { _ in unavailable }
+    /// A link to a Seanime manga extension, or to a list of them.
+    static var installMangaExtension: @MainActor (String) async -> PhoneLinkResult = { _ in unavailable }
     /// `name` is a `PhoneLinkKey.id`; an empty value clears the key.
     static var setKey: @MainActor (_ name: String, _ value: String) async -> PhoneLinkResult = { _, _ in unavailable }
     static var addPlaylist: @MainActor (PhoneLinkPlaylist) async -> PhoneLinkResult = { _ in unavailable }

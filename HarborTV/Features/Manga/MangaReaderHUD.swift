@@ -62,7 +62,7 @@ struct MangaReaderHUD: View {
                             .buttonStyle(HarborButtonStyle(.primary, compact: true))
                             .focused($focused, equals: .retry)
                     }
-                    Button { model.mode = next(after: model.mode) } label: { Label(model.mode.title, systemImage: model.mode.symbol) }
+                    Button { model.pick(next(after: model.mode)) } label: { Label(model.mode.title, systemImage: model.mode.symbol) }
                         .buttonStyle(HarborButtonStyle(.secondary, compact: true))
                         .focused($focused, equals: .mode)
                     if model.mode != .strip {

@@ -125,6 +125,21 @@ enum AppWiring {
                 return .failure(error.localizedDescription)
             }
         }
+        PhoneLinkHandlers.installMangaExtension = { link in
+            guard !MangaExtensions.isBlocked else { return .failure("Extensions are off in a kid profile.") }
+            do {
+                let found = try await MangaExtensions.lookUp(link)
+                guard let only = found.first else { return .failure("There is no manga extension at that link.") }
+                guard found.count == 1 else {
+                    MangaExtensionInbox.shared.found = found
+                    return .success("Found \(found.count) extensions. Choose on the TV: Manga, Sources, Extensions.")
+                }
+                try await MangaExtensions.install(only)
+                return .success("Added \(only.name)", title: only.name, imageURL: only.icon)
+            } catch {
+                return .failure(error.localizedDescription)
+            }
+        }
         PhoneLinkHandlers.setKey = { name, value in
             guard let key = PhoneLinkKey(rawValue: name) else { return .failure("Unknown key.") }
             let settings = AppSettings.shared

@@ -59,6 +59,8 @@ struct AniListEntry: Codable, Hashable, Identifiable {
     var nextAirsAt: Date?
     /// Where the publisher offers it to read, in English.
     var officialLinks: [Link] = []
+    /// Where it is from: "JP", "KR" (manhwa), "CN" or "TW" (manhua).
+    var country: String?
 
     struct Link: Codable, Hashable, Identifiable {
         var site: String
@@ -133,7 +135,7 @@ struct AniListMangaPage {
 extension AniListAPI {
     static let mediaFields = """
         id idMal title { romaji english native } synonyms coverImage { extraLarge large } bannerImage format status episodes chapters \
-        averageScore genres isAdult startDate { year } description(asHtml: false) nextAiringEpisode { episode airingAt } \
+        averageScore genres isAdult countryOfOrigin startDate { year } description(asHtml: false) nextAiringEpisode { episode airingAt } \
         externalLinks { site url type language }
         """
 
@@ -165,6 +167,7 @@ extension AniListAPI {
         entry.averageScore = media["averageScore"]?.int
         entry.genres = (media["genres"]?.array ?? []).compactMap(\.string)
         entry.malID = media["idMal"]?.int
+        entry.country = media["countryOfOrigin"]?.string
         entry.nextEpisode = media["nextAiringEpisode"]?["episode"]?.int
         entry.nextAirsAt = media["nextAiringEpisode"]?["airingAt"]?.double.map { Date(timeIntervalSince1970: $0) }
         if kind == .manga {

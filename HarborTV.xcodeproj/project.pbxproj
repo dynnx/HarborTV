@@ -58,6 +58,7 @@
 		1A9254ED02EF865877AC9140 /* Subling in Resources */ = {isa = PBXBuildFile; fileRef = 27546F8B12B02C4E0AF755CC /* Subling */; };
 		1B6291C13B003EEA501F3841 /* MusicSearchScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C5A4DE7F495A1C1BB720E21 /* MusicSearchScreen.swift */; };
 		1C3804014329446D84B92389 /* AddonsRoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3FCEED4283378B3637915CC /* AddonsRoomView.swift */; };
+		1C394161F4095695DE214435 /* BackCatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3280FA92C3495E6FC040CB43 /* BackCatcher.swift */; };
 		1C519CFC4F2E0C6A6F57707D /* ParentalGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51B91B8FEA3589D50A4D2A6A /* ParentalGate.swift */; };
 		1D5A89E8036108A33A51B029 /* SearchRoomModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79B11DEB4B2545B8B6849DA9 /* SearchRoomModel.swift */; };
 		1F191D8200099F4094EC66D7 /* AnimeTopPicks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1156B2B03FCFF3C2B3A98307 /* AnimeTopPicks.swift */; };
@@ -285,6 +286,7 @@
 		B3FEFE2CCE8B9615A765CD1D /* IPTVCatchup.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01D0B802106656B6C25AFFA /* IPTVCatchup.swift */; };
 		B4039F6187E8CA52052A19C2 /* RemoteDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC6A29EBCE5B78E27A9705CE /* RemoteDevices.swift */; };
 		B410AEB9C2604A95E875DA33 /* LibraryRoomModel+Remote.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB264832A68454AD70A1AECB /* LibraryRoomModel+Remote.swift */; };
+		B421CB97D12D4F48F86945B1 /* MangaReaderWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D71D3791D81EE3961057B88 /* MangaReaderWindow.swift */; };
 		B4AC63208132888386A1F935 /* MusicCatalogSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AC6B0DA0BCEAE0D29D5B7D9 /* MusicCatalogSource.swift */; };
 		B5DBD1EDAA58E270B8483C9A /* KidsRoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D1095250AA81F2B19506BA3 /* KidsRoomView.swift */; };
 		B6DDDBC67BC3477ADBB60BAC /* IPTVNetworkTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 884083029DB5DC027D228E71 /* IPTVNetworkTable.swift */; };
@@ -495,6 +497,7 @@
 		31132FACF7D54A7136E50713 /* SportsBoardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsBoardStore.swift; sourceTree = "<group>"; };
 		31A996ED4F01F414CCB200D7 /* RemoteOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteOverlay.swift; sourceTree = "<group>"; };
 		323FA14E76346456C2589DA6 /* Hero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hero.swift; sourceTree = "<group>"; };
+		3280FA92C3495E6FC040CB43 /* BackCatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackCatcher.swift; sourceTree = "<group>"; };
 		32ADDD841FC2DAF874CCB7BA /* StreamCacheFlags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamCacheFlags.swift; sourceTree = "<group>"; };
 		34243C9CA31D22C47B9A2383 /* IPTVVod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPTVVod.swift; sourceTree = "<group>"; };
 		3474705D1154A6B2F0F6A48A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -602,6 +605,7 @@
 		6C3311A4DDAFBFF08A4DA303 /* SportsSummaryParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsSummaryParser.swift; sourceTree = "<group>"; };
 		6D1095250AA81F2B19506BA3 /* KidsRoomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KidsRoomView.swift; sourceTree = "<group>"; };
 		6D50E840F847D4E385F9FF6D /* SettingsPinPad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPinPad.swift; sourceTree = "<group>"; };
+		6D71D3791D81EE3961057B88 /* MangaReaderWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaReaderWindow.swift; sourceTree = "<group>"; };
 		6DC2C33873FD28A61FAAD081 /* LiveVODView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveVODView.swift; sourceTree = "<group>"; };
 		6F96DE4ECC06FC1FF7BADB9F /* TitleDetailRails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleDetailRails.swift; sourceTree = "<group>"; };
 		705C38457DDEDB100383BFE9 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -977,6 +981,7 @@
 				AD1080672147642830425615 /* MangaReaderHUD.swift */,
 				57B044D014AF5B2A3143BE4E /* MangaReaderModel.swift */,
 				67A4BFE918734AABD481EE9E /* MangaReaderView.swift */,
+				6D71D3791D81EE3961057B88 /* MangaReaderWindow.swift */,
 				66E91A1F171F97EE2DD5405F /* MangaRoomView.swift */,
 				65D811574C7B2CF5A1A47E72 /* MangaSearchView.swift */,
 				E7482E2EC0325ABAEFBE51F1 /* MangaSourcesView.swift */,
@@ -1181,6 +1186,7 @@
 		58A15B82C93185A80537E8AB /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				3280FA92C3495E6FC040CB43 /* BackCatcher.swift */,
 				23782754C452D83FEBFEA32B /* Buttons.swift */,
 				3DE138430297DA94D97F8256 /* Cards.swift */,
 				323FA14E76346456C2589DA6 /* Hero.swift */,
@@ -1842,6 +1848,7 @@
 				DB0AD2DFEDAABF49E215B16F /* ArtworkService.swift in Sources */,
 				F90F14D9793B2A6AC8E96D8E /* AwardsCatalog.swift in Sources */,
 				009785700AF1036E8EA2CB78 /* AwardsService.swift in Sources */,
+				1C394161F4095695DE214435 /* BackCatcher.swift in Sources */,
 				3F6D52923EF39290FFEEE069 /* BrowseAwardsViews.swift in Sources */,
 				6D2B989BE6DBBFF49E703F09 /* BrowseBrands.swift in Sources */,
 				1F1C4A89F82DD60FE51F4B72 /* BrowseCards.swift in Sources */,
@@ -1976,6 +1983,7 @@
 				B7D017C29283DAE3657C4D61 /* MangaReaderHUD.swift in Sources */,
 				32937FEFAA37B86F3FEC27E2 /* MangaReaderModel.swift in Sources */,
 				29C24194A2A5704DBEED558C /* MangaReaderView.swift in Sources */,
+				B421CB97D12D4F48F86945B1 /* MangaReaderWindow.swift in Sources */,
 				0387DDDC2702DFB69BEFF8B7 /* MangaRecommended.swift in Sources */,
 				1617573F8365D740955A6DC4 /* MangaRoomView.swift in Sources */,
 				0A6E697A2276D63693FEE63B /* MangaScript.swift in Sources */,

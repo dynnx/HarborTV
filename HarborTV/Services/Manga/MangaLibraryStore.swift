@@ -43,7 +43,11 @@ final class MangaLibraryStore {
 
     // MARK: Follows
 
-    func isFollowing(_ id: String) -> Bool { follows.contains { $0.id == id } }
+    /// A followed title stays one whichever source it is opened from.
+    func isFollowing(_ id: String) -> Bool {
+        let tracking = MangaTracking.shared, series = tracking.series(id)
+        return follows.contains { $0.id == id || tracking.series($0.id) == series }
+    }
 
     func setFollowing(_ manga: MangaSummary, _ following: Bool) {
         var list = follows.filter { $0.id != manga.id }
@@ -84,7 +88,8 @@ final class MangaLibraryStore {
     }
 
     func removeFromHistory(_ mangaID: String) {
-        history.removeAll { $0.id == mangaID }
+        let tracking = MangaTracking.shared, series = tracking.series(mangaID)
+        history.removeAll { $0.id == mangaID || tracking.series($0.id) == series }
         AppSettings.shared[.mangaProgress] = history
     }
 

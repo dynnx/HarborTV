@@ -31,7 +31,10 @@ enum ReadingItem: Identifiable {
     @MainActor
     static func current() -> [ReadingItem] {
         let lists = AniListLibrary.shared, links = MangaTracking.shared.links
-        return Array(merge(MangaLibraryStore.shared.history, lists.isOnShelves ? lists.continueReading : []) { links[$0]?.anilistID }
+        // A series read from two sources is one card, at the place read last.
+        var seen = Set<String>()
+        let local = MangaLibraryStore.shared.history.filter { seen.insert(MangaTracking.shared.series($0.id)).inserted }
+        return Array(merge(local, lists.isOnShelves ? lists.continueReading : []) { links[$0]?.anilistID }
             .prefix(MangaLibraryStore.continueReadingLimit))
     }
 }
@@ -39,10 +42,8 @@ enum ReadingItem: Identifiable {
 /// The Continue reading rail, for Home and the Manga room. A title in progress opens straight in the reader.
 struct ContinueReadingRow: View {
     var onFocus: ((MangaSummary) -> Void)? = nil
-    @State private var session: MangaReaderSession?
     @State private var opening: String?
     @Environment(\.navigate) private var navigate
-    @Environment(\.theme) private var theme
 
     var body: some View {
         let items = ReadingItem.current()
@@ -53,7 +54,6 @@ struct ContinueReadingRow: View {
                 case .listed(let entry): listed(entry)
                 }
             }
-            .fullScreenCover(item: $session) { MangaReaderView(session: $0).environment(\.theme, theme) }
         }
     }
 
@@ -92,6 +92,7 @@ struct ContinueReadingRow: View {
             navigate(.mangaTitle(manga))
             return
         }
-        session = MangaReaderSession(manga: manga, chapters: chapters.filter { $0.externalURL == nil }, chapterID: point.chapter.id, page: point.page)
+        MangaReaderWindow.shared.open(MangaReaderSession(manga: manga, chapters: chapters.filter { $0.externalURL == nil },
+                                                         chapterID: point.chapter.id, page: point.page))
     }
 }

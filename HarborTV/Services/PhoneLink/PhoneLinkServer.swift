@@ -246,7 +246,7 @@ final class PhoneLinkServer {
         case (.get, "/api/state"):
             guard authorized(request) else { return Self.needsPairing }
             return .json(stateJSON())
-        case (.post, "/api/install"), (.post, "/api/text"), (.post, "/api/key"), (.post, "/api/playlist"):
+        case (.post, "/api/install"), (.post, "/api/manga"), (.post, "/api/text"), (.post, "/api/key"), (.post, "/api/playlist"):
             guard authorized(request) else { return Self.needsPairing }
             guard (request.header("content-type") ?? "").lowercased().hasPrefix("application/json") else {
                 return .json(415, PhoneLinkResult.failure("Send JSON.").json)
@@ -259,7 +259,7 @@ final class PhoneLinkServer {
             guard run == generation else { return .text(503, "Harbor is not listening.") }
             lastResult = result
             return .json(result.json)
-        case (_, "/"), (_, "/api/pair"), (_, "/api/state"), (_, "/api/install"), (_, "/api/text"), (_, "/api/key"), (_, "/api/playlist"):
+        case (_, "/"), (_, "/api/pair"), (_, "/api/state"), (_, "/api/install"), (_, "/api/manga"), (_, "/api/text"), (_, "/api/key"), (_, "/api/playlist"):
             var response = PhoneLinkHTTPResponse.text(405, "Method not allowed.")
             response.extraHeaders = [("Allow", request.path == "/" || request.path == "/api/state" ? "GET" : "POST")]
             return response
@@ -330,6 +330,14 @@ final class PhoneLinkServer {
                 return .failure("That is not an addon link. It should start with https:// or stremio://.")
             }
             return await PhoneLinkHandlers.installAddon(link)
+
+        case "/api/manga":
+            guard let link = field("url", max: 8192) else { return .failure("Paste the extension's link first.") }
+            let lower = link.lowercased()
+            guard lower.hasPrefix("https://") || lower.hasPrefix("http://"), !link.contains(where: { $0.isWhitespace }) else {
+                return .failure("That is not an extension link. It should start with https://.")
+            }
+            return await PhoneLinkHandlers.installMangaExtension(link)
 
         case "/api/text":
             guard let pendingText else { return .failure("The TV is not waiting for text. Choose Type on phone next to a field first.") }

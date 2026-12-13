@@ -1,18 +1,19 @@
 import SwiftUI
 
-/// The full-screen manga reader. Present it with `.fullScreenCover(item:)`.
+/// The full-screen manga reader. `MangaReaderWindow` shows it.
 ///
 /// Remote: left/right turn pages (following the reading direction), up/down scroll the long strip, Select or
 /// Play/Pause toggles the HUD, Menu/Back closes the HUD and then the reader.
 struct MangaReaderView: View {
     @State private var model: MangaReaderModel
-    @Environment(\.dismiss) private var dismiss
+    private let dismiss: () -> Void
     @Environment(\.theme) private var theme
     @FocusState private var focus: Target?
 
     private enum Target: Hashable { case page, hud }
 
-    init(session: MangaReaderSession) {
+    init(session: MangaReaderSession, close: @escaping () -> Void) {
+        dismiss = close
         _model = State(initialValue: MangaReaderModel(session: session))
     }
 
@@ -26,7 +27,7 @@ struct MangaReaderView: View {
                 pageCatcher
                 if let toast = model.toast, !model.hudVisible { toastView(toast) }
                 if model.hudVisible {
-                    MangaReaderHUD(model: model, close: { dismiss() })
+                    MangaReaderHUD(model: model, close: dismiss)
                         .focused($focus, equals: .hud)
                         .transition(.opacity)
                 }
@@ -37,9 +38,7 @@ struct MangaReaderView: View {
         .ignoresSafeArea()
         .defaultFocus($focus, .page)
         .onPlayPauseCommand { toggleHUD() }
-        .onExitCommand {
-            if model.hudVisible { toggleHUD() } else { dismiss() }
-        }
+        .onBack { if model.hudVisible { toggleHUD() } else { dismiss() } }
         .onDisappear { model.close() }
         .animation(.easeOut(duration: reduceMotion ? 0 : 0.2), value: model.hudVisible)
         .animation(.easeOut(duration: 0.2), value: model.toast)

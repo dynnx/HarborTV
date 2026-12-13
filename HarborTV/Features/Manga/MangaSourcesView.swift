@@ -170,7 +170,9 @@ struct MangaSourcesView: View {
 
     private var readerSection: some View {
         section("Reader") {
-            PickerRow(symbol: "book", title: "Page layout", options: MangaReaderMode.allCases, selection: settings.binding(.mangaReaderMode)) { $0.title }
+            ToggleRow(symbol: "wand.and.stars", title: "Automatic layout", detail: "Webtoons scroll and manga turns pages. A layout you pick while reading is kept for that title.",
+                      isOn: settings.binding(.mangaAutoLayout))
+            PickerRow(symbol: "book", title: "Usual page layout", options: MangaReaderMode.allCases, selection: settings.binding(.mangaReaderMode)) { $0.title }
             ToggleRow(symbol: "arrow.left", title: "Right-to-left pages", detail: "On for manga. Turn off for comics and manhwa read left to right.",
                       isOn: settings.binding(.mangaReaderRTL))
             ToggleRow(symbol: "rectangle.split.2x1", title: "Keep wide pages alone in double-page layout",

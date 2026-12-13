@@ -16,7 +16,6 @@ struct MangaTitleView: View {
     @State private var error: String?
     @State private var newestFirst = true
     @State private var refreshing = false
-    @State private var session: MangaReaderSession?
     @State private var library = MangaLibraryStore.shared
     @Environment(\.navigate) private var navigate
     @Environment(\.theme) private var theme
@@ -88,9 +87,6 @@ struct MangaTitleView: View {
             // Matched to another title by hand: the page is about that one now.
             guard start != nil, let picked, link?.chosen == true, link?.anilistID != listing?.id else { return }
             Task { listing = await tracking.listing(for: picked) }
-        }
-        .fullScreenCover(item: $session) { session in
-            MangaReaderView(session: session).environment(\.theme, theme)
         }
     }
 
@@ -351,7 +347,8 @@ struct MangaTitleView: View {
             return
         }
         guard picked != nil else { return }
-        session = MangaReaderSession(manga: current, chapters: chapters.filter { $0.externalURL == nil }, chapterID: chapter.id, page: page)
+        MangaReaderWindow.shared.open(MangaReaderSession(manga: current, chapters: chapters.filter { $0.externalURL == nil },
+                                                         chapterID: chapter.id, page: page))
     }
 
     // MARK: Work
