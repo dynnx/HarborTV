@@ -61,7 +61,7 @@ struct ContinueReadingRow: View {
         let chapter = entry.chapterNumber.map { "Ch. \($0)" } ?? entry.chapterLabel
         return MangaCoverCard(manga: entry.summary, progress: entry.completed ? nil : entry.fraction,
                               badge: opening == entry.id ? "Opening…" : nil,
-                              caption: entry.completed ? "\(chapter) · read" : "\(chapter) · page \(entry.page + 1) of \(entry.totalPages)",
+                              caption: entry.completed ? "\(chapter) · read" : "\(chapter) · \(entry.pageText)",
                               onFocus: onFocus, menu: {
             AnyView(Group {
                 Button { navigate(.mangaTitle(entry.summary)) } label: { Label("Open title page", systemImage: "book") }

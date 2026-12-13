@@ -43,6 +43,8 @@ struct MangaProgressEntry: Codable, Hashable, Identifiable {
 
     var summary: MangaSummary { MangaSummary(id: id, title: title, cover: cover) }
     var fraction: Double { totalPages > 0 ? min(1, Double(page + 1) / Double(totalPages)) : 0 }
+    /// The total is unknown for a place that came from the iPhone without one.
+    var pageText: String { totalPages > 0 ? "page \(page + 1) of \(totalPages)" : "page \(page + 1)" }
 }
 
 extension SettingKey where Value == [MangaServerConfig] {

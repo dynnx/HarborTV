@@ -170,7 +170,7 @@ enum RemoteManga {
             if let label = RemoteServer.text(raw["label"], max: 160) ?? number.map({ "Chapter \($0)" }) {
                 let pages = whole("pages", 0...5000) ?? 0
                 reading = Reading(id: RemoteServer.text(raw["chapterId"], max: 800).flatMap { RemoteManga.local($0) == nil ? nil : $0 }, number: number, label: label,
-                                  page: min(whole("page", 0...5000) ?? 0, max(0, pages - 1)), pages: pages, isDone: raw["done"] as? Bool ?? false)
+                                  page: min(whole("page", 0...5000) ?? 0, pages > 0 ? pages - 1 : 5000), pages: pages, isDone: raw["done"] as? Bool ?? false)
             }
         }
 
@@ -202,7 +202,7 @@ enum RemoteManga {
             }
             let number = wanted.number.flatMap(Double.init)
             guard let chapter = chapters.first(where: { $0.id == local(wanted.id) }) ?? chapters.first(where: { number != nil && $0.sortNumber == number }) else { return nil }
-            return MangaReaderSession(manga: manga, chapters: chapters, chapterID: chapter.id, page: wanted.page)
+            return MangaReaderSession(manga: manga, chapters: chapters, chapterID: chapter.id, page: wanted.page, pagesThere: wanted.pages)
         }
         let tracking = MangaTracking.shared
         // A source that sends its pages shuffled is only used for what nothing else can find.

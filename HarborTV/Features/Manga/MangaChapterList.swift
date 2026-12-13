@@ -104,7 +104,7 @@ struct MangaChapterList<Language: View>: View {
         return Button { open(chapter, reading?.page) } label: {
             ListRowLabel(symbol: chapter.externalURL != nil ? "qrcode" : isRead ? "checkmark.circle.fill" : (reading != nil ? "bookmark.fill" : "circle"),
                          title: chapter.label, detail: facts(of: chapter),
-                         value: reading.map { "Page \($0.page + 1) of \($0.totalPages)" } ?? (isRead ? "Read" : isNew ? "New" : nil))
+                         value: reading.map { "P" + $0.pageText.dropFirst() } ?? (isRead ? "Read" : isNew ? "New" : nil))
         }
         .buttonStyle(ListRowButtonStyle(selected: reading != nil))
         .contextMenu {

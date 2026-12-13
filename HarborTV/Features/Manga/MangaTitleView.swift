@@ -79,6 +79,7 @@ struct MangaTitleView: View {
                     Chip(title: "Chapters", symbol: "list.bullet", selected: tab == .chapters) { tab = .chapters }
                     Chip(title: "About", symbol: "info.circle", selected: tab == .about) { tab = .about }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Metrics.gutter)
                 .focusSection()
                 switch tab {

@@ -97,6 +97,7 @@ struct MangaReaderHUD: View {
 
     private func show(_ next: Section) {
         section = next
+        model.leaveMenu = next == .main ? nil : { show(.main) }
         switch next {
         case .main: focused = isFailed ? .retry : .mode
         case .chapters: focused = model.chapter.map { .chapter($0.id) }
@@ -223,6 +224,7 @@ struct MangaReaderHUD: View {
 
     private var hint: String {
         if section == .comfort, model.isPrivate { return "Private reading lasts until you close the reader. Nothing is kept here or sent to your lists." }
+        if section != .main { return "Back returns to the menu" }
         switch model.mode {
         case .strip: return "Up and down scroll · Left and right jump a page · Play/Pause or Back hides this menu"
         default: return "\(model.rtl ? "Left" : "Right") turns to the next page · Play/Pause or Back hides this menu"

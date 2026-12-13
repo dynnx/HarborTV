@@ -69,6 +69,7 @@ struct MangaRoomView: View {
                     .buttonStyle(HarborButtonStyle(.secondary))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
     }

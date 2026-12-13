@@ -98,7 +98,8 @@ struct MangaHistoryView: View {
                     StatusView(symbol: "clock", title: "Nothing read yet", message: "Titles you open in the reader are listed here.")
                 } else {
                     HStack(spacing: 90) {
-                        figure(library.readChapters.values.reduce(0) { $0 + $1.count }, "chapters read")
+                        let read = library.readChapters.values.reduce(0) { $0 + $1.count }
+                        figure(read, read == 1 ? "chapter read" : "chapters read")
                         figure(library.history.count, library.history.count == 1 ? "title" : "titles")
                         figure(library.readingStreak, library.readingStreak == 1 ? "day in a row" : "days in a row")
                     }
@@ -153,7 +154,7 @@ struct MangaHistoryView: View {
     private func row(_ entry: MangaProgressEntry) -> some View {
         Button { navigate(.mangaTitle(entry.summary)) } label: {
             ListRowLabel(symbol: entry.completed ? "checkmark.circle.fill" : "bookmark.fill", title: entry.title,
-                         detail: entry.chapterLabel + (entry.completed ? " · read" : " · page \(entry.page + 1) of \(entry.totalPages)"),
+                         detail: entry.chapterLabel + (entry.completed ? " · read" : " · \(entry.pageText)"),
                          value: entry.updatedAt.formatted(.relative(presentation: .named)), showsChevron: true)
         }
         .buttonStyle(ListRowButtonStyle())

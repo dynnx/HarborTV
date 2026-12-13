@@ -9,6 +9,8 @@ struct MangaReaderSession: Identifiable, Hashable {
     let chapterID: String
     /// Zero-based page to open at; nil resumes from the saved or server position.
     var page: Int? = nil
+    /// How many pages the chapter had where `page` was counted, when that may have been another source.
+    var pagesThere: Int? = nil
 
     var id: String { "\(chapterID)#\(page ?? -1)" }
 }
@@ -18,7 +20,7 @@ struct MangaReaderSession: Identifiable, Hashable {
 @Observable
 final class MangaReaderModel {
     enum Phase: Equatable { case loading, ready, failed(String) }
-    private enum Landing { case page(Int), first, last, resume }
+    private enum Landing { case page(Int, of: Int?), first, last, resume }
 
     private(set) var manga: MangaSummary
     private(set) var chapters: [MangaChapter]
@@ -35,7 +37,9 @@ final class MangaReaderModel {
     private(set) var stripAnimated = false
     /// A short message shown over the page ("Chapter 13", "End of chapter").
     private(set) var toast: String?
-    var hudVisible = false
+    var hudVisible = false { didSet { if !hudVisible { leaveMenu = nil } } }
+    /// Set while the menu shows one of its own lists: back to the first one.
+    @ObservationIgnored var leaveMenu: (() -> Void)?
 
     private(set) var mode: MangaReaderMode { didSet { modeChanged(from: oldValue) } }
     /// Switching direction in a manhwa or manhua is for this reading only: they read left to right, unlike the usual setting.
@@ -79,7 +83,7 @@ final class MangaReaderModel {
         dim = settings[.mangaDim]
         warmth = settings[.mangaWarmth]
         scrollSpeed = settings[.mangaScrollSpeed]
-        open(chapterIndex, landing: session.page.map(Landing.page) ?? .resume)
+        open(chapterIndex, landing: session.page.map { .page($0, of: session.pagesThere) } ?? .resume)
     }
 
     var chapter: MangaChapter? { chapters.indices.contains(chapterIndex) ? chapters[chapterIndex] : nil }
@@ -121,7 +125,9 @@ final class MangaReaderModel {
         let last = pages.count - 1
         let target: Int
         switch landing {
-        case .page(let page): target = page
+        case .page(let page, let there):
+            // Manga has about the same pages everywhere; webtoons are sliced differently by each source, so there it's how far along.
+            if let there, there > 0, abs(there - pages.count) * 6 > there { target = page * pages.count / there } else { target = page }
         case .first: target = 0
         case .last: target = last
         case .resume:
@@ -166,7 +172,7 @@ final class MangaReaderModel {
     /// Goes on in another source, at the same chapter.
     func move(to other: MangaSummary) async {
         // A place in shuffled pages means nothing elsewhere.
-        let number = chapter?.sortNumber, at = isShuffled ? 0 : page
+        let number = chapter?.sortNumber, at = isShuffled ? 0 : page, there = pages.count
         loadTask?.cancel()
         phase = .loading
         do {
@@ -176,8 +182,7 @@ final class MangaReaderModel {
             let near = number.flatMap { n in list.firstIndex { ($0.sortNumber ?? -1) > n } }
             manga = other
             chapters = list
-            // The same chapter is cut into about as many pages everywhere.
-            open(same ?? near ?? 0, landing: same == nil ? .first : .page(at))
+            open(same ?? near ?? 0, landing: same == nil ? .first : .page(at, of: there))
         } catch { phase = .failed(error.localizedDescription) }
     }
 

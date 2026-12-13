@@ -39,7 +39,7 @@ struct MangaReaderView: View {
         .ignoresSafeArea()
         .defaultFocus($focus, .page)
         .onPlayPauseCommand { toggleHUD() }
-        .onBack { if model.hudVisible { toggleHUD() } else { dismiss() } }
+        .onBack { if let leave = model.leaveMenu { leave() } else if model.hudVisible { toggleHUD() } else { dismiss() } }
         .onDisappear { model.close() }
         .animation(.easeOut(duration: reduceMotion ? 0 : 0.2), value: model.hudVisible)
         .animation(.easeOut(duration: 0.2), value: model.toast)
