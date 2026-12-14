@@ -3,21 +3,29 @@ import SwiftUI
 // MARK: - Subtitles
 
 struct PlayerSubtitlePanel: View {
-    let session: PlayerSession
+    let controls: PlayerControls
     let scope: Namespace.ID
+
+    private var session: PlayerSession { controls.session }
 
     var body: some View {
         let state = session.state
         let embedded = state.subtitleTracks.filter { !$0.isExternal }
         let activeOffer = session.activeSubtitleOfferURL
         let off = state.subtitleID == nil && session.loadingSubtitleURL == nil
+        let toSubling = controls.cameFromSubling
 
-        PlayerPanelRow(title: "Off", checked: off, preferred: off, scope: scope) { session.selectSubtitle(nil) }
+        if !session.isLive {
+            PlayerPanelRow(symbol: PlayerPanelKind.subling.symbol, title: "Subling", detail: "Translations and word look-up",
+                           value: controls.subling.isOn ? "On" : "Off", preferred: toSubling, scope: scope) { controls.open(.subling) }
+            PlayerPanelHeader(title: "Subtitles")
+        }
+        PlayerPanelRow(title: "Off", checked: off, preferred: off && !toSubling, scope: scope) { session.selectSubtitle(nil) }
 
         if !embedded.isEmpty { PlayerPanelHeader(title: "In this file") }
         ForEach(embedded) { track in
             PlayerPanelRow(title: PlayerTrackSelection.label(track), detail: PlayerTrackSelection.detail(track),
-                           checked: track.id == state.subtitleID, preferred: track.id == state.subtitleID, scope: scope) {
+                           checked: track.id == state.subtitleID, preferred: track.id == state.subtitleID && !toSubling, scope: scope) {
                 session.selectSubtitle(track)
             }
         }

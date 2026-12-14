@@ -4,7 +4,7 @@ import Observation
 import UIKit
 
 extension SettingKey where Value == Bool {
-    /// The master switch in Settings. Nothing of Subling runs or shows while it is off.
+    /// The master switch in Settings. Nothing of Subling runs while it is off; the player only offers to turn it on.
     static let sublingAvailable = SettingKey("subling.available", default: false)
     /// The switch in the player.
     static let sublingOn = SettingKey("subling.on", default: true)
@@ -176,6 +176,18 @@ final class SublingPlayback {
 
     var isAvailable: Bool { AppSettings.shared[.sublingAvailable] && !session.isLive }
     var isOn: Bool { isAvailable && AppSettings.shared[.sublingOn] }
+
+    /// The switch in the player. Turning Subling on here also turns on the master switch in Settings.
+    func setOn(_ on: Bool) {
+        let settings = AppSettings.shared
+        settings[.sublingOn] = on
+        guard on, !settings[.sublingAvailable] else { return }
+        settings[.sublingAvailable] = true
+        Task {
+            try? await SublingSync.shared.agreeOnLanguages()
+            SublingSync.shared.start()
+        }
+    }
     private var target: String { AppSettings.shared[.sublingTarget] }
     private var native: String { AppSettings.shared[.sublingNative] }
     var isStudying: Bool { focus != nil }

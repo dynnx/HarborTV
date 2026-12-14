@@ -49,7 +49,7 @@ struct PlayerPanelHost: View {
     private var content: some View {
         switch kind {
         case .audio: PlayerAudioPanel(session: session, scope: scope)
-        case .subtitles: PlayerSubtitlePanel(session: session, scope: scope)
+        case .subtitles: PlayerSubtitlePanel(controls: controls, scope: scope)
         case .subling: SublingPanel(subling: controls.subling, scope: scope)
         case .speed: PlayerSpeedPanel(session: session, scope: scope)
         case .streams: PlayerStreamsPanel(session: session, scope: scope)

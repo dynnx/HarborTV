@@ -91,7 +91,7 @@ Tired of typing with the remote? Harbor can take links, keys and text from your 
 - **Manga** on the big screen.
 - **Together:** watch in sync with friends.
 - **Your servers and lists:** Plex, Jellyfin, Emby, Trakt, Simkl, AniList and MyAnimeList.
-- **Language learning:** [Subling](https://github.com/dynnx/subling)'s dual subtitles and word look-up, off until you turn it on. Sign in with GitHub under **Settings > Subling** and your words and cards sync with Subling on your other devices.
+- **Language learning:** [Subling](https://github.com/dynnx/subling)'s dual subtitles and word look-up, off until you turn it on, in the player under **Subtitles > Subling** or in Settings. Sign in with GitHub under **Settings > Subling** and your words and cards sync with Subling on your other devices.
 
 ## Use your iPhone as the remote
 

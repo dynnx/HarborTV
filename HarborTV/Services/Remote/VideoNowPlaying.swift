@@ -8,8 +8,15 @@ import UIKit
 enum LocalPlayPause {
     private static var downSince: Date?
     private static var lastUp = Date.distantPast
+    private static var lastCommand = Date.distantPast
+    /// The command for the press now under way came first and was already carried out.
+    private(set) static var isRepeat = false
 
-    static func pressBegan() { downSince = Date() }
+    static func pressBegan() {
+        isRepeat = Date().timeIntervalSince(lastCommand) < 0.4
+        downSince = Date()
+    }
+    static func commandActed() { lastCommand = Date() }
     static func pressEnded() {
         downSince = nil
         lastUp = Date()
@@ -155,6 +162,7 @@ final class VideoNowPlaying {
         Task { @MainActor [weak session] in
             try? await Task.sleep(for: .milliseconds(120))
             guard !LocalPlayPause.isRecent, let session, !session.stopped else { return }
+            LocalPlayPause.commandActed()
             action(session)
         }
         return true

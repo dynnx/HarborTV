@@ -74,7 +74,8 @@ struct PlayerScreen: View {
 
     var body: some View {
         ZStack {
-            PlayerSurface(videoLayer: session.engine?.videoLayer, acceptsInput: controls.surfaceHasFocus, onBack: controls.back) { command in
+            PlayerSurface(videoLayer: session.engine?.videoLayer, acceptsInput: controls.surfaceHasFocus, onBack: controls.back,
+                          onPlayPause: controls.playPauseFromMenu, onActivity: controls.noteActivity) { command in
                 controls.handle(command)
             }
             .ignoresSafeArea()
@@ -108,6 +109,7 @@ struct PlayerScreen: View {
             }
             if case .panel(let kind) = controls.mode {
                 PlayerPanelHost(kind: kind, controls: controls)
+                    .id(kind)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
             if case .failed(let failure) = session.phase {
@@ -116,15 +118,11 @@ struct PlayerScreen: View {
         }
         .animation(.easeOut(duration: 0.22), value: controls.mode)
         .animation(.easeOut(duration: 0.22), value: session.phase)
+        // The controls stay longer on a paused picture; start over with the right time.
+        .onChange(of: session.state.paused) { controls.noteActivity() }
         .onChange(of: session.phase) { _, phase in
             // The error screen takes over the remote; a panel left open underneath would fight it for focus.
             if case .failed = phase { controls.dismissPanels() }
-        }
-        // While the surface has focus it handles Play/Pause itself; this covers the menu row and the panels.
-        .onPlayPauseCommand {
-            guard !controls.surfaceHasFocus else { return }
-            LocalPlayPause.pressEnded()
-            session.togglePause()
         }
     }
 }
