@@ -7,6 +7,8 @@ xcodebuild -quiet -project HarborTV.xcodeproj -scheme HarborTV -configuration Re
 stage=$(mktemp -d)
 mkdir -p dist $stage/Payload
 rsync -a build/ipa/Build/Products/Release-appletvos/Harbor.app $stage/Payload/
+# Debug info names the folders of the Mac that built it.
+strip -S $stage/Payload/Harbor.app/Harbor
 (cd $stage && zip -qry HarborTV.ipa Payload)
 mv -f $stage/HarborTV.ipa dist/
 ls -l dist/HarborTV.ipa
