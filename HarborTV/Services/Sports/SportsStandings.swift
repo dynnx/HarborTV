@@ -160,11 +160,15 @@ enum SportsTeamParser {
                 return s
             }
             let state = type["state"].text
+            let venue = comp["venue"]["fullName"].text
+            let start = SportsDates.start(ev["date"].textOrNil ?? comp["date"].text, timeValid: comp["timeValid"])
             return SportsGame(
                 id: id, league: league.tag, state: state == "in" ? .live : (state == "post" ? .post : .pre),
                 detail: type["shortDetail"].textOrNil ?? type["detail"].textOrNil ?? type["description"].text,
                 home: side(home), away: side(away),
-                start: SportsDates.parse(ev["date"].textOrNil ?? comp["date"].text))
+                start: start.date,
+                context: venue.isEmpty ? nil : SportsEventContext(id: id, name: "", round: "", draw: "", venue: venue, major: false),
+                timeSet: start.set)
         }
     }
 }

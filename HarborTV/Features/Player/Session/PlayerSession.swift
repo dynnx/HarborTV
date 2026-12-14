@@ -154,11 +154,13 @@ final class PlayerSession {
         startEngine(at: nil, resolveResume: true)
         loadSubtitleOffers()
         observeAppLifecycle()
+        updateScreenAwake()
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self else { return }
                 self.tick()
+                self.updateScreenAwake()
             }
         }
     }
@@ -240,6 +242,7 @@ final class PlayerSession {
             PlayerHooks.playbackStopped(request, state.position, state.duration)
         }
         tickTask?.cancel()
+        ScreenAwake.hold(ObjectIdentifier(self), while: false)
         retryTask?.cancel()
         nextTask?.cancel()
         noticeTask?.cancel()
@@ -345,6 +348,17 @@ final class PlayerSession {
 
     // MARK: Heartbeat
 
+    /// Loading and buffering count as watching; a paused video and the error screen may go to the screen saver.
+    private func updateScreenAwake() {
+        guard !stopped else { return }
+        let watching = switch phase {
+        case .opening: true
+        case .playing: !state.paused
+        case .failed: false
+        }
+        ScreenAwake.hold(ObjectIdentifier(self), while: watching)
+    }
+
     private func tick() {
         guard !stopped, let engine else { return }
         let state = engine.state
@@ -379,7 +393,8 @@ final class PlayerSession {
             }
             if state.pausedForCache, !state.paused {
                 if let since = bufferingSince {
-                    if now.timeIntervalSince(since) >= 45 {
+                    // A live channel that froze comes back by opening it again, not by waiting.
+                    if now.timeIntervalSince(since) >= (isLive ? 12 : 45) {
                         bufferingSince = nil
                         recover("The stream stopped sending data.")
                         return
@@ -450,7 +465,7 @@ final class PlayerSession {
                 return
             }
             liveRetries += 1
-            reopen(after: everPlayed ? 4 : 1.5, at: nil)
+            reopen(after: liveRetries > 1 ? 4 : 1, at: nil)
         } else if everPlayed {
             guard midRetries < 2 else {
                 fail(title: "Playback stopped", detail: message, canTryAnother: true)

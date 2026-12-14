@@ -270,7 +270,7 @@ struct SubtitleOffer: Codable, Hashable, Identifiable {
 
 /// Everything the player needs to start one thing. Feature code builds one and hands it to `PlayerPresenter.play`.
 struct PlaybackRequest: Hashable, Identifiable {
-    enum Kind: String, Hashable { case video, live, trailer, music }
+    enum Kind: String, Hashable { case video, live, trailer }
 
     var id = UUID()
     var kind: Kind = .video

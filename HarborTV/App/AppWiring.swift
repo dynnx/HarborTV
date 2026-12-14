@@ -20,7 +20,6 @@ enum AppWiring {
         RoomRegistry.register(.anime) { AnimeRoomView() }
         RoomRegistry.register(.live) { LiveRoomView() }
         RoomRegistry.register(.sports) { SportsRoomView() }
-        RoomRegistry.register(.music) { MusicRoomView() }
         RoomRegistry.register(.manga) { MangaRoomView() }
         RoomRegistry.register(.kids) { KidsRoomView() }
         RoomRegistry.register(.calendar) { CalendarRoomView() }
@@ -32,7 +31,6 @@ enum AppWiring {
         SettingsRegistry.register(id: "player", title: "Player", symbol: "play.rectangle.fill", order: 210) { PlayerSettingsSection() }
         SettingsRegistry.register(id: "subling", title: "Subling", symbol: "character.book.closed.fill", order: 225) { SublingSettingsSection() }
         SettingsRegistry.register(id: "live", title: "Live TV", symbol: "antenna.radiowaves.left.and.right", order: 240) { LiveSettingsSection() }
-        SettingsRegistry.register(id: "music", title: "Music", symbol: "music.note", order: 250) { MusicSettingsSection() }
         SettingsRegistry.register(id: "home", title: "Home", symbol: "house.fill", order: 320) { HomeCustomizeView() }
     }
 

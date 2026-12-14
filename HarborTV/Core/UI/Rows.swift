@@ -72,6 +72,11 @@ struct CardRow<Data: RandomAccessCollection, ID: Hashable, Card: View>: View {
     var spacing: CGFloat = Metrics.cardSpacing
     @ViewBuilder let card: (Data.Element) -> Card
 
+    @Environment(\.steadyRows) private var steady
+    @FocusState private var focus: ID?
+    /// The card last used, so coming back to the row lands on it.
+    @State private var last: ID?
+
     init(title: String?, subtitle: String? = nil, items: Data, id: KeyPath<Data.Element, ID>, spacing: CGFloat = Metrics.cardSpacing,
          @ViewBuilder card: @escaping (Data.Element) -> Card) {
         self.title = title; self.subtitle = subtitle; self.items = items; self.id = id; self.spacing = spacing; self.card = card
@@ -80,18 +85,39 @@ struct CardRow<Data: RandomAccessCollection, ID: Hashable, Card: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             if let title { RowHeader(title: title, subtitle: subtitle) }
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: spacing) {
-                    ForEach(items, id: id) { card($0) }
-                }
-                .padding(.horizontal, Metrics.gutter)
-                .padding(.vertical, 34)
+            if steady {
+                rail { item in card(item).focused($focus, equals: item[keyPath: id]) }
+                    .defaultFocus($focus, entry, priority: .userInitiated)
+                    .onChange(of: focus) { _, now in if let now { last = now } }
+            } else {
+                rail { card($0) }
             }
-            .scrollClipDisabled()
-            .padding(.vertical, -34)
         }
         .focusSection()
     }
+
+    private var entry: ID? {
+        if let last, items.contains(where: { $0[keyPath: id] == last }) { return last }
+        return items.first?[keyPath: id]
+    }
+
+    private func rail<Content: View>(@ViewBuilder content: @escaping (Data.Element) -> Content) -> some View {
+        ScrollView(.horizontal) {
+            LazyHStack(alignment: .top, spacing: spacing) {
+                ForEach(items, id: id) { content($0) }
+            }
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.vertical, 34)
+        }
+        .scrollClipDisabled()
+        .padding(.vertical, -34)
+    }
+}
+
+extension EnvironmentValues {
+    /// Moving up or down into a `CardRow` lands on its first card, or the one last used there. Otherwise focus goes
+    /// to whichever card is nearest, which drags the row sideways to bring that card into view.
+    @Entry var steadyRows = false
 }
 
 struct RowHeader: View {

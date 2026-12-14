@@ -184,7 +184,9 @@ struct SportsTeamView: View {
     let team: SportsTeam
 
     @State private var state: Loadable<[SportsGame]> = .idle
+    @State private var profile: SportsTeamProfile?
     @State private var favorites = SportsFavoritesStore.shared
+    @State private var board = SportsBoardStore.shared
     @Environment(\.navigate) private var navigate
     @Environment(\.theme) private var theme
 
@@ -215,6 +217,7 @@ struct SportsTeamView: View {
                 }
                 .padding(.horizontal, Metrics.gutter)
                 .focusSection()
+                if let profile { SportsTeamFacts(profile: profile) }
 
                 switch state {
                 case .idle, .loading:
@@ -224,7 +227,8 @@ struct SportsTeamView: View {
                         Task { await load() }
                     }
                 case .loaded(let games):
-                    let live = games.filter(\.isLive)
+                    // The schedule feed leaves out a live game's score; the scoreboard has it.
+                    let live = games.filter(\.isLive).map { g in board.today.first { $0.uid == g.uid } ?? g }
                     let next = games.filter { $0.state == .pre }
                     let results = games.filter { $0.state == .post }
                     if !live.isEmpty { SportsGameRail(title: "Live now", games: live) }
@@ -234,11 +238,21 @@ struct SportsTeamView: View {
                         StatusView(symbol: "calendar", title: "No schedule published", message: "The feed has no games for \(team.name) this season.")
                     }
                 }
+                if let profile { SportsTeamSquad(profile: profile, league: SportsLeagueCatalog.league(key: team.leagueKey)) }
             }
             .padding(.top, 60)
             .padding(.bottom, 100)
         }
+        .background(alignment: .top) {
+            if let color = [profile?.color, profile?.altColor].compactMap({ $0.flatMap(SportsRGB.init(hex:)) }).first(where: { $0.luminance > 0.02 })?.readable.color {
+                LinearGradient(colors: [color.opacity(0.5), color.opacity(0.06)], startPoint: .topLeading, endPoint: .trailing)
+                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)).frame(height: 560).ignoresSafeArea().allowsHitTesting(false)
+            }
+        }
         .task(id: team.uid) { await load() }
+        .task(id: team.uid) {
+            if let league = SportsLeagueCatalog.league(key: team.leagueKey) { profile = try? await SportsESPNClient.shared.profile(team: team, league: league) }
+        }
     }
 
     private func load() async {

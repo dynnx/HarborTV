@@ -19,7 +19,7 @@ struct SettingsExtraSection: Identifiable {
 }
 
 /// Where features plug their settings into the Settings room without the room importing them.
-/// An extra section whose id matches a built-in one ("player", "music", "live", "home", "addons" …) replaces it.
+/// An extra section whose id matches a built-in one ("player", "live", "home", "addons" …) replaces it.
 enum SettingsRegistry {
     static var extraSections: [SettingsExtraSection] = []
 
@@ -141,8 +141,6 @@ enum SettingsCatalog {
                   summary: { "\(SettingsLocaleData.languageName(settings[.metadataLanguage])) · \(SettingsLocaleData.regionName(settings[.region]))" }) { SettingsLanguagesSection() },
             pending("live", "Live TV", "dot.radiowaves.left.and.right", 240,
                     "Playlists, Xtream accounts and the TV guide are managed here once Live TV is part of this build."),
-            pending("music", "Music", "music.note", 250,
-                    "Music sources and servers are managed here once Music is part of this build."),
 
             entry("appearance", "Appearance", "paintpalette.fill", 310,
                   summary: { HarborTheme.preset(settings[.themeID]).name }) { SettingsAppearanceSection() },

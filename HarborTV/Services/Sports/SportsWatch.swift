@@ -87,6 +87,20 @@ actor SportsWatchFinder {
     /// True when the viewer has any Live TV channels at all (so "no match" can be told from "nothing set up").
     func hasChannels() async -> Bool { !(await SportsWatchHooks.channels()).isEmpty }
 
+    /// The viewer's sports channels, the ones with a guide entry on now first, one per channel name.
+    func sportsChannels(limit: Int) async -> [SportsChannelCandidate] {
+        let index = prepared(await SportsWatchHooks.channels())
+        let now = Date()
+        let guide = await SportsWatchHooks.programmes(index.channels.map(\.channel.id), now, now.addingTimeInterval(60))
+        var seen = Set<String>()
+        let named = index.channels.filter { seen.insert($0.norm).inserted }.map { row in
+            var channel = row.channel
+            channel.programmes = guide[channel.id] ?? []
+            return channel
+        }
+        return Array((named.filter { !$0.programmes.isEmpty } + named.filter { $0.programmes.isEmpty }).prefix(limit))
+    }
+
     /// Everything playable for `game`: exact fixtures first, then likely channels, then addon listings.
     func sources(for game: SportsGame) async -> [SportsWatchSource] {
         async let matched = channelMatches(for: game)

@@ -2,7 +2,7 @@ import Foundation
 
 /// The esports titles with a schedule feed reachable over plain HTTP.
 enum SportsEsportsTitle: String, CaseIterable, Identifiable, Codable, Sendable {
-    case lol, valorant, cs2, dota2
+    case valorant, lol, cs2, dota2
 
     var id: String { rawValue }
     var name: String {
@@ -31,7 +31,7 @@ enum SportsEsportsTitle: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-struct SportsEsportsTeam: Hashable, Sendable {
+struct SportsEsportsTeam: Codable, Hashable, Sendable {
     var id: String
     var name: String
     var code: String = ""
@@ -42,15 +42,15 @@ struct SportsEsportsTeam: Hashable, Sendable {
     var logoURL: URL? { logo.flatMap { URL(string: $0) } }
 }
 
-struct SportsEsportsStream: Hashable, Sendable {
-    enum Platform: String, Sendable { case twitch, youtube }
+struct SportsEsportsStream: Codable, Hashable, Sendable {
+    enum Platform: String, Codable, Sendable { case twitch, youtube }
     var title: String
     var url: String
     var platform: Platform
 }
 
-struct SportsEsportsMatch: Hashable, Identifiable, Sendable {
-    enum State: String, Sendable { case live, upcoming, recent }
+struct SportsEsportsMatch: Codable, Hashable, Identifiable, Sendable {
+    enum State: String, Codable, Sendable { case live, upcoming, recent }
     var matchID: String
     var title: SportsEsportsTitle
     var state: State
@@ -65,6 +65,9 @@ struct SportsEsportsMatch: Hashable, Identifiable, Sendable {
     var bestOf: Int?
     var streams: [SportsEsportsStream] = []
     var sourceURL: String
+    /// Riot's short name for the league ("vct_emea"), and where it is played.
+    var leagueSlug: String = ""
+    var region: String = ""
 
     var id: String { "\(title.rawValue):\(matchID)" }
 }
@@ -82,7 +85,7 @@ struct SportsEsportsFeed: Sendable {
 enum SportsEsportsClient {
     /// The constant Riot's own web client ships (upstream: RIOT_ESPORTS_API_KEY). A 403 means it rotated.
     static let riotKey = "0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z"
-    private static let riotBase = "https://esports-api.lolesports.com/persisted"
+    static let riotBase = "https://esports-api.lolesports.com/persisted"
 
     static func feed(_ title: SportsEsportsTitle) async throws -> SportsEsportsFeed {
         switch title {
@@ -156,13 +159,13 @@ enum SportsEsportsClient {
         }.prefix(240).map { $0 }
     }
 
-    private static func imageURL(_ value: SportsJSON) -> String? {
+    static func imageURL(_ value: SportsJSON) -> String? {
         guard var parts = URLComponents(string: value.text), let host = parts.host, parts.user == nil, parts.password == nil else { return nil }
         if parts.scheme == "http", host == "static.lolesports.com" || host == "static.valorantesports.com" { parts.scheme = "https" }
         return parts.scheme == "https" ? parts.string : nil
     }
 
-    private static func isDigits(_ s: String, max: Int = 25) -> Bool {
+    static func isDigits(_ s: String, max: Int = 25) -> Bool {
         !s.isEmpty && s.count <= max && s.allSatisfy { $0.isASCII && $0.isNumber }
     }
 
@@ -186,6 +189,11 @@ enum SportsEsportsClient {
     }
 
     static func riotSchedule(_ payload: SportsJSON, title: SportsEsportsTitle) throws -> [SportsEsportsMatch] {
+        current(try riotEvents(payload, title: title))
+    }
+
+    /// Every match on a page of Riot's schedule, whenever it is played.
+    static func riotEvents(_ payload: SportsJSON, title: SportsEsportsTitle) throws -> [SportsEsportsMatch] {
         let data = payload["data"]
         guard data["schedule"].exists else { throw HTTP.Failure.decoding("Riot esports schedule") }
         let events = data["schedule"]["events"].array
@@ -247,9 +255,10 @@ enum SportsEsportsClient {
                 teams: teams,
                 bestOf: strategy["type"].string == "bestOf" ? strategy["count"].looseInt : nil,
                 streams: streams,
-                sourceURL: isDigits(tournamentID) ? "\(origin)/en-US/tournament/\(tournamentID)" : "\(origin)/en-US/schedule")
+                sourceURL: isDigits(tournamentID) ? "\(origin)/en-US/tournament/\(tournamentID)" : "\(origin)/en-US/schedule",
+                leagueSlug: slug, region: league["region"].text)
         }
-        return current(matches)
+        return matches
     }
 
     // MARK: OpenDota

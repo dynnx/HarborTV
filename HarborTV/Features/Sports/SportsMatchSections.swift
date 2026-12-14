@@ -153,6 +153,18 @@ struct SportsLineupsSection: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        let home = SportsFormation.spots(detail.homeRoster, formation: detail.homeFormation)
+        let away = SportsFormation.spots(detail.awayRoster, formation: detail.awayFormation)
+        if !home.isEmpty || !away.isEmpty {
+            SportsFocusBlock {
+                VStack(spacing: 14) {
+                    SportsFormationPitch(home: home, away: away, style: theme.sportsStyle(game, scale: 1.85), upright: false).frame(width: 1240)
+                    Text("Starting positions from the published line-up, not live tracking.").font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, Metrics.gutter)
+        }
         HStack(alignment: .top, spacing: 40) {
             column(game.home, roster: detail.homeRoster, formation: detail.homeFormation)
             column(game.away, roster: detail.awayRoster, formation: detail.awayFormation)

@@ -156,7 +156,8 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
                 set("demuxer-max-bytes", "64MiB")
                 set("demuxer-max-back-bytes", "16MiB")
                 set("demuxer-readahead-secs", "20")
-                set("network-timeout", "60")
+                // A live server that went quiet is asked again soon: waiting longer only empties the buffer.
+                set("network-timeout", "10")
                 set("stream-lavf-o", "reconnect=1,reconnect_delay_max=5,reconnect_on_network_error=1")
                 set("demuxer-lavf-o", "http_seekable=0,http_persistent=0")
                 set("stream-buffer-size", "16MiB")

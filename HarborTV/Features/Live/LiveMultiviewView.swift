@@ -47,6 +47,7 @@ struct LiveMultiviewView: View {
             if focus == nil { focus = 0 }
         }
         .onDisappear { model.close() }
+        .keepsScreenAwake(while: model.isWatching)
         .onChange(of: focus) { _, index in
             if let index, model.zoomed == nil { model.setAudio(index) }
         }

@@ -6,30 +6,91 @@ struct SportsRoomView: View {
     @State private var board = SportsBoardStore.shared
     @State private var favorites = SportsFavoritesStore.shared
     /// Selected sport group key, "esports", or nil for everything.
-    @State private var group: String?
+    @State private var chosenGroup: String?
+    /// With only esports picked, the room is the esports hub.
+    private var onlyEsports: Bool { favorites.leagues.isEmpty && !board.esportsTitles.isEmpty }
+    private var group: String? {
+        get { onlyEsports ? Self.esportsKey : chosenGroup }
+        nonmutating set { chosenGroup = newValue }
+    }
     /// Selected league key inside the group.
     @State private var leagueKey: String?
+    @State private var home = SportsHomeStore.shared
+    /// Stays up after the first pick until "Done", so several teams can be chosen.
+    @State private var picking = SportsFavoritesStore.shared.teams.isEmpty
 
     @Environment(\.navigate) private var navigate
     @Environment(\.theme) private var theme
 
     init() {}
 
+    /// The game chosen inside Esports, or nil for all of them.
+    @State private var esportsTitle: SportsEsportsTitle?
+    @State private var esports = SportsEsportsStore.shared
+
     private static let esportsKey = "esports"
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-                top
-                filters
-                content
+                if favorites.needsSetup {
+                    SportsSetupView { picking = true }.padding(.top, 130)
+                } else {
+                    top
+                    filters
+                    content
+                }
             }
             .padding(.bottom, 100)
         }
         .ignoresSafeArea(edges: .top)
+        .environment(\.steadyRows, true)
         .task(id: favorites.leagueKeys) { await board.autoRefresh() }
         .task { await board.autoRefreshEsports() }
+        .task(id: "\(board.hasLoaded)|\(favorites.teams.count)|\(favorites.leagueKeys.count)|\(favorites.showsOnlyMine)") {
+            guard board.hasLoaded else { return }
+            while !Task.isCancelled {
+                await home.refresh()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        #if DEBUG
+        .task { await openTestPage() }
+        #endif
+        .task(id: group == Self.esportsKey ? board.esportsTitles : []) {
+            if group == Self.esportsKey { await esports.keepFresh(board.esportsTitles) }
+        }
+        .task(id: esports.teams.map(\.id)) {
+            for title in Set(esports.teams.map(\.title)) { await esports.loadRanking(title); await esports.loadSeason(title) }
+            if esports.teams.isEmpty { for title in board.esportsTitles { await esports.loadRanking(title) } }
+        }
+        .task(id: "\(board.hasLoaded)|\(board.live.map(\.uid).sorted().joined())") {
+            guard board.hasLoaded else { return }
+            await home.refreshChannels()
+        }
     }
+
+    #if DEBUG
+    /// `HARBOR_SPORTS_PAGE=esports`, `ranking:lol`, `team:valorant:LOUD`, `match:valorant:last`, `event:valorant`, `schedule:valorant` or `picker` opens that page on launch.
+    private func openTestPage() async {
+        guard let page = ProcessInfo.processInfo.environment["HARBOR_SPORTS_PAGE"]?.split(separator: ":").map(String.init), let kind = page.first else { return }
+        let title = page.count > 1 ? SportsEsportsTitle(rawValue: page[1]) ?? .valorant : .valorant
+        if kind != "manage" { group = Self.esportsKey }
+        if page.count > 1 { esportsTitle = title }
+        switch kind {
+        case "manage": navigate(SportsRoutes.manage)
+        case "ranking": navigate(SportsRoutes.esportsRanking(title))
+        case "schedule": navigate(SportsRoutes.esportsSchedule(title))
+        case "picker": navigate(SportsRoutes.esportsPicker(title))
+        case "team": await esports.loadRanking(title); navigate(SportsRoutes.esportsTeam(esports.filled(SportsEsportsClub(title: title, name: page.last ?? ""))))
+        case "event": await esports.loadEvents(title); if let event = esports.events[title]?.first(where: \.isOver) { navigate(SportsRoutes.esportsEvent(event)) }
+        case "match":
+            await board.refreshEsports(); await esports.loadSeason(title)
+            if let match = page.last == "next" ? esports.upcoming(title).first : esports.recent(title).first { navigate(SportsRoutes.esports(match)) }
+        default: break
+        }
+    }
+    #endif
 
     // MARK: Selection
 
@@ -70,7 +131,13 @@ struct SportsRoomView: View {
     private var top: some View {
         let today = visible(board.today), coming = visible(board.upcoming)
         let hot = SportsHotEvents.rank(today + coming, follows: favorites.involvesFollowedTeam)
-        if let hero = hot.first {
+        if group == Self.esportsKey {
+            SportsEsportsBanner(title: esportsTitle)
+        } else if group == nil, let lead = SportsTaste.current.lead(today: today, upcoming: coming, yesterday: board.yesterday, onlyMine: favorites.showsOnlyMine) {
+            SportsHeroView(event: lead, compact: true).overlay(alignment: .topLeading) { greeting }
+        } else if group == nil, favorites.showsOnlyMine {
+            RoomTitle(title: SportsBriefing.greeting(), subtitle: SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams)).padding(.top, 110)
+        } else if let hero = hot.first {
             SportsHeroView(event: hero)
         } else if let latest = pinned(today.filter { $0.state == .post }).first ?? pinned(visible(board.yesterday)).first {
             SportsHeroView(event: SportsHotEvent(game: latest, reason: "Latest result", score: 0))
@@ -78,6 +145,15 @@ struct SportsRoomView: View {
             RoomTitle(title: "Sports", subtitle: subtitle)
                 .padding(.top, 90)
         }
+    }
+
+    private var greeting: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(SportsBriefing.greeting()).font(.harborTitle).foregroundStyle(theme.ink)
+            Text(SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams))
+                .font(.harborLabel).foregroundStyle(theme.ink.opacity(0.8)).lineLimit(2)
+        }
+        .padding(.horizontal, Metrics.gutter).padding(.top, 124).frame(maxWidth: 1300, alignment: .leading)
     }
 
     private var subtitle: String {
@@ -92,17 +168,17 @@ struct SportsRoomView: View {
         VStack(alignment: .leading, spacing: 18) {
             ScrollView(.horizontal) {
                 HStack(spacing: 14) {
-                    Chip(title: "All sports", selected: group == nil) { select(group: nil) }
-                    ForEach(groups) { g in
-                        Chip(title: g.name, symbol: g.symbol, selected: group == g.key) { select(group: g.key) }
-                    }
+                    if !onlyEsports { Chip(title: "All", selected: group == nil) { select(group: nil) } }
                     if !board.esportsTitles.isEmpty {
                         Chip(title: "Esports", symbol: "gamecontroller.fill", selected: group == Self.esportsKey) { select(group: Self.esportsKey) }
                     }
-                    Button { navigate(SportsRoutes.manage) } label: { Label("Leagues and teams", systemImage: "star") }
+                    ForEach(groups) { g in
+                        Chip(title: g.name, symbol: g.symbol, selected: group == g.key) { select(group: g.key) }
+                    }
+                    Button { navigate(SportsRoutes.manage) } label: { Label("Customize", systemImage: "slider.horizontal.3") }
                         .buttonStyle(HarborButtonStyle(.ghost, compact: true))
                         .padding(.leading, 12)
-                    if let tag = (selectedLeague ?? followedLeagues.first)?.tag {
+                    if group != Self.esportsKey, let tag = (selectedLeague ?? followedLeagues.first)?.tag {
                         Button { navigate(SportsRoutes.standings(leagueTag: tag)) } label: { Label("Standings", systemImage: "list.number") }
                             .buttonStyle(HarborButtonStyle(.ghost, compact: true))
                     }
@@ -144,9 +220,40 @@ struct SportsRoomView: View {
                        message: "Choose the leagues and teams you care about to fill your scoreboard.",
                        actionTitle: "Choose leagues") { navigate(SportsRoutes.manage) }
         } else {
-            if group != Self.esportsKey { scoreboard }
-            if showsEsports { SportsEsportsSection(board: board, standalone: group == Self.esportsKey) }
+            if group == Self.esportsKey { SportsEsportsHub(board: board, title: $esportsTitle) }
+            else if group == nil, board.hasLoaded, board.failure == nil || !board.today.isEmpty { personal }
+            else {
+                scoreboard
+                if showsEsports, favorites.shows(.esports) { SportsEsportsSection(board: board) }
+            }
         }
+    }
+
+    /// Your teams, what you can watch, then everything else in the order you care about it.
+    @ViewBuilder
+    private var personal: some View {
+        let taste = SportsTaste.current
+        let watching = favorites.shows(.watch) ? Set(home.watchable.map(\.id)) : []
+        let live = taste.sorted(favorites.wanted(board.today).filter { $0.isLive && !watching.contains($0.uid) })
+        let later = favorites.wanted(board.today.filter { $0.state == .pre } + (favorites.showsOnlyMine ? board.upcoming : Array(board.upcoming.prefix(150))))
+        let mine = Array(later.filter(favorites.involvesFollowedTeam).prefix(8)), taken = Set(mine.map(\.uid))
+        let soon = mine + later.filter { !taken.contains($0.uid) }
+        let results = taste.sorted(favorites.wanted(board.today.filter { $0.state == .post } + board.yesterday))
+        let watchable = favorites.showsOnlyMine ? home.watchable.filter { favorites.involvesFollowedTeam($0.game) } : home.watchable
+        let starting = favorites.teams.isEmpty && esports.teams.isEmpty || picking
+
+        if starting { SportsTeamStarter { picking = false } } else { SportsTeamsRail() }
+        if starting, !board.esportsTitles.isEmpty { SportsEsportsTeamsRail(title: nil, isPicking: true) }
+        if favorites.shows(.watch), !watchable.isEmpty { SportsWatchRail(items: watchable) }
+        if favorites.shows(.esports), showsEsports { SportsEsportsSection(board: board) }
+        if favorites.shows(.highlights) { SportsClipRail(title: favorites.teams.isEmpty ? "Highlights" : "Highlights for you", subtitle: "Plays right here", clips: home.clips) }
+        if favorites.shows(.live), !live.isEmpty { SportsGameRail(title: watchable.isEmpty || !favorites.shows(.watch) ? "Live now" : "Also live", subtitle: "\(live.count) in progress", games: live) }
+        if favorites.shows(.watch), home.hasChannels == false, !ParentalGate.isActive { SportsChannelsPrompt() }
+        if favorites.shows(.channels) { SportsChannelRail(channels: home.channels) }
+        if favorites.shows(.upcoming), !soon.isEmpty { SportsGameRail(title: "Coming up", games: Array(soon.prefix(40))) }
+        if favorites.shows(.news) { SportsNewsRail(articles: home.articles, title: favorites.teams.isEmpty ? "News" : "News for you") }
+        if favorites.shows(.results), !results.isEmpty { SportsGameRail(title: "Latest results", games: Array(results.prefix(40))) }
+        statusLine
     }
 
     @ViewBuilder
@@ -225,6 +332,8 @@ struct SportsRoomView: View {
 /// The room's hero: one game, large, with its score as published and the quickest way to watch it.
 struct SportsHeroView: View {
     let event: SportsHotEvent
+    /// Leaves room above for the greeting.
+    var compact = false
 
     @State private var channel: SportsChannelMatch?
     @Environment(\.navigate) private var navigate
@@ -235,7 +344,7 @@ struct SportsHeroView: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             backdrop
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: compact ? 14 : 22) {
                 HStack(spacing: 14) {
                     if let league = game.leagueDef {
                         SportsLogo(url: league.logoURL, name: league.name, size: 44)
@@ -253,7 +362,7 @@ struct SportsHeroView: View {
                             Text("vs").font(.harborTitle).foregroundStyle(theme.inkSubtle)
                         } else {
                             Text("\(game.home.score) – \(game.away.score)")
-                                .font(.system(size: 92, weight: .heavy)).monospacedDigit().foregroundStyle(theme.ink)
+                                .font(.system(size: compact ? 80 : 92, weight: .heavy)).monospacedDigit().foregroundStyle(theme.ink)
                                 .lineLimit(1).minimumScaleFactor(0.5)
                         }
                         heroSide(game.away)
@@ -269,8 +378,11 @@ struct SportsHeroView: View {
                         }
                         .buttonStyle(HarborButtonStyle(.primary))
                     }
+                    if game.state == .post, let clip = game.clips.first {
+                        Button { clip.play() } label: { Label("Watch highlights", systemImage: "play.fill") }.buttonStyle(HarborButtonStyle(.primary))
+                    }
                     Button { navigate(SportsRoutes.match(game)) } label: { Label("Match centre", systemImage: "sportscourt") }
-                        .buttonStyle(HarborButtonStyle(channel == nil ? .primary : .secondary))
+                        .buttonStyle(HarborButtonStyle(channel == nil && !(game.state == .post && !game.clips.isEmpty) ? .primary : .secondary))
                     if game.leagueDef != nil {
                         Button { navigate(SportsRoutes.standings(leagueTag: game.league, highlight: [game.home.id, game.away.id])) } label: {
                             Label("Standings", systemImage: "list.number")
@@ -283,7 +395,7 @@ struct SportsHeroView: View {
             .padding(.horizontal, Metrics.gutter)
             .padding(.bottom, 30)
         }
-        .frame(height: 640)
+        .frame(height: compact ? 690 : 640)
         .focusSection()
         .task(id: game.uid) {
             channel = nil
@@ -296,7 +408,7 @@ struct SportsHeroView: View {
 
     private func heroSide(_ side: SportsSide) -> some View {
         VStack(spacing: 12) {
-            SportsLogo(url: side.logoURL, name: side.name, size: 150, portrait: side.isAthlete)
+            SportsLogo(url: side.logoURL, name: side.name, size: compact ? 108 : 150, portrait: side.isAthlete)
             Text(side.name).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
             if let record = side.record {
                 Text(record).font(.harborCaption).foregroundStyle(theme.inkSubtle)
@@ -306,6 +418,7 @@ struct SportsHeroView: View {
     }
 
     private var contextLine: String? {
+        if game.isLive, let moment = game.moment { return moment }
         let parts = [SportsFormat.stage(game), game.context?.venue.nilIfEmpty, SportsFormat.broadcasts(game)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
     }
@@ -313,7 +426,12 @@ struct SportsHeroView: View {
     /// No artwork is published for games, so the hero is a soft wash of the theme with the league mark behind it.
     private var backdrop: some View {
         ZStack(alignment: .trailing) {
-            LinearGradient(colors: [theme.accentSoft, theme.canvas.opacity(0)], startPoint: .topTrailing, endPoint: .bottomLeading)
+            if game.isFieldEvent || game.away.name.isEmpty {
+                LinearGradient(colors: [theme.accentSoft, theme.canvas.opacity(0)], startPoint: .topTrailing, endPoint: .bottomLeading)
+            } else {
+                let tint = SportsTint(game)
+                LinearGradient(colors: [tint.home.color.opacity(0.6), tint.home.color.opacity(0.1), tint.away.color.opacity(0.5)], startPoint: .leading, endPoint: .trailing)
+            }
             if let logo = game.leagueDef?.logoURL {
                 RemoteImage(url: logo, maxPixel: 900, contentMode: .fit) { Color.clear }
                     .frame(width: 520, height: 520)
@@ -323,8 +441,8 @@ struct SportsHeroView: View {
             LinearGradient(colors: [.clear, theme.canvas], startPoint: .center, endPoint: .bottom)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 640)
-        .padding(.horizontal, -Metrics.roomInset)
+        .frame(height: compact ? 690 : 640)
         .clipped()
+        .padding(.horizontal, -Metrics.roomInset)
     }
 }

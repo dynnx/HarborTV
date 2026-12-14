@@ -40,7 +40,7 @@ actor SportsESPNClient {
 
     // MARK: Transport
 
-    private func json(_ url: String, timeout: TimeInterval = 10) async throws -> SportsJSON {
+    func json(_ url: String, timeout: TimeInterval = 10) async throws -> SportsJSON {
         try SportsJSON(data: try await HTTP.data(url, timeout: timeout))
     }
 
@@ -122,10 +122,9 @@ actor SportsESPNClient {
 
     private func tennisSummary(_ def: SportsLeague, game: SportsGame) async throws -> SportsMatchDetail? {
         let anchor = game.start ?? Date()
-        let span: TimeInterval = 21 * 86400
-        let wide = "\(SportsDates.stamp(anchor - span))-\(SportsDates.stamp(anchor + span))"
         var lastError: Error?
-        for query in [SportsDates.stamp(anchor), wide] {
+        // A scoreboard lists the whole tournament; the feed refuses date ranges, so the month is the fallback.
+        for query in [SportsDates.stamp(anchor), SportsDates.monthStamp(anchor)] {
             do {
                 let data = try await json("\(Self.siteBase)/\(def.path)/scoreboard?dates=\(query)")
                 if let detail = SportsSummaryParser.tennisDetail(scoreboard: data, league: def, id: game.id) { return detail }
@@ -189,6 +188,11 @@ actor SportsESPNClient {
         if let hit = schedules[key], Date().timeIntervalSince(hit.at) < Self.scheduleTTL { return hit.value }
         let url = "\(Self.siteBase)/\(league.path)/teams/\(teamID)/schedule"
         var games = SportsTeamParser.schedule(try await json(url), league: league)
+        // Soccer lists only results there; the coming matches are a separate answer.
+        if league.group == "soccer", let next = try? await json("\(url)?fixture=true") {
+            let known = Set(games.map(\.id))
+            games += SportsTeamParser.schedule(next, league: league).filter { !known.contains($0.id) }
+        }
         if games.isEmpty {
             let year = Calendar.current.component(.year, from: Date())
             games = SportsTeamParser.schedule(try await json("\(url)?season=\(year)"), league: league)

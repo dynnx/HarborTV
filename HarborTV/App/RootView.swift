@@ -13,6 +13,11 @@ enum AppGates {
     static var roomAllowed: (RoomID) -> Bool = { _ in true }
     /// False during onboarding and "Who's watching?": nothing may start playing before a profile is chosen.
     static var isPastGates = false
+    /// The rooms in the sidebar.
+    static var visibleRooms: [RoomID] {
+        let hidden = Set(AppSettings.shared[.hiddenRooms])
+        return RoomID.allCases.filter { RoomRegistry.views[$0] != nil && (!hidden.contains($0.rawValue) || $0 == .settings) && roomAllowed($0) }
+    }
     /// The room a profile lands on.
     static var landingRoom: () -> RoomID = { .home }
 }
@@ -73,14 +78,9 @@ struct RootView: View {
         }
     }
 
-    private var visibleRooms: [RoomID] {
-        let hidden = Set(settings[.hiddenRooms])
-        return RoomID.allCases.filter { RoomRegistry.views[$0] != nil && (!hidden.contains($0.rawValue) || $0 == .settings) && AppGates.roomAllowed($0) }
-    }
-
     private var rooms: some View {
         TabView(selection: $selection) {
-            ForEach(visibleRooms) { room in
+            ForEach(AppGates.visibleRooms) { room in
                 Tab(room.title, systemImage: room.symbol, value: room, role: room == .search ? .search : nil) {
                     RoomStack { RoomRegistry.views[room]?() }
                 }

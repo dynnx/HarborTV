@@ -36,6 +36,7 @@ final class PlaybackMonitor {
         var buffering: Bool
         var duration: Double
         var rate: Double
+        var volume: Double
         var hasNext: Bool
         var skipLabel: String?
         var error: String?
@@ -56,6 +57,10 @@ final class PlaybackMonitor {
     /// What `/open` is preparing, and why the last one failed.
     private var opening: (title: String, poster: String?)?
     private var openError: String?
+    /// Harbor's own loudness, set from the iPhone. Kept for the next episode, which starts a new engine.
+    private var volume: Double?
+    private var volumeBeforeMute = 100.0
+    private var typing: RemoteTyping.Field?
 
     private init() {}
 
@@ -99,10 +104,26 @@ final class PlaybackMonitor {
         opening = nil
         openError = error
         revision += 1
+        guard let error else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            if self?.openError == error { self?.clearOpenError() }
+        }
+    }
+
+    func clearOpenError() {
+        guard openError != nil else { return }
+        openError = nil
+        revision += 1
     }
 
     /// Reads the player and moves the revision when something changed.
     func sample() {
+        let field = RemoteTyping.field
+        if field != typing {
+            typing = field
+            revision += 1
+        }
         guard let session, !session.stopped else {
             if let ends = handoverEnds, Date() < ends, var kept = facts {
                 kept.buffering = true
@@ -118,6 +139,7 @@ final class PlaybackMonitor {
             VideoNowPlaying.shared.clear()
             return
         }
+        if let volume, session.state.volume != volume, session.state.duration > 0 || session.isLive { session.engine?.setVolume(volume) }
         let next = Self.facts(of: session)
         let now = Date()
         let position = session.state.position
@@ -158,7 +180,8 @@ final class PlaybackMonitor {
             type: session.isLive ? "tv" : request.kind == .trailer ? "trailer" : request.item?.type.stremioType ?? "video",
             videoID: request.streamID, title: request.title, subtitle: request.subtitle, artwork: publicArtwork(request),
             isLive: session.isLive, paused: state.paused, buffering: buffering,
-            duration: session.isLive ? 0 : (state.duration * 10).rounded() / 10, rate: state.speed, hasNext: hasNext(session),
+            duration: session.isLive ? 0 : (state.duration * 10).rounded() / 10, rate: state.speed,
+            volume: state.volume.rounded(), hasNext: hasNext(session),
             skipLabel: session.activeSkip?.playerLabel, error: error,
             audio: labelled(state.audioTracks.map { ($0, $0.id == state.audioID || $0.isSelected) }),
             subtitles: subtitles(of: session),
@@ -228,6 +251,11 @@ final class PlaybackMonitor {
     func stateJSON() -> [String: Any] {
         sample()
         var out: [String: Any] = ["rev": revision, "player": NSNull()]
+        out["keys"] = RemoteKeys.isAvailable
+        // What this TV takes beyond the commands every Harbor TV has.
+        out["can"] = ["hold", "cancel", "show", "channel"]
+        out["pages"] = AppGates.isPastGates ? AppGates.visibleRooms.map(\.rawValue) : []
+        if let typing { out["typing"] = typing.json }
         if let opening { out["opening"] = ["title": opening.title, "poster": opening.poster ?? NSNull()] as [String: Any] }
         if let openError { out["openError"] = openError }
         guard let facts else { return out }
@@ -236,7 +264,7 @@ final class PlaybackMonitor {
             "sessionId": facts.sessionID, "metaId": facts.metaID ?? NSNull(), "type": facts.type, "videoId": facts.videoID ?? NSNull(),
             "title": facts.title, "subtitle": facts.subtitle ?? NSNull(), "artwork": facts.artwork ?? NSNull(),
             "isLive": facts.isLive, "paused": facts.paused, "buffering": facts.buffering,
-            "position": (position * 1000).rounded() / 1000, "duration": facts.duration, "rate": facts.rate,
+            "position": (position * 1000).rounded() / 1000, "duration": facts.duration, "rate": facts.rate, "volume": facts.volume,
             "at": Int((Date().timeIntervalSince1970 * 1000).rounded()),
             "hasNext": facts.hasNext, "skipLabel": facts.skipLabel ?? NSNull(), "error": facts.error ?? NSNull(),
             "audio": facts.audio.map(\.json), "subtitles": facts.subtitles.map(\.json),
@@ -267,6 +295,18 @@ final class PlaybackMonitor {
             guard let value, (0.25...4).contains(value) else { return .invalid("A rate from 0.25 to 4 is needed.") }
             guard !session.isLive else { return .invalid("Live TV plays at normal speed.") }
             session.setSpeed(value)
+        case "volume":
+            // The TV's own volume is out of an app's reach; this is how loud Harbor plays.
+            guard let value, [-1, 0, 1].contains(value) else { return .invalid("Volume goes up, down or to mute.") }
+            let now = volume ?? session.state.volume
+            if value == 0 {
+                volume = now > 0 ? 0 : volumeBeforeMute
+                if now > 0 { volumeBeforeMute = now }
+            } else {
+                volume = min(100, max(0, now + value * 5))
+            }
+            session.engine?.setVolume(volume ?? 100)
+            session.show(notice: volume == 0 ? "Muted" : "Volume \(Int(volume ?? 100))%")
         case "audio":
             guard let id, let track = session.state.audioTracks.first(where: { String($0.id) == id }) else { return .invalid("Unknown audio track.") }
             session.selectAudio(track)

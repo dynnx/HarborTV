@@ -5,17 +5,26 @@ struct LiveSetupView: View {
     @Environment(\.theme) private var theme
     @Environment(\.navigate) private var navigate
     @FocusState private var addFocused: Bool
+    @State private var store = IPTVStore.shared
 
     var body: some View {
         ScrollView {
-            HStack(alignment: .top, spacing: 70) {
+            HStack(alignment: .top, spacing: 60) {
                 VStack(alignment: .leading, spacing: 30) {
                     Image(systemName: "dot.radiowaves.left.and.right")
                         .font(.system(size: 64, weight: .light))
                         .foregroundStyle(theme.accent)
-                    Text("Bring your own channels").font(.harborTitle).foregroundStyle(theme.ink)
-                    Text("Live TV plays the playlists you add. Harbor turns them into a channel lineup with a TV guide, favorites, catch-up and Multiview. It does not come with channels of its own.")
-                        .font(.harborBody).foregroundStyle(theme.inkMuted).lineSpacing(4)
+                    if store.suggestions.isEmpty {
+                        Text("Bring your own channels").font(.harborTitle).foregroundStyle(theme.ink)
+                        Text("Live TV plays the playlists you add. Harbor turns them into a channel lineup with a TV guide, favorites, catch-up and Multiview. It does not come with channels of its own.")
+                            .font(.harborBody).foregroundStyle(theme.inkMuted).lineSpacing(4)
+                    } else {
+                        Text("Want free channels?").font(.harborTitle).foregroundStyle(theme.ink)
+                        Text("Pick a list to start watching. They are made by other people, and nothing is added until you say so. You can add more later in Sources.")
+                            .font(.harborBody).foregroundStyle(theme.inkMuted).lineSpacing(4)
+                        LiveSuggestionsList()
+                        Text("Or bring your own").font(.harborRowTitle).foregroundStyle(theme.ink).padding(.top, 20)
+                    }
                     VStack(alignment: .leading, spacing: 22) {
                         way(symbol: "tv", title: "M3U link",
                             text: "A web address ending in .m3u or .m3u8 from your TV provider. Add a guide (XMLTV) address too if the playlist does not name one.")
@@ -31,7 +40,7 @@ struct LiveSetupView: View {
                     .focused($addFocused)
                     .padding(.top, 8)
                 }
-                .frame(maxWidth: 900, alignment: .leading)
+                .frame(maxWidth: 880, alignment: .leading)
 
                 if let panel = LiveSetupHooks.phonePanel {
                     VStack(alignment: .leading, spacing: 20) {
@@ -40,9 +49,8 @@ struct LiveSetupView: View {
                             .font(.harborLabel).foregroundStyle(theme.inkMuted)
                         panel()
                     }
-                    .padding(36)
-                    .frame(maxWidth: 620, alignment: .leading)
-                    .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    // The panel brings its own card; its natural height, or it stretches to match the column beside it.
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
@@ -50,7 +58,7 @@ struct LiveSetupView: View {
             .padding(.top, 70)
             .padding(.bottom, 100)
         }
-        .defaultFocus($addFocused, true)
+        .defaultFocus($addFocused, store.suggestions.isEmpty)
     }
 
     private func way(symbol: String, title: String, text: String) -> some View {

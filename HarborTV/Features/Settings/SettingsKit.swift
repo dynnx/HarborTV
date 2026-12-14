@@ -99,11 +99,11 @@ struct SettingsActionRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        // Not disabled while busy: that would throw the focus to another row, away from what this one is about to show.
+        Button { if !busy { action() } } label: {
             ListRowLabel(symbol: symbol, title: title, detail: detail, value: busy ? "Working…" : value)
         }
         .buttonStyle(ListRowButtonStyle())
-        .disabled(busy)
     }
 }
 

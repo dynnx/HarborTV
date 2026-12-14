@@ -4,7 +4,7 @@
 
 # Harbor for Apple TV
 
-Movies, shows, anime, sports, music and live TV from the Stremio addons you choose, made for the Siri Remote.
+Movies, shows, anime, sports and live TV from the Stremio addons you choose, made for the Siri Remote.
 
 [**Install**](#install) · [**Harbor for iPhone and iPad**](https://github.com/dynnx/Harbor-iOS) · [**Harbor for Mac, Windows and Linux**](https://github.com/HarborCommunity/Harbor)
 
@@ -88,16 +88,18 @@ Tired of typing with the remote? Harbor can take links, keys and text from your 
 - **Rooms:** Home, movies, shows, anime, kids, calendar and your library.
 - **Live TV:** your M3U or Xtream playlists with a programme guide and multiview.
 - **Sports:** live scores, standings and match pages.
-- **Music and manga** on the big screen.
+- **Manga** on the big screen.
 - **Together:** watch in sync with friends.
 - **Your servers and lists:** Plex, Jellyfin, Emby, Trakt, Simkl, AniList and MyAnimeList.
-- **Language learning:** [Subling](https://github.com/dynnx/subling)'s dual subtitles and word look-up, off until you turn it on.
+- **Language learning:** [Subling](https://github.com/dynnx/subling)'s dual subtitles and word look-up, off until you turn it on. Sign in with GitHub under **Settings > Subling** and your words and cards sync with Subling on your other devices.
 
 ## Use your iPhone as the remote
 
 1. Install [Harbor for iPhone](https://github.com/dynnx/Harbor-iOS).
 2. Open Harbor on both, on the same Wi-Fi. On the iPhone, open **Settings > Apple TV remote** and choose your TV.
 3. Type the code the TV shows. You only do this once.
+
+The remote moves around Harbor, types in Search and controls what is playing. Turn on **Play on** your TV's name and the Play buttons on the iPhone start movies, shows and channels on the TV. Harbor has to be open on the TV; the remote does not control other apps.
 
 ## If something goes wrong
 

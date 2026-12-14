@@ -29,6 +29,8 @@ struct SearchRoomView: View {
         }
         .onSubmit(of: .search) { model.commit() }
         .task { await model.loadIdle() }
+        .onAppear { RemoteTyping.search = model }
+        .onDisappear { if RemoteTyping.search === model { RemoteTyping.search = nil } }
         .onReceive(NotificationCenter.default.publisher(for: .harborSourcesChanged)) { _ in model.sourcesChanged() }
         .onReceive(NotificationCenter.default.publisher(for: .harborProfileChanged)) { _ in model.profileChanged() }
     }

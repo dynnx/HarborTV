@@ -126,7 +126,8 @@ struct SettingsAdvancedSection: View {
 enum SettingsReset {
     /// Stored names that hold sign-ins, keys, addons and servers rather than preferences.
     private static let keptPrefixes = ["stremio.", "trakt.session", "simkl.session", "mediaServer.", "keys.", "debrid.", "addons.",
-                                       "streams.remoteServerUrl", "music.", "iptv.", "live.", "manga.", "sports."]
+                                       "streams.remoteServerUrl", "iptv.", "live.", "manga.", "sports.",
+                                       "subling.local.", "subling.sync."]
 
     static func resetActiveProfile() {
         let settings = AppSettings.shared

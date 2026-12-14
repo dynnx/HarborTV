@@ -6,13 +6,14 @@ struct SportsMatchDetailView: View {
     let game: SportsGame
 
     enum Tab: String, CaseIterable, Identifiable {
-        case timeline = "Timeline", leaderboard = "Leaderboard", stats = "Stats", lineups = "Lineups", players = "Players"
+        case overview = "Overview", timeline = "Timeline", leaderboard = "Leaderboard", stats = "Stats", lineups = "Lineups", players = "Players"
         case table = "Table", watch = "Watch"
         var id: String { rawValue }
     }
 
     @State private var detail: Loadable<SportsMatchDetail?> = .idle
     @State private var standings: SportsStandingsTable?
+    @State private var form: (home: [SportsFormGame], away: [SportsFormGame]) = ([], [])
     @State private var sources: [SportsWatchSource]?
     @State private var hasChannels = false
     @State private var playError: String?
@@ -25,23 +26,7 @@ struct SportsMatchDetailView: View {
 
     /// The freshest picture of the game: the summary's score and status over the scoreboard's context.
     private var shown: SportsGame {
-        guard var fresh = detail.value??.game else { return game }
-        if fresh.context == nil || (fresh.context?.name.isEmpty == true && game.context != nil) {
-            var merged = game.context ?? SportsEventContext()
-            if let venue = fresh.context?.venue, !venue.isEmpty { merged.venue = venue }
-            fresh.context = merged
-        }
-        if fresh.broadcasts.isEmpty { fresh.broadcasts = game.broadcasts }
-        if fresh.field.isEmpty { fresh.field = game.field }
-        if fresh.home.periods.isEmpty { fresh.home.periods = game.home.periods }
-        if fresh.away.periods.isEmpty { fresh.away.periods = game.away.periods }
-        if fresh.home.record == nil { fresh.home.record = game.home.record }
-        if fresh.away.record == nil { fresh.away.record = game.away.record }
-        if fresh.home.logo.isEmpty { fresh.home.logo = game.home.logo }
-        if fresh.away.logo.isEmpty { fresh.away.logo = game.away.logo }
-        fresh.home.isAthlete = game.home.isAthlete
-        fresh.away.isAthlete = game.away.isAthlete
-        return fresh
+        (detail.value ?? nil)?.merged(over: game) ?? game
     }
 
     private var info: SportsMatchDetail? { detail.value ?? nil }
@@ -49,6 +34,7 @@ struct SportsMatchDetailView: View {
     private var tabs: [Tab] {
         var out: [Tab] = []
         let g = shown
+        if let info, SportsOverviewSection.hasContent(info, form) { out.append(.overview) }
         if let info, !info.events.isEmpty || info.football != nil { out.append(.timeline) }
         if g.isFieldEvent, !g.field.isEmpty { out.append(.leaderboard) }
         if let info, !info.stats.isEmpty || info.homeProfile != nil || info.awayProfile != nil { out.append(.stats) }
@@ -81,14 +67,23 @@ struct SportsMatchDetailView: View {
                     .scrollClipDisabled()
                     .focusSection()
                 }
+                let clips = info?.extras.clips ?? []
+                if g.state == .post { SportsClipRail(title: "Highlights", subtitle: "Plays right here", clips: clips) }
                 tabContent(g)
+                if g.state != .post { SportsClipRail(title: "Highlights", subtitle: "Plays right here", clips: clips) }
             }
             .padding(.top, 50)
             .padding(.bottom, 100)
         }
+        .onAppear { favorites.noteOpened(leagueKey: game.leagueDef?.key) }
         .task(id: game.uid) { await run() }
         .task(id: game.uid) { await loadSources() }
         .task(id: game.league) { await loadStandings() }
+        .task(id: info != nil) {
+            guard let info, info.extras.homeForm.isEmpty, !SportsLeagueCatalog.calendarGroups.contains(game.group) else { return }
+            form = await SportsESPNClient.shared.form(for: game)
+        }
+        .background(alignment: .top) { SportsColorWash(game: shown) }
     }
 
     // MARK: Loading
@@ -159,6 +154,10 @@ struct SportsMatchDetailView: View {
                         .contextMenu {
                             Button("Team schedule") { navigate(SportsRoutes.team(team)) }
                         }
+                    }
+                    ForEach([g.home, g.away].compactMap { SportsFavoritesStore.team(from: $0, in: g) }, id: \.uid) { team in
+                        Button { navigate(SportsRoutes.team(team)) } label: { Label("\(team.abbr.isEmpty ? team.name : team.abbr) team page", systemImage: "person.3") }
+                            .buttonStyle(HarborButtonStyle(.secondary))
                     }
                     if standings != nil {
                         Button { navigate(SportsRoutes.standings(leagueTag: g.league, highlight: [g.home.id, g.away.id])) } label: {
@@ -231,6 +230,7 @@ struct SportsMatchDetailView: View {
     @ViewBuilder
     private func loadedTab(_ g: SportsGame) -> some View {
         switch currentTab {
+        case .overview: if let info { SportsOverviewSection(detail: info, game: g, form: form) }
         case .timeline: if let info { SportsTimelineSection(detail: info, game: g) }
         case .leaderboard: SportsLeaderboardSection(game: g)
         case .stats: if let info { SportsStatsSection(detail: info, game: g) }
@@ -380,10 +380,26 @@ struct SportsScoreHeader: View {
 
     private var infoLine: String? {
         var parts: [String] = []
-        if let start = game.start, game.state != .live { parts.append(start.formatted(date: .abbreviated, time: .shortened)) }
+        if let start = game.start, game.state != .live { parts.append(game.timeSet ? start.formatted(date: .abbreviated, time: .shortened) : SportsFormat.status(game)) }
         if let venue = game.context?.venue, !venue.isEmpty { parts.append(venue) }
         if let court = game.context?.court, !court.isEmpty { parts.append(court) }
         if let bestOf = game.context?.bestOf { parts.append("Best of \(bestOf)") }
         return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
+    }
+}
+
+/// The two teams' colours, fading into the page behind the score.
+struct SportsColorWash: View {
+    let game: SportsGame
+    var height: CGFloat = 560
+    var body: some View {
+        if !game.isFieldEvent, !game.away.name.isEmpty {
+            let tint = SportsTint(game)
+            LinearGradient(colors: [tint.home.color.opacity(0.45), tint.home.color.opacity(0.05), tint.away.color.opacity(0.05), tint.away.color.opacity(0.45)], startPoint: .leading, endPoint: .trailing)
+                .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+                .frame(height: height)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
     }
 }

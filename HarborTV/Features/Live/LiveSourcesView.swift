@@ -53,7 +53,7 @@ struct LiveSourcesList: View {
             .focusSection()
 
             if store.playlists.isEmpty {
-                Text("No playlists yet. Add an M3U link or an Xtream Codes account to start watching.")
+                Text("No playlists yet. Add an M3U link or an Xtream Codes account, or pick free channels below.")
                     .font(.harborBody).foregroundStyle(theme.inkMuted)
             }
             if store.sources.count > 1 {
@@ -61,6 +61,14 @@ struct LiveSourcesList: View {
             }
             ForEach(store.playlists) { playlist in
                 LiveSourceBlock(playlist: playlist, onDelete: { deleting = playlist })
+            }
+            if !store.suggestions.isEmpty {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Free channels").font(.harborRowTitle).foregroundStyle(theme.ink)
+                    Text("Lists made by other people. Nothing is added until you say so.").font(.harborCaption).foregroundStyle(theme.inkMuted)
+                    LiveSuggestionsList()
+                }
+                .padding(.top, 14)
             }
         }
         .alert("Delete \(deleting?.name ?? "playlist")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {

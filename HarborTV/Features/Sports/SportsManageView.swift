@@ -4,7 +4,8 @@ import SwiftUI
 struct SportsManageView: View {
     @State private var favorites = SportsFavoritesStore.shared
     @State private var settings = AppSettings.shared
-    @State private var group: String = SportsLeagueCatalog.populatedGroups.first?.key ?? ""
+    /// "page", "esports", or a sport.
+    @State private var group = "page"
 
     @Environment(\.navigate) private var navigate
     @Environment(\.theme) private var theme
@@ -12,8 +13,8 @@ struct SportsManageView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 34) {
-                RoomTitle(title: "Leagues and teams",
-                          subtitle: "\(favorites.leagueKeys.count) leagues · \(favorites.teams.count) teams followed")
+                RoomTitle(title: "Customize Sports",
+                          subtitle: "\(favorites.leagueKeys.count) \(favorites.leagueKeys.count == 1 ? "league" : "leagues") · \(followed) \(followed == 1 ? "team" : "teams") followed")
 
                 if !favorites.teams.isEmpty {
                     CardRow(title: "Your teams", items: favorites.teams, id: \.uid, spacing: 30) { team in
@@ -33,6 +34,7 @@ struct SportsManageView: View {
 
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 14) {
+                        Chip(title: "This page", symbol: "rectangle.grid.1x2", selected: group == "page") { group = "page" }
                         ForEach(SportsLeagueCatalog.populatedGroups) { g in
                             let count = SportsLeagueCatalog.leagues(in: g.key).filter { favorites.follows(league: $0.key) }.count
                             Chip(title: count > 0 ? "\(g.name) · \(count)" : g.name, symbol: g.symbol, selected: group == g.key) { group = g.key }
@@ -45,16 +47,34 @@ struct SportsManageView: View {
                 .scrollClipDisabled()
                 .focusSection()
 
-                if group == "esports" { esportsList } else { leagueList }
+                if group == "page" { pageList } else if group == "esports" { esportsList } else { leagueList }
 
-                Button { favorites.resetLeagues() } label: { Label("Reset to Harbor's default leagues", systemImage: "arrow.counterclockwise") }
+                if group != "page" { Button { favorites.resetLeagues() } label: { Label("Reset to Harbor's default leagues", systemImage: "arrow.counterclockwise") }
                     .buttonStyle(HarborButtonStyle(.ghost, compact: true))
                     .padding(.horizontal, Metrics.gutter)
-                    .focusSection()
+                    .focusSection() }
             }
             .padding(.top, 50)
             .padding(.bottom, 100)
         }
+    }
+
+    private var followed: Int { favorites.teams.count + SportsEsportsStore.shared.teams.count }
+
+    private var pageList: some View {
+        let sports = SportsBoardStore.shared.esportsTitles.map(\.shortName) + SportsLeagueCatalog.populatedGroups.filter { favorites.groups.contains($0.key) }.map(\.name)
+        return LazyVStack(spacing: 12) {
+            Button { navigate(SportsRoutes.choose) } label: {
+                ListRowLabel(symbol: "checklist", title: "Sports you watch", detail: sports.isEmpty ? "Nothing picked yet" : sports.joined(separator: ", "), showsChevron: true)
+            }
+            .buttonStyle(ListRowButtonStyle())
+            ToggleRow(symbol: "star", title: "Only my teams", detail: "Leaves out every game without a team you follow", isOn: Binding(get: { favorites.onlyMyTeams }, set: { favorites.onlyMyTeams = $0 }))
+            ForEach(SportsPageRow.allCases) { row in
+                ToggleRow(title: row.name, isOn: Binding(get: { favorites.shows(row) }, set: { favorites.set(row, shown: $0) }))
+            }
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .focusSection()
     }
 
     private var leagueList: some View {
@@ -82,6 +102,11 @@ struct SportsManageView: View {
 
     private var esportsList: some View {
         LazyVStack(spacing: 12) {
+            Button { navigate(SportsRoutes.esportsPicker(nil)) } label: {
+                let count = SportsEsportsStore.shared.teams.count
+                ListRowLabel(symbol: "star", title: "Esports teams", detail: "Follow teams in VALORANT, League, Counter-Strike and Dota", value: count > 0 ? "\(count) followed" : nil, showsChevron: true)
+            }
+            .buttonStyle(ListRowButtonStyle())
             ForEach(SportsEsportsTitle.allCases) { title in
                 let on = settings[.sportsEsportsTitles].contains(title.rawValue)
                 Button {

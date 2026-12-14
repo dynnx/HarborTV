@@ -22,28 +22,36 @@ final class SublingEngine: NSObject, @unchecked Sendable {
     private let resources: URL?
     private let profileID: () -> String
     private let storageDirectory: URL?
+    private let secrets: SublingSecrets
+    /// Called, on the engine's queue, when a sync ended or the sign-in changed.
+    var onSync: (@Sendable () -> Void)?
 
     /// No cookies and no cache, as Subling's own apps fetch.
-    private let network: URLSession = {
+    private let network: URLSession
+
+    private static func session(_ protocols: [AnyClass]?) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
         config.urlCache = nil
         config.timeoutIntervalForRequest = 30
+        if let protocols { config.protocolClasses = protocols }
         return URLSession(configuration: config)
-    }()
+    }
 
     init(resources: URL? = Bundle.main.url(forResource: "Subling", withExtension: nil), storageDirectory: URL? = nil,
-         profileID: @escaping () -> String = { "default" }) {
+         secrets: SublingSecrets = .keychain, protocols: [AnyClass]? = nil, profileID: @escaping () -> String = { "default" }) {
         self.resources = resources
         self.storageDirectory = storageDirectory
+        self.secrets = secrets
+        network = SublingEngine.session(protocols)
         self.profileID = profileID
     }
 
     // MARK: Calls
 
     /// Asks for `type` and decodes the answer.
-    func call<T: Decodable>(_ type: String, _ arguments: [String: Any] = [:], as: T.Type = T.self) async throws -> T {
+    func call<T: Decodable>(_ type: String, _ arguments: [String: Any] = [:], as: T.Type = T.self, timeout: Double = 45) async throws -> T {
         var message = arguments
         message["type"] = type
         let json = String(decoding: try JSONSerialization.data(withJSONObject: message), as: UTF8.self)
@@ -56,7 +64,7 @@ final class SublingEngine: NSObject, @unchecked Sendable {
                     waiting[id] = continuation
                     context.objectForKeyedSubscript("__sl").invokeMethod("call", withArguments: [id, json])
                     // An answer that never comes must not leave the screen waiting.
-                    queue.asyncAfter(deadline: .now() + 45) { [weak self] in
+                    queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
                         self?.waiting.removeValue(forKey: id)?.resume(throwing: Failure(message: "This took too long. Try again."))
                     }
                 } catch {
@@ -86,7 +94,7 @@ final class SublingEngine: NSObject, @unchecked Sendable {
 
     // MARK: Loading
 
-    private static let scripts = ["tv-shim", "langs", "settings", "srs", "net", "translate", "dict", "cards", "home", "parse", "tokenize", "kana",
+    private static let scripts = ["tv-shim", "langs", "settings", "srs", "net", "translate", "dict", "cards", "home", "sync", "parse", "tokenize", "kana",
                                   "background", "tv-engine"]
 
     private func loaded() throws -> JSContext {
@@ -100,7 +108,7 @@ final class SublingEngine: NSObject, @unchecked Sendable {
             print("[Subling] \(text) line \(error?.objectForKeyedSubscript("line")?.toString() ?? "?")")
             #endif
         }
-        storage = SublingStorage(profile: profileID(), directory: storageDirectory)
+        storage = SublingStorage(profile: profileID(), directory: storageDirectory, secrets: secrets)
         install(into: context)
         for script in SublingEngine.scripts {
             let file = resources.appendingPathComponent(script + ".js")
@@ -148,6 +156,8 @@ final class SublingEngine: NSObject, @unchecked Sendable {
             self.fetch(id, json, for: context)
         }
         let abort: @convention(block) (Int) -> Void = { [weak self] id in self?.tasks.removeValue(forKey: id)?.cancel() }
+        let event: @convention(block) (String) -> Void = { [weak self] name in if name == "sync" { self?.onSync?() } }
+        set("event", event)
         set("language", language); set("log", log); set("timer", timer)
         set("load", load); set("save", save); set("remove", remove); set("keys", keys)
         set("done", done); set("fetch", fetch); set("abort", abort)

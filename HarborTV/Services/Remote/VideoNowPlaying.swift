@@ -82,7 +82,7 @@ final class VideoNowPlaying {
         loadArtwork(picture)
     }
 
-    /// Playback ended: removes the title and the commands, and lets music have them back.
+    /// Playback ended: removes the title and the commands.
     func clear() {
         guard active else { return }
         active = false
@@ -98,7 +98,6 @@ final class VideoNowPlaying {
         let system = MPNowPlayingInfoCenter.default()
         system.nowPlayingInfo = nil
         system.playbackState = .stopped
-        MusicPlayer.shared.reclaimNowPlaying()
     }
 
     private func loadArtwork(_ url: URL?) {

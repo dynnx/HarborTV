@@ -88,6 +88,9 @@ struct SportsSide: Hashable, Sendable {
     var rank: Int?
     var isAthlete: Bool = false
     var members: [SportsSideMember] = []
+    /// Published team colours, "e20520" style; empty when the feed has none.
+    var color: String = ""
+    var altColor: String = ""
 
     var logoURL: URL? { logo.isEmpty ? nil : URL(string: logo) }
     var shortName: String { abbr.isEmpty ? name : abbr }
@@ -120,6 +123,12 @@ struct SportsGame: Hashable, Identifiable, Sendable {
     var start: Date?
     var context: SportsEventContext?
     var broadcasts: [String] = []
+    /// What is happening right now: "2nd & 5 at SF 33", "1 out · runner on 2nd".
+    var moment: String?
+    /// False while the day is known but the hour is not; `start` is then midday on that day.
+    var timeSet = true
+    /// Highlights the scoreboard lists for this game.
+    var clips: [SportsClip] = []
 
     var leagueDef: SportsLeague? { SportsLeagueCatalog.league(tag: league) }
     var group: String { leagueDef?.group ?? "" }
@@ -203,6 +212,13 @@ struct SportsFootballSituation: Hashable, Sendable {
     var yardLineText: String?
     var clock: String?
     var period: Int?
+    /// Ball on the field: 0 at the home goal line, 100 at the away one.
+    var yard: Double?
+    /// "2nd & 5 at SF 33"
+    var text: String?
+    var isRedZone = false
+    var homeTimeouts: Int?
+    var awayTimeouts: Int?
 }
 
 /// A game plus everything its summary feed published.
@@ -218,6 +234,8 @@ struct SportsMatchDetail: Sendable {
     var football: SportsFootballSituation?
     var homeProfile: SportsFighterProfile?
     var awayProfile: SportsFighterProfile?
+    /// Plays, shot places, drives, win chance, injuries and the rest.
+    var extras = SportsMatchExtras()
 }
 
 // MARK: - Standings

@@ -77,6 +77,8 @@ enum SportsSummaryParser {
         } else {
             detail.events = keyEvents(data["keyEvents"].array)
         }
+        detail.extras = SportsExtrasParser.extras(data, league: def, teams: .init(
+            homeID: homeID, awayID: awayID, homeName: game.home.name, awayName: game.away.name))
         return detail
     }
 
@@ -86,6 +88,8 @@ enum SportsSummaryParser {
         side.name = c["team"]["displayName"].string ?? ""
         side.abbr = c["team"]["abbreviation"].string ?? ""
         side.logo = c["team"]["logos"][0]["href"].string ?? ""
+        side.color = c["team"]["color"].text
+        side.altColor = c["team"]["alternateColor"].text
         side.score = SportsESPNParser.publishedScore(c["score"])
         side.winner = c["winner"].isTrue
         side.periods = SportsESPNParser.periods(c)
@@ -292,7 +296,11 @@ enum SportsSummaryParser {
             possessionTeamID: value["possession"]["id"].textOrNil ?? value["possession"].textOrNil ?? value["team"]["id"].textOrNil,
             yardLineText: value["possessionText"].string?.nilIfEmpty,
             clock: (direct.exists ? header["status"]["displayClock"].string : lastPlay?["clock"]["displayValue"].string)?.nilIfEmpty,
-            period: boundedInt(direct.exists ? header["status"]["period"] : (lastPlay?["period"]["number"] ?? .null), 1...20))
+            period: boundedInt(direct.exists ? header["status"]["period"] : (lastPlay?["period"]["number"] ?? .null), 1...20),
+            yard: value["yardLine"].number.flatMap { (0...100).contains($0) ? $0 : nil },
+            text: value["downDistanceText"].string?.nilIfEmpty,
+            isRedZone: value["isRedZone"].isTrue || (value["yardsToEndzone"].number.map { $0 > 0 && $0 <= 20 } ?? false),
+            homeTimeouts: boundedInt(value["homeTimeouts"], 0...3), awayTimeouts: boundedInt(value["awayTimeouts"], 0...3))
     }
 
     // MARK: Combat and tennis (built from the scoreboard: neither has a summary feed)

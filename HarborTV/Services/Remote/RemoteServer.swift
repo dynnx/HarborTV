@@ -5,8 +5,9 @@ import UIKit
 /// Lets Harbor on a paired iPhone see and control what plays here. JSON over HTTP on the home network, under
 /// `/remote/v1`, announced as `_harbor-link._tcp`. Runs while the app is in the foreground and the setting is on.
 ///
-/// It shares the phone page's HTTP code and nothing else: its own port, its own tokens, and no way to reach keys,
-/// addons or stream addresses. A paired iPhone can also share its manga lists and have manga extensions installed.
+/// It shares the phone page's HTTP code and nothing else: its own port, its own tokens, and no call that returns keys,
+/// addons or stream addresses. A paired iPhone can press Harbor's buttons, so it can do here what the Siri Remote can.
+/// It can also share its manga lists and have manga extensions installed.
 @Observable
 @MainActor
 final class RemoteServer {
@@ -175,7 +176,7 @@ final class RemoteServer {
             return await command(body)
         case "/open":
             guard request.method == .post else { return Self.wrongMethod }
-            return open(body)
+            return await open(body)
         case "/manga/sync", "/manga/open", "/manga/extensions":
             guard request.method == .post else { return Self.wrongMethod }
             return await manga(String(route.dropFirst("/manga/".count)), body)
@@ -277,6 +278,7 @@ final class RemoteServer {
         while Date() < deadline {
             try? await Task.sleep(for: .milliseconds(100))
             guard run == generation else { return .json(503, ["error": "off"]) }
+            monitor.sample()
             if monitor.revision != since || polls[device.id]?.contains(poll) != true { break }
         }
         // Forgotten on the TV while waiting.
@@ -286,6 +288,7 @@ final class RemoteServer {
 
     private func command(_ body: [String: Any]) async -> PhoneLinkHTTPResponse {
         guard let name = body["command"] as? String else { return .json(400, ["error": "command"]) }
+        if let answer = await browse(name, body) { return answer }
         let monitor = PlaybackMonitor.shared
         switch monitor.perform(name, value: Self.number(body["value"]), id: body["id"] as? String) {
         case .nothingPlaying: return .json(409, ["error": "nothing-playing"])
@@ -302,17 +305,64 @@ final class RemoteServer {
         return .json(monitor.stateJSON())
     }
 
-    private func open(_ body: [String: Any]) -> PhoneLinkHTTPResponse {
+    /// Buttons, pages and typing: what works with nothing playing. Nil for the player's own commands.
+    private func browse(_ name: String, _ body: [String: Any]) async -> PhoneLinkHTTPResponse? {
+        let id = body["id"] as? String
+        func refuse(_ message: String) -> PhoneLinkHTTPResponse { .json(400, ["error": "invalid", "message": message]) }
+        switch name {
+        case "key", "hold", "release":
+            guard let key = id.flatMap(RemoteKeys.Key.init(rawValue:)) else { return refuse("Unknown button.") }
+            guard RemoteKeys.isAvailable else { return refuse("This Apple TV doesn't take button presses from an iPhone.") }
+            switch name {
+            case "hold": RemoteKeys.hold(key)
+            case "release": RemoteKeys.release(key)
+            default: RemoteKeys.press(key)
+            }
+        case "page":
+            guard AppGates.isPastGates else { return Self.needsProfile }
+            guard let room = id.flatMap(RoomID.init(rawValue:)), AppGates.visibleRooms.contains(room) else {
+                return refuse("That page is hidden on the Apple TV.")
+            }
+            await RemoteBrowsing.open(room)
+        case "text":
+            guard let text = body["text"] as? String, text.count <= 4000 else { return refuse("There is nothing to type.") }
+            guard RemoteTyping.enter(text) else { return refuse("No text field is open on the Apple TV.") }
+        case "textDone": RemoteTyping.finish()
+        case "cancel": RemoteOpener.shared.cancel()
+        default: return nil
+        }
+        // Focus and the page follow a moment later.
+        try? await Task.sleep(for: .milliseconds(60))
+        return .json(PlaybackMonitor.shared.stateJSON())
+    }
+
+    private static let needsProfile = PhoneLinkHTTPResponse.json(409, ["error": "profile", "message": "Choose a profile on the Apple TV first."])
+
+    private func open(_ body: [String: Any]) async -> PhoneLinkHTTPResponse {
+        if body["type"] as? String == "channel" {
+            guard AppGates.isPastGates else { return Self.needsProfile }
+            guard let name = Self.text(body["name"], max: 200) else { return .json(400, ["error": "invalid", "message": "That channel has no name."]) }
+            if let problem = RemoteOpener.shared.openChannel(name: name, guideID: Self.text(body["id"], max: 200)) {
+                return .json(404, ["error": "channel", "message": problem])
+            }
+            return .json(202, ["accepted": true])
+        }
         guard let id = Self.text(body["id"], max: 200), let rawType = body["type"] as? String,
               let type = MediaType(rawValue: rawType), [.movie, .series, .anime].contains(type) else {
             return .json(400, ["error": "invalid", "message": "Only films and shows can be opened."])
         }
-        guard AppGates.isPastGates else {
-            return .json(409, ["error": "profile", "message": "Choose a profile on the Apple TV first."])
-        }
+        guard AppGates.isPastGates else { return Self.needsProfile }
         let title = Self.text(body["name"], max: 200) ?? "Loading…"
         // Fetched by the TV, so only an ordinary https picture from a known host.
         let poster = PlaybackMonitor.publicArtwork((body["poster"] as? String).flatMap(URL.init(string:)))
+        if body["show"] as? Bool == true {
+            // Its rating isn't known before the page has loaded.
+            guard !ParentalGate.isActive else {
+                return .json(403, ["error": "kids", "message": "The Apple TV is on a kids profile. Play the title instead."])
+            }
+            await RemoteBrowsing.show(MediaItem(id: id, type: type, title: title, poster: poster.flatMap(URL.init(string:))))
+            return .json(202, ["accepted": true])
+        }
         let position = Self.number(body["position"]).map { max(0, $0) }
         RemoteOpener.shared.open(type: type, id: id, title: title, poster: poster, videoID: Self.text(body["videoId"], max: 300), position: position)
         return .json(202, ["accepted": true])

@@ -28,6 +28,12 @@
     return (k) => SL.own(map, k) || ((resolve && resolve(k)) || {}).status || 0;
   }
 
+  // Anki is never used here, whatever this profile's settings say (the switch itself is not shared by sync).
+  const ready = SL.setSettings({ ankiUse: 'off' }).catch(() => {});
+  G.chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && ('syncState' in changes || 'syncConfig' in changes)) G.__native.event('sync');
+  });
+
   const cardView = (c) => ({
     id: c.id, lang: c.lang, word: c.word, reading: c.reading, sentence: c.sentence, sentenceTranslation: c.sentenceTranslation,
     wordTranslation: c.wordTranslation, definition: c.definition, title: c.title, time: c.time, state: c.srs.state, ts: c.ts, suspended: c.suspended,
@@ -39,6 +45,24 @@
     configure: async (m) => {
       await SL.setSettings({ targetLang: m.target, nativeLang: m.native, ankiUse: 'off' });
       return true;
+    },
+    /** The languages in use, which sync may have brought from another device. */
+    languages: async () => {
+      const s = await SL.getSettings();
+      return { target: SL.normLang(s.targetLang) || s.targetLang, native: SL.normLang(s.nativeLang) || s.nativeLang };
+    },
+    'sync.now': async () => { await ready; return SL.sync.now({ manual: true }); },
+    /** The app came to the front: catch up, quietly. */
+    'sync.start': async () => {
+      await ready;
+      const st = await SL.sync.status();
+      return st.connected ? SL.sync.now({ auto: true }).then(() => true, () => false) : false;
+    },
+    /** The app is leaving: send what would have waited for its half minute. */
+    'sync.leave': async () => {
+      if (!(await G.chrome.alarms.get('sl-sync-soon'))) return false;
+      await G.chrome.alarms.clear('sl-sync-soon');
+      return SL.sync.now({ auto: true }).then(() => true, () => false);
     },
     /** A subtitle line as tokens: t text, w a word, k its key, s its status. */
     line: async (m) => {

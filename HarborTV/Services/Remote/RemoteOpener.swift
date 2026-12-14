@@ -33,6 +33,30 @@ final class RemoteOpener {
         }
     }
 
+    /// Gives up on the title being looked for.
+    func cancel() {
+        guard let task else { return }
+        task.cancel()
+        self.task = nil
+        generation += 1
+        RemoteOverlay.shared.hideOpening()
+        PlaybackMonitor.shared.finishOpening(error: nil)
+    }
+
+    /// Tunes to this TV's own channel of that name; the iPhone never sends a stream address. Returns what went wrong.
+    func openChannel(name: String, guideID: String?) -> String? {
+        guard AppGates.visibleRooms.contains(.live) else { return "Live TV is off on the Apple TV." }
+        func plain(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let wanted = plain(name)
+        let named = IPTVStore.shared.channels.filter { plain($0.name) == wanted }
+        guard let channel = named.first(where: { guideID != nil && $0.tvgID == guideID }) ?? named.first else {
+            return "“\(name)” isn't in Live TV on the Apple TV. Add the same playlist there first."
+        }
+        cancel()
+        MangaReaderWindow.shared.close()
+        return LivePlaybackCoordinator.play(channel) ? nil : "“\(name)” couldn't be opened on the Apple TV."
+    }
+
     /// Opens a manga chapter in the reader.
     func open(_ manga: RemoteManga.Item) {
         task?.cancel()

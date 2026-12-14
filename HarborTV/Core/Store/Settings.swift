@@ -145,6 +145,7 @@ final class AppSettings {
         profiles.remove(at: index)
         let prefix = "harbor.p.\(id)."
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) { defaults.removeObject(forKey: key) }
+        SublingStorage.forgetSignIn(profile: id)
         persistProfiles()
         if activeProfileID == id { switchProfile(to: profiles[0].id) }
     }

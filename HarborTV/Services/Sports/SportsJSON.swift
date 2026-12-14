@@ -92,6 +92,19 @@ enum SportsDates {
         return plain.date(from: value) ?? fractional.date(from: value) ?? minutes.date(from: value)
     }
 
+    /// A start time, and whether the feed has actually settled the hour. Unsettled games carry midnight (Eastern, or
+    /// UTC) as a placeholder, which would show as a made-up late kick-off the evening before.
+    static func start(_ value: String, timeValid: SportsJSON) -> (date: Date?, set: Bool) {
+        guard let date = parse(value) else { return (nil, true) }
+        guard timeValid.exists, !timeValid.isTrue else { return (date, true) }
+        var feed = Calendar(identifier: .gregorian)
+        feed.timeZone = TimeZone(identifier: "UTC")!
+        if feed.component(.hour, from: date) != 0 { feed.timeZone = TimeZone(identifier: "America/New_York")! }
+        var day = feed.dateComponents([.year, .month, .day], from: date)
+        day.hour = 12
+        return (Calendar.current.date(from: day) ?? date, false)
+    }
+
     /// "20261212" in the viewer's calendar, the form ESPN's `dates` parameter takes.
     static func stamp(_ date: Date, calendar: Calendar = .current) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)

@@ -236,6 +236,7 @@ private struct MangaStripPages: View {
             .background(alignment: .top) {
                 MangaAutoScroller(isOn: model.isScrolling, speed: model.scrollSpeed, moved: { model.scrolled(to: $0) }, reachedEnd: { model.scrolledToEnd() })
                     .frame(width: 1, height: 1)
+                    .keepsScreenAwake(while: model.isScrolling)
             }
         }
         .scrollIndicators(.hidden)

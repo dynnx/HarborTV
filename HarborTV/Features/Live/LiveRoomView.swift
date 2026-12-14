@@ -141,6 +141,7 @@ struct LiveRoomView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 header.padding(.top, 50)
+                LiveSuggestionsCard()
                 if let top = model.liveNow.first {
                     LiveHeroView(item: top, onGuide: { navigate(.liveGuide) })
                 }

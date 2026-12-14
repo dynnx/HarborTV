@@ -113,6 +113,8 @@ enum SportsESPNParser {
         side.name = team["displayName"].string ?? team["name"].string ?? ""
         side.abbr = team["abbreviation"].string ?? ""
         side.logo = team["logo"].string ?? ""
+        side.color = team["color"].text
+        side.altColor = team["alternateColor"].text
         return side
     }
 
@@ -228,16 +230,39 @@ enum SportsESPNParser {
                 }
 
                 let dateText = comp["date"].string?.nilIfEmpty ?? ev["date"].string ?? ""
+                let start = SportsDates.start(dateText, timeValid: comp["timeValid"])
                 out.append(SportsGame(
                     id: id, league: def.tag, state: state,
                     detail: type["shortDetail"].string ?? type["detail"].string ?? "",
                     home: homeSide, away: awaySide, field: field,
-                    start: SportsDates.parse(dateText),
+                    start: start.date,
                     context: context,
-                    broadcasts: comp["broadcasts"].array.flatMap { $0["names"].array.compactMap(\.string) }))
+                    broadcasts: comp["broadcasts"].array.flatMap { $0["names"].array.compactMap(\.string) },
+                    moment: state == .live ? moment(comp["situation"], group: group, home: homeSide, away: awaySide) : nil,
+                    timeSet: start.set,
+                    clips: SportsClipParser.clips(comp["highlights"].array, league: def.tag, gameUID: "\(def.tag):\(id)")))
             }
         }
         return out
+    }
+
+    private static func moment(_ s: SportsJSON, group: String, home: SportsSide, away: SportsSide) -> String? {
+        guard s.isObject else { return nil }
+        switch group {
+        case "football":
+            guard let down = s["shortDownDistanceText"].textOrNil ?? s["downDistanceText"].textOrNil else { return nil }
+            let id = s["possession"].text
+            let team = id == home.id ? home.shortName : (id == away.id ? away.shortName : nil)
+            return [team, down, s["possessionText"].textOrNil].compactMap { $0 }.joined(separator: " · ")
+        case "baseball", "softball":
+            guard let outs = s["outs"].looseInt else { return nil }
+            let bases = [("onFirst", "1st"), ("onSecond", "2nd"), ("onThird", "3rd")].filter { s[$0.0].isTrue || s[$0.0].isObject }.map(\.1)
+            let on = bases.count == 3 ? "bases loaded" : (bases.isEmpty ? "bases empty" : "on \(bases.joined(separator: " and "))")
+            return "\(outs) out\(outs == 1 ? "" : "s") · \(on)"
+        case "basketball", "hockey":
+            return s["lastPlay"]["text"].textOrNil
+        default: return nil
+        }
     }
 
     /// Live first, then upcoming soonest first, then results newest first.

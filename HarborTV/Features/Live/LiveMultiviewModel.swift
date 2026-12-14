@@ -84,6 +84,11 @@ final class LiveMultiviewModel {
     var layouts: [Int] { [2, 3, 4].filter { $0 <= Self.maxTiles } }
     var hasOfflineTile: Bool { activeTiles.contains { if case .offline = $0.status { return true } else { return false } } }
 
+    /// Any tile showing a picture or on its way to one. Offline tiles do not count, so a dead wall can go to the screen saver.
+    var isWatching: Bool {
+        activeTiles.contains { [.loading, .playing, .retrying].contains($0.status) }
+    }
+
     // MARK: Lifecycle
 
     func open() {

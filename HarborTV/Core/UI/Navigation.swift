@@ -62,6 +62,8 @@ private struct MissingDestination: View {
 /// The navigation path of one tab.
 @Observable
 final class Navigator {
+    /// The one of the room on screen, for pages opened from an iPhone.
+    static weak var current: Navigator?
     var path: [Route] = []
     func push(_ route: Route) {
         if path.last == route { return }
@@ -108,12 +110,13 @@ struct RoomStack<Content: View>: View {
         }
         .environment(\.navigate, NavigateAction { navigator.push($0) })
         .environment(navigator)
+        .onAppear { Navigator.current = navigator }
     }
 }
 
 /// The rooms in the sidebar.
 enum RoomID: String, CaseIterable, Identifiable, Codable {
-    case search, home, discover, movies, shows, anime, live, sports, music, manga, kids, calendar, library, collections, addons, settings
+    case search, home, discover, movies, shows, anime, live, sports, manga, kids, calendar, library, collections, addons, settings
 
     var id: String { rawValue }
     var title: String {
@@ -126,7 +129,6 @@ enum RoomID: String, CaseIterable, Identifiable, Codable {
         case .anime: return "Anime"
         case .live: return "Live TV"
         case .sports: return "Sports"
-        case .music: return "Music"
         case .manga: return "Manga"
         case .kids: return "Kids"
         case .calendar: return "Calendar"
@@ -146,7 +148,6 @@ enum RoomID: String, CaseIterable, Identifiable, Codable {
         case .anime: return "sparkles.tv.fill"
         case .live: return "dot.radiowaves.left.and.right"
         case .sports: return "sportscourt.fill"
-        case .music: return "music.note"
         case .manga: return "book.pages.fill"
         case .kids: return "figure.and.child.holdinghands"
         case .calendar: return "calendar"

@@ -21,7 +21,9 @@ enum SportsFormat {
     static func status(_ game: SportsGame) -> String {
         switch game.state {
         case .live: return game.detail.isEmpty ? "Live" : game.detail
-        case .pre: return game.start.map { start($0) } ?? (game.detail.isEmpty ? "Scheduled" : game.detail)
+        case .pre:
+            if let date = game.start, !game.timeSet { return "\(day(date)) · time TBD" }
+            return game.start.map { start($0) } ?? (game.detail.isEmpty ? "Scheduled" : game.detail)
         case .post: return game.detail.isEmpty ? "Final" : game.detail
         }
     }
@@ -66,7 +68,11 @@ struct SportsLogo: View {
                 RemoteImage(url: url, maxPixel: size * 2, contentMode: .fill) { fallback }
                     .clipShape(Circle())
             } else {
-                RemoteImage(url: url, maxPixel: size * 2, contentMode: .fit) { fallback }
+                if let dark = url?.onDark {
+                    RemoteImage(url: dark, maxPixel: size * 2, contentMode: .fit) { RemoteImage(url: url, maxPixel: size * 2, contentMode: .fit) { fallback } }
+                } else {
+                    RemoteImage(url: url, maxPixel: size * 2, contentMode: .fit) { fallback }
+                }
             }
         }
         .frame(width: size, height: size)
@@ -205,7 +211,7 @@ struct SportsGameCard: View {
     }
 
     private var footer: some View {
-        let text = SportsFormat.stage(game) ?? SportsFormat.broadcasts(game) ?? game.context?.venue.nilIfEmpty
+        let text = game.moment ?? SportsFormat.stage(game) ?? SportsFormat.broadcasts(game) ?? game.context?.venue.nilIfEmpty
         return Text(text ?? " ").font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
     }
 
@@ -232,6 +238,11 @@ struct SportsGameRail: View {
         CardRow(title: title, subtitle: subtitle, items: games, id: \.uid, spacing: 30) { game in
             SportsGameCard(game: game, followed: favorites.involvesFollowedTeam(game), onFocus: onFocus) {
                 navigate(SportsRoutes.match(game))
+            }
+            .contextMenu {
+                if let group = SportsLeagueCatalog.group(game.group) {
+                    Button("Stop showing \(group.name.lowercased())", role: .destructive) { favorites.choose(groups: favorites.groups.subtracting([group.key])) }
+                }
             }
         }
     }
@@ -264,12 +275,22 @@ struct SportsFocusBlock<Content: View>: View {
 
 /// The Sports room's pushed screens.
 enum SportsRoutes {
-    static func match(_ game: SportsGame) -> Route { Route(id: "sports-match:\(game.uid)") { SportsMatchDetailView(game: game) } }
+    static func match(_ game: SportsGame) -> Route { Route(id: "sports-match:\(game.uid)") { SportsMatchDetailView(game: game).environment(\.steadyRows, true) } }
     static func standings(leagueTag: String, highlight: [String] = []) -> Route {
         Route(id: "sports-standings:\(leagueTag)") { SportsStandingsView(leagueTag: leagueTag, highlightTeamIDs: highlight) }
     }
-    static func team(_ team: SportsTeam) -> Route { Route(id: "sports-team:\(team.uid)") { SportsTeamView(team: team) } }
-    static var manage: Route { Route(id: "sports-manage") { SportsManageView() } }
+    static func team(_ team: SportsTeam) -> Route { Route(id: "sports-team:\(team.uid)") { SportsTeamView(team: team).environment(\.steadyRows, true) } }
+    static func player(id: String, name: String, league: SportsLeague) -> Route {
+        Route(id: "sports-player:\(league.key):\(id)") { SportsPlayerView(playerID: id, name: name, league: league) }
+    }
+    static var manage: Route { Route(id: "sports-manage") { SportsManageView().environment(\.steadyRows, true) } }
+    static var choose: Route { Route(id: "sports-choose") { ScrollView { SportsSetupView().padding(.top, 50).padding(.bottom, 100) } } }
     static func teamPicker(_ league: SportsLeague) -> Route { Route(id: "sports-teams:\(league.key)") { SportsTeamPickerView(league: league) } }
-    static func esports(_ match: SportsEsportsMatch) -> Route { Route(id: "sports-esports:\(match.id)") { SportsEsportsMatchView(match: match) } }
+    static func esports(_ match: SportsEsportsMatch) -> Route { Route(id: "sports-esports:\(match.id)") { SportsEsportsMatchView(match: match).environment(\.steadyRows, true) } }
+    static func esportsTeam(_ club: SportsEsportsClub) -> Route { Route(id: "sports-esports-team:\(club.id)") { SportsEsportsTeamView(club: club).environment(\.steadyRows, true) } }
+    static func esportsRanking(_ title: SportsEsportsTitle) -> Route { Route(id: "sports-esports-ranking") { SportsEsportsRankingView(title: title) } }
+    static func esportsSchedule(_ title: SportsEsportsTitle?) -> Route { Route(id: "sports-esports-schedule") { SportsEsportsScheduleView(title: title ?? .valorant).environment(\.steadyRows, true) } }
+    static func esportsEvent(_ event: SportsEsportsTournament) -> Route { Route(id: "sports-esports-event:\(event.id)") { SportsEsportsEventView(event: event) } }
+    static func esportsPicker(_ title: SportsEsportsTitle?) -> Route { Route(id: "sports-esports-picker") { SportsEsportsPickerView(title: title ?? .valorant) } }
+    static func scan(title: String, app: String, url: String) -> Route { Route(id: "sports-scan:\(url)") { SportsScanView(title: title, app: app, url: url) } }
 }

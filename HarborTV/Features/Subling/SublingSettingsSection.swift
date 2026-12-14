@@ -10,6 +10,7 @@ struct SublingSettingsSection: View {
     }
 
     @State private var settings = AppSettings.shared
+    @State private var sync = SublingSync.shared
     @State private var languages: [SublingLanguage] = []
     @State private var counts: Counts?
     @State private var reviewing: Counts.Deck?
@@ -44,10 +45,13 @@ struct SublingSettingsSection: View {
                 }
             }
             if let problem { SettingsNote(problem) }
-            SettingsNote("Words and cards are kept on this Apple TV, for this profile. They don't sync with Subling on your other devices. "
-                         + "Lines and words are sent to Google Translate, Microsoft Translator or MyMemory to be translated, and words are looked up in Wiktionary, Tatoeba and Jisho. Google speaks them, and word lists come from GitHub.")
+
+            SettingsHeading("Sync")
+            SublingSyncPanel(sync: sync)
+            SettingsNote("Lines and words are sent to Google Translate, Microsoft Translator or MyMemory to be translated, and words are looked up in Wiktionary, Tatoeba and Jisho. Google speaks them, and word lists come from GitHub.")
         }
         Color.clear.frame(height: 1)
+            .onChange(of: sync.status?.lastSync) { reload() }
             .task(id: "\(settings[.sublingAvailable])\(settings[.sublingTarget])\(settings[.sublingNative])\(settings.activeProfileID)") { await load() }
             .fullScreenCover(item: $reviewing, onDismiss: reload) { SublingReviewView(deck: $0) }
             .fullScreenCover(isPresented: $browsing, onDismiss: reload) { SublingCardsView() }
@@ -56,7 +60,11 @@ struct SublingSettingsSection: View {
     private func name(_ code: String) -> String { languages.first { $0.code == code }?.name ?? code }
 
     private func language(_ title: String, _ symbol: String, _ key: SettingKey<String>) -> some View {
-        PickerRow(symbol: symbol, title: title, options: languages.isEmpty ? [settings[key]] : languages.map(\.code), selection: settings.binding(key)) { code in
+        let choice = Binding { settings[key] } set: { code in
+            sync.languagesChosen()
+            settings[key] = code
+        }
+        return PickerRow(symbol: symbol, title: title, options: languages.isEmpty ? [settings[key]] : languages.map(\.code), selection: choice) { code in
             guard let language = languages.first(where: { $0.code == code }) else { return Locale.current.localizedString(forIdentifier: code) ?? code }
             return language.native == language.name ? language.name : "\(language.name) · \(language.native)"
         }
@@ -71,7 +79,7 @@ struct SublingSettingsSection: View {
                 let all: [SublingLanguage] = try await SublingEngine.shared.call("langs")
                 languages = all.sorted { $0.name < $1.name }
             }
-            let _: Bool = try await SublingEngine.shared.call("configure", ["target": settings[.sublingTarget], "native": settings[.sublingNative]])
+            try await sync.agreeOnLanguages()
             counts = try await SublingEngine.shared.call("counts", ["lang": settings[.sublingTarget]])
             problem = nil
         } catch is CancellationError {

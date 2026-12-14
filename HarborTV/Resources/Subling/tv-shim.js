@@ -162,8 +162,8 @@
           const was = raw.get(k);
           if (was === now) continue;
           raw.set(k, now);
-          // Only small values are handed on: listeners here look at settings and at which keys changed.
-          changes[k] = now.length < 20000 ? { oldValue: was === undefined ? undefined : JSON.parse(was), newValue: JSON.parse(now) } : {};
+          // Read only by the listener that asks: a word list can be big.
+          changes[k] = { get oldValue() { return was === undefined ? undefined : JSON.parse(was); }, get newValue() { return JSON.parse(now); } };
         }
         tell(changes);
       },
@@ -172,13 +172,39 @@
         for (const k of [].concat(keys)) if (raw.get(k) !== undefined) { raw.del(k); changes[k] = {}; }
         tell(changes);
       },
+      async getKeys() { return raw.keys(); },
     };
+  };
+
+  // Only sync's own alarms (every 15 minutes, and half a minute after a change). The rest of Subling's are for
+  // reminders, Anki and browser installs, which are not here.
+  const ring = event();
+  const alarms = new Map();
+  const alarm = {
+    onAlarm: ring,
+    async get(name) { const a = alarms.get(name); return a && { name, scheduledTime: a.at }; },
+    async clear(name) {
+      const a = alarms.get(name);
+      if (a) G.clearTimeout(a.timer);
+      return alarms.delete(name);
+    },
+    async create(name, o) {
+      if (!/^sl-sync/.test(name)) return;
+      await alarm.clear(name);
+      const every = (o.periodInMinutes || 0) * 60000;
+      const set = (ms) => alarms.set(name, { at: Date.now() + ms, timer: G.setTimeout(() => {
+        if (every) set(every); else alarms.delete(name);
+        ring.fire({ name });
+      }, ms) });
+      set(o.when ? Math.max(0, o.when - Date.now()) : (o.delayInMinutes || 0) * 60000 || every);
+    },
   };
   const messages = event();
   G.chrome = {
     storage: { local: area('local'), sync: area('sync'), session: area('session'), onChanged: changed },
     runtime: { id: 'harbortv', onMessage: messages, onInstalled: event(), onStartup: event(), getURL: (p) => 'harbortv://subling/' + (p || ''), getManifest: () => ({ version: '2.81.0' }), sendMessage: (m) => dispatch(m) },
     tabs: { onRemoved: event(), onUpdated: event(), async query() { return []; }, async create() {}, async get() { throw new Error('There are no tabs on Apple TV.'); }, async sendMessage() {} },
+    alarms: alarm,
     action: { async setBadgeText() {}, async setBadgeBackgroundColor() {}, async setTitle() {} },
   };
   const dispatch = (m) =>
@@ -186,11 +212,11 @@
       if (!messages.fire(m, { url: 'harbortv://subling/' }, resolve).some(Boolean)) resolve({ ok: false, error: 'Unknown message: ' + m.type });
     });
 
-  // What is left out on Apple TV: the account sync (a GitHub sign-in) and Anki (a program on a computer).
+  // What is left out on Apple TV: Anki (a program on a computer). Cards a phone left in the sync file for Anki stay
+  // there for a computer.
   const SL = (G.SL = G.SL || {});
   const none = async () => { throw new Error('Not available on Apple TV.'); };
-  SL.sync = { install() {}, platform: async () => 'desktop', status: async () => ({}), now: none, cleanBookmark: (b) => b, THUMB_MAX: 0 };
-  SL.anki = { queue: async () => [], flush: async () => ({}), add: none, call: none, connect: none, AnkiQueueFull: class extends Error {} };
+  SL.anki = { queue: async () => [], flush: async () => ({}), add: async () => ({ offline: true }), call: none, connect: none, AnkiQueueFull: class extends Error {} };
 
   // ---------------------------------------------------------------- called from Swift
   G.__sl = {

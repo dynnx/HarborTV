@@ -150,6 +150,8 @@ struct M3UParser {
         if dropsDividers, IPTVClassifier.isDivider(name) { return }
 
         var group = attr("group-title") ?? attr("group") ?? stickyGroup
+        // "Auto;Outdoor;Sports" puts a channel in several groups; the first is the one it is filed under.
+        if let g = group, let cut = g.firstIndex(of: ";") { group = String(g[..<cut]).trimmingCharacters(in: .whitespaces).nilIfEmpty }
         if let g = group {
             if let shared = groupPool[g] { group = shared } else { groupPool[g] = g }
         }

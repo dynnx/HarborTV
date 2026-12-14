@@ -8,11 +8,49 @@ struct SportsFavorites: Codable, Hashable, Sendable {
     /// Followed league keys, in the viewer's order.
     var leagues: [String] = []
     var teams: [SportsTeam] = []
+    /// True once the viewer has said which sports they watch. Optional, like the two below, so older saves still load.
+    var chosen: Bool?
+    /// Rows switched off on the Sports page (`SportsPageRow` raw values); nil until changed.
+    var hiddenRows: [String]?
+    var onlyMyTeams: Bool?
+}
+
+/// The parts of the Sports page that can be switched off. Your teams always show.
+enum SportsPageRow: String, CaseIterable, Identifiable, Sendable {
+    #if os(tvOS)
+    case watch, esports, highlights, live, upcoming, results, channels, news
+    #else
+    case watch, esports, highlights, scores, news
+    #endif
+
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .watch: "Watch now"
+        case .esports: "Esports"
+        case .highlights: "Highlights"
+        case .news: "News"
+        #if os(tvOS)
+        case .live: "Live games"
+        case .upcoming: "Coming up"
+        case .results: "Latest results"
+        case .channels: "Your sports channels"
+        #else
+        case .scores: "Scores by day"
+        #endif
+        }
+    }
+    static let hiddenAtFirst = [SportsPageRow.news.rawValue]
 }
 
 extension SettingKey where Value == SportsFavorites {
     /// Followed leagues and teams (per profile).
     static let sportsFavorites = SettingKey("sports.favorites", default: SportsFavorites())
+}
+
+extension SettingKey where Value == [String: Int] {
+    /// Times each league was opened (per profile).
+    static let sportsOpened = SettingKey("sports.opened", default: [:])
 }
 
 extension SettingKey where Value == [String] {
@@ -30,8 +68,12 @@ final class SportsFavoritesStore {
 
     private init() {
         favorites = AppSettings.shared[.sportsFavorites]
+        opened = AppSettings.shared[.sportsOpened]
         NotificationCenter.default.addObserver(forName: .harborProfileChanged, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.favorites = AppSettings.shared[.sportsFavorites] }
+            Task { @MainActor in
+                self?.favorites = AppSettings.shared[.sportsFavorites]
+                self?.opened = AppSettings.shared[.sportsOpened]
+            }
         }
     }
 
@@ -45,11 +87,52 @@ final class SportsFavoritesStore {
     }
 
     var leagues: [SportsLeague] { leagueKeys.compactMap(SportsLeagueCatalog.league(key:)) }
-    var teams: [SportsTeam] { favorites.teams }
+    /// Followed teams. One from a sport that is switched off waits here until the sport comes back.
+    var teams: [SportsTeam] { let keys = Set(leagueKeys); return favorites.teams.filter { keys.contains($0.leagueKey) } }
+
+    // MARK: What the page shows
+
+    var needsSetup: Bool { favorites.chosen != true }
+    /// Sports the viewer watches.
+    var groups: Set<String> { Set(leagues.map(\.group)) }
+
+    /// Keeps these sports and drops the rest. A sport coming back brings its main leagues and any team followed in it.
+    func choose(groups: Set<String>) {
+        let current = leagueKeys
+        var keys: [String] = []
+        for group in SportsLeagueCatalog.populatedGroups.map(\.key) where groups.contains(group) {
+            let all = SportsLeagueCatalog.leagues(in: group).map(\.key)
+            let kept = current.filter(all.contains), main = SportsLeagueCatalog.defaultLeagueKeys.filter(all.contains)
+            keys += kept.isEmpty ? (main.isEmpty ? all : main) : kept
+            keys += favorites.teams.map(\.leagueKey).filter { all.contains($0) && !keys.contains($0) }
+        }
+        favorites.leagues = keys
+        favorites.personalized = true
+        favorites.chosen = true
+        save()
+    }
+    /// Skips the choice and keeps the starter leagues.
+    func showEverything() { favorites.chosen = true; save() }
+
+    func shows(_ row: SportsPageRow) -> Bool { !(favorites.hiddenRows ?? SportsPageRow.hiddenAtFirst).contains(row.rawValue) }
+    func set(_ row: SportsPageRow, shown: Bool) {
+        var hidden = favorites.hiddenRows ?? SportsPageRow.hiddenAtFirst
+        hidden.removeAll { $0 == row.rawValue }
+        if !shown { hidden.append(row.rawValue) }
+        favorites.hiddenRows = hidden
+        save()
+    }
+    /// Only games with a followed team on the page. Means nothing until a team is followed.
+    var onlyMyTeams: Bool {
+        get { favorites.onlyMyTeams == true }
+        set { favorites.onlyMyTeams = newValue; save() }
+    }
+    var showsOnlyMine: Bool { onlyMyTeams && !(teams.isEmpty && SportsEsportsStore.shared.teams.isEmpty) }
+    func wanted(_ games: [SportsGame]) -> [SportsGame] { showsOnlyMine ? games.filter(involvesFollowedTeam) : games }
 
     func follows(league key: String) -> Bool { leagueKeys.contains(key) }
     func follows(teamID: String, leagueKey: String) -> Bool {
-        favorites.teams.contains { $0.id == teamID && $0.leagueKey == leagueKey }
+        teams.contains { $0.id == teamID && $0.leagueKey == leagueKey }
     }
 
     func toggle(league key: String) {
@@ -61,9 +144,10 @@ final class SportsFavoritesStore {
     }
 
     func toggle(team: SportsTeam) {
-        if let index = favorites.teams.firstIndex(where: { $0.uid == team.uid }) {
-            favorites.teams.remove(at: index)
+        if follows(teamID: team.id, leagueKey: team.leagueKey) {
+            favorites.teams.removeAll { $0.uid == team.uid }
         } else {
+            favorites.teams.removeAll { $0.uid == team.uid }
             favorites.teams.append(team)
             // Following a team implies seeing its league.
             if !follows(league: team.leagueKey) {
@@ -78,6 +162,19 @@ final class SportsFavoritesStore {
         favorites.leagues = []
         favorites.personalized = false
         save()
+    }
+
+    // MARK: What gets opened
+
+    /// Times a game or page of each league was opened, by league key. Kept on this device; it only orders the home.
+    private(set) var opened: [String: Int]
+
+    func noteOpened(leagueKey: String?) {
+        guard let leagueKey else { return }
+        opened[leagueKey, default: 0] += 1
+        // Old habits fade, so a new season's sport can take over.
+        if opened[leagueKey]! > 40 { opened = opened.mapValues { $0 / 2 }.filter { $0.value > 0 } }
+        AppSettings.shared[.sportsOpened] = opened
     }
 
     // MARK: Matching games to followed teams

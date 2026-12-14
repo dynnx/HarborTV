@@ -170,6 +170,8 @@ enum SportsChannelMatcher {
         let rest = stripPrefix(name).rest
         var cleaned = rawQuality.replacing(rest, with: " ")
         cleaned = labelSeparators.replacing(cleaned, with: " ")
+        // A quality tag taken out of "(1080p)" leaves empty brackets behind.
+        cleaned = cleaned.replacingOccurrences(of: "[(\\[]\\s*[)\\]]", with: " ", options: .regularExpression)
         cleaned = spaces.replacing(cleaned, with: " ").trimmingCharacters(in: .whitespaces)
         let out = cleaned.isEmpty ? name.trimmingCharacters(in: .whitespaces) : cleaned
         if out.count <= labelMax { return out }

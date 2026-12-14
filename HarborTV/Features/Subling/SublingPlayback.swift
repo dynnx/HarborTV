@@ -185,10 +185,16 @@ final class SublingPlayback {
         RemoteSublingHooks.isAvailable = { AppSettings.shared[.sublingAvailable] && !$0.isLive }
         RemoteSublingHooks.isEnabled = { _ in AppSettings.shared[.sublingOn] }
         RemoteSublingHooks.setEnabled = { _, on in AppSettings.shared[.sublingOn] = on }
-        NotificationCenter.default.addObserver(forName: .harborProfileChanged, object: nil, queue: .main) { _ in SublingEngine.shared.reset() }
-        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-            if AppSettings.shared[.sublingAvailable] { SublingEngine.shared.flush() }
+        NotificationCenter.default.addObserver(forName: .harborProfileChanged, object: nil, queue: .main) { _ in
+            SublingEngine.shared.reset()
+            MainActor.assumeIsolated { SublingSync.shared.profileChanged() }
         }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            guard AppSettings.shared[.sublingAvailable] else { return }
+            SublingEngine.shared.flush()
+            MainActor.assumeIsolated { SublingSync.shared.leave() }
+        }
+        SublingSync.shared.install()
     }
 
     // MARK: Following the player
@@ -254,6 +260,8 @@ final class SublingPlayback {
         }
 
         guard let track = wanted != nil && !chosenByViewer ? wanted : current else {
+            // Trailers and highlight clips rarely have subtitles; saying so each time would only cover the picture.
+            if session.request.kind == .trailer { show(false, problem: nil); return }
             show(false, problem: requestedOffer != nil ? problem : "There are no \(name(target)) subtitles for this video. Pick a track under Subtitles.")
             return
         }
