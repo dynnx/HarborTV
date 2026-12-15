@@ -147,6 +147,7 @@
 		500EA97D8A41CA7C5DA7EE8B /* PlayerSession+Tracks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CF354A06C070FDF72B47F65 /* PlayerSession+Tracks.swift */; };
 		502987731507FF1F297832C1 /* LibraryServerSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D1F1ED533D1C162E226B2FA /* LibraryServerSection.swift */; };
 		50812D09199FC81DAE9A2EF6 /* DebridDebridLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49E18E739170F2166C960F7D /* DebridDebridLink.swift */; };
+		51BADF44E2269D1CA606F707 /* YouTubeStreams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B22DB81016C360AEF8B1898 /* YouTubeStreams.swift */; };
 		53B8BF5B70270E92E0DE9C4A /* MangaSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB5BC00E0976A772DC190552 /* MangaSource.swift */; };
 		53E12E506AAD4D5AB02EE32E /* MPVEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 431995C7A0ED800BCE905D5F /* MPVEngine.swift */; };
 		54845EBCA40800FA69818DE1 /* SettingsAddonsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 660DDF65EEDFDF517D12EF5F /* SettingsAddonsSection.swift */; };
@@ -172,6 +173,7 @@
 		61514B616B55297E29F17613 /* SubtitleLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C58F9B59BCF0B5EC5F949AE /* SubtitleLanguage.swift */; };
 		6151B6A547EADA60F827503C /* IPTVStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29F19413D20D8D50D2390F9 /* IPTVStore.swift */; };
 		617B0E82911AF0B664482E2E /* AddonStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24EB0C2DB378DADC4CE809A4 /* AddonStore.swift */; };
+		61EE605BBDB69EA27CE198E1 /* VideoNowPlayingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 392EF4731E3EEB709F53823A /* VideoNowPlayingSession.swift */; };
 		62248419EE700EB8C5FA3563 /* MediaServerLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2311761CCE022F708D5BD41 /* MediaServerLibraryView.swift */; };
 		62C666B03113D2C19B8251B8 /* SublingStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 467C98D5C173C94A3757BEED /* SublingStorage.swift */; };
 		6366F78DA1D4F6855783B751 /* TitleDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 363BDC5127BF365D9AFF8CF1 /* TitleDetailView.swift */; };
@@ -395,6 +397,7 @@
 		F4C5EB9932B90582E34DACF8 /* MPVEngine+Recording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87E7CB18E8B5A635A6EFBBDD /* MPVEngine+Recording.swift */; };
 		F4EF436A38FD6F69B716F60F /* M3UParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F64BD7396CDC051B59446458 /* M3UParser.swift */; };
 		F4FF73C3AC4FAD45EEDF14FC /* SportsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F597A929FB626ACF750B2E21 /* SportsModels.swift */; };
+		F50E234CB3D2ECD9E1A41CB4 /* VideoMediaSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80EC3C6EFB9CE9BD30BAD2C9 /* VideoMediaSession.swift */; };
 		F520EDAA36E490E2FF874BDC /* MangaTracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = D37B27B0F8E25BA00086501C /* MangaTracking.swift */; };
 		F66F70321302F44A52802B7D /* RemoteSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E08547BCB48E498CDC19E4F /* RemoteSettingsSection.swift */; };
 		F6DC4D05213BAA6369A2922E /* Rows.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAF0C9B9189C72A676EE456C /* Rows.swift */; };
@@ -517,6 +520,7 @@
 		37E10ABEE3457120AB77AA97 /* MediaServerShowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerShowView.swift; sourceTree = "<group>"; };
 		38BA48C64C5BD6E4996CA0E5 /* MangaLibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaLibraryStore.swift; sourceTree = "<group>"; };
 		39049C706E2ED1692B04DD5F /* RemoteImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteImage.swift; sourceTree = "<group>"; };
+		392EF4731E3EEB709F53823A /* VideoNowPlayingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoNowPlayingSession.swift; sourceTree = "<group>"; };
 		39BEF6D418D9C9CC75134F16 /* BrowseAwardsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseAwardsViews.swift; sourceTree = "<group>"; };
 		39C3916D01BC0D385677EE6A /* MangaRecommended.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaRecommended.swift; sourceTree = "<group>"; };
 		3B1F8B34607EBA9D505D752B /* PlayerPanels+Subtitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlayerPanels+Subtitles.swift"; sourceTree = "<group>"; };
@@ -632,6 +636,7 @@
 		7FA517FBBC4F506125EF50AF /* BrowseMovieSpecs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseMovieSpecs.swift; sourceTree = "<group>"; };
 		80CB1BFD6FC59BB18F568AAC /* LibraryLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryLists.swift; sourceTree = "<group>"; };
 		80D461515A35872BAF92298D /* MangaFilterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaFilterView.swift; sourceTree = "<group>"; };
+		80EC3C6EFB9CE9BD30BAD2C9 /* VideoMediaSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoMediaSession.swift; sourceTree = "<group>"; };
 		81C0A3478678DE01AF7C605E /* MetadataSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataSupport.swift; sourceTree = "<group>"; };
 		82474DDB99BFF7C087354D96 /* MangaCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaCatalog.swift; sourceTree = "<group>"; };
 		827C92BE6219C7BF162613FF /* RemoteServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteServer.swift; sourceTree = "<group>"; };
@@ -649,6 +654,7 @@
 		89844648B9991E693A4671F1 /* PlaybackMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackMonitor.swift; sourceTree = "<group>"; };
 		8A431D7432C8A5D047BE1E7D /* DiscoverRoomModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverRoomModel.swift; sourceTree = "<group>"; };
 		8A4C343ED455205BABC1E55C /* BrowseDailyRails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseDailyRails.swift; sourceTree = "<group>"; };
+		8B22DB81016C360AEF8B1898 /* YouTubeStreams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeStreams.swift; sourceTree = "<group>"; };
 		8B2E052CBD8202A14790C8C0 /* SimklService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimklService.swift; sourceTree = "<group>"; };
 		8B4B3315ECF2DBAD0D76C1E6 /* IntegrationScrobbleTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationScrobbleTracker.swift; sourceTree = "<group>"; };
 		8B57EE07D16CB310136CA77E /* StreamTitleParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamTitleParser.swift; sourceTree = "<group>"; };
@@ -1295,6 +1301,7 @@
 				FC5FC0C43C015C027490337F /* Stremio */,
 				3822EDCF3D974F2C08DDCA64 /* Subling */,
 				4B734748464C177129984245 /* Together */,
+				9E22FFFC6E9AF2ED6D8CF636 /* Trailers */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -1330,6 +1337,14 @@
 				B4A30BF55EEC220686E48C1C /* PlexClient.swift */,
 			);
 			path = MediaServer;
+			sourceTree = "<group>";
+		};
+		9E22FFFC6E9AF2ED6D8CF636 /* Trailers */ = {
+			isa = PBXGroup;
+			children = (
+				8B22DB81016C360AEF8B1898 /* YouTubeStreams.swift */,
+			);
+			path = Trailers;
 			sourceTree = "<group>";
 		};
 		9EE199C6B44FEF629443A55A = {
@@ -1484,7 +1499,9 @@
 				20C222439FBE6E8DC9906CFA /* RemoteOpener.swift */,
 				827C92BE6219C7BF162613FF /* RemoteServer.swift */,
 				8802767C160C32494D2D5695 /* RemoteTyping.swift */,
+				80EC3C6EFB9CE9BD30BAD2C9 /* VideoMediaSession.swift */,
 				0E1554C42E01300D2F0BA272 /* VideoNowPlaying.swift */,
+				392EF4731E3EEB709F53823A /* VideoNowPlayingSession.swift */,
 			);
 			path = Remote;
 			sourceTree = "<group>";
@@ -2184,9 +2201,12 @@
 				31ACC1D47BF1CEFDC40AB48D /* TraktModels.swift in Sources */,
 				5AD80A6EF3F0BE527A010B06 /* TraktService+Library.swift in Sources */,
 				EE9FC77079CE0315673FD242 /* TraktService.swift in Sources */,
+				F50E234CB3D2ECD9E1A41CB4 /* VideoMediaSession.swift in Sources */,
 				AD3FA0D3322DAC8A2304E0EB /* VideoNowPlaying.swift in Sources */,
+				61EE605BBDB69EA27CE198E1 /* VideoNowPlayingSession.swift in Sources */,
 				5AC73D22C991801477742B31 /* XMLTVParser.swift in Sources */,
 				6FDAC2951C6AAFEA43559987 /* XtreamClient.swift in Sources */,
+				51BADF44E2269D1CA606F707 /* YouTubeStreams.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

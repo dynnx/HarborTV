@@ -179,34 +179,62 @@ struct AnimeAboutSection: View {
     }
 }
 
-/// YouTube trailers cannot play inside an Apple TV app: hand off to the YouTube app, or a phone through the QR code.
+/// An anime trailer: plays in Harbor's player straight away. When YouTube won't give Harbor a playable link, offers the
+/// YouTube app or a phone through the QR code.
 struct AnimeTrailerScreen: View {
     let title: String
     let youtubeID: String
+    @State private var resolving = true
     @State private var failed = false
     @Environment(\.theme) private var theme
 
     var body: some View {
+        Group {
+            if resolving {
+                VStack(spacing: 24) {
+                    ProgressView().scaleEffect(1.6)
+                    Text("Loading the trailer…").font(.harborLabel).foregroundStyle(theme.ink)
+                }
+            } else {
+                fallback
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(Metrics.gutter)
+        .task { await playHere() }
+    }
+
+    private func playHere() async {
+        resolving = true
+        do {
+            try await PlayActions.playYouTube(youtubeID, title: "Trailer", subtitle: title)
+        } catch {}
+        resolving = false
+    }
+
+    private var fallback: some View {
         HStack(spacing: 80) {
             QRCodeView(string: "https://youtu.be/\(youtubeID)", size: 360)
             VStack(alignment: .leading, spacing: 22) {
                 Text("Trailer").font(.harborTiny).textCase(.uppercase).tracking(2.5).foregroundStyle(theme.accent)
                 Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2)
                 Text(failed ? "YouTube isn't installed on this Apple TV. Scan the code to watch the trailer on your phone."
-                            : "Open the trailer in the YouTube app, or scan the code to watch it on your phone.")
+                            : "Play the trailer again, open it in the YouTube app, or scan the code to watch it on your phone.")
                     .font(.harborBody).foregroundStyle(theme.inkMuted)
-                Button {
-                    guard let url = URL(string: "youtube://watch/\(youtubeID)") else { return }
-                    UIApplication.shared.open(url) { opened in
-                        Task { @MainActor in failed = !opened }
-                    }
-                } label: { Label("Open in YouTube", systemImage: "play.rectangle.fill") }
-                    .buttonStyle(HarborButtonStyle(.primary))
-                    .padding(.top, 8)
+                HStack(spacing: 24) {
+                    Button { Task { await playHere() } } label: { Label("Play trailer", systemImage: "play.fill") }
+                        .buttonStyle(HarborButtonStyle(.primary))
+                    Button {
+                        guard let url = URL(string: "youtube://watch/\(youtubeID)") else { return }
+                        UIApplication.shared.open(url) { opened in
+                            Task { @MainActor in failed = !opened }
+                        }
+                    } label: { Label("Open in YouTube", systemImage: "play.rectangle.fill") }
+                        .buttonStyle(HarborButtonStyle(.secondary))
+                }
+                .padding(.top, 8)
             }
             .frame(maxWidth: 760, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(Metrics.gutter)
     }
 }

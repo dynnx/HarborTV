@@ -106,14 +106,14 @@ struct TitleDetailPeopleRow: View {
     }
 }
 
-/// Trailers, teasers and featurettes. Each opens a card with a QR code (see `DetailTrailerSheet`).
+/// Trailers, teasers and featurettes. Each plays in Harbor's player (see `DetailTrailerSheet`).
 struct TitleDetailVideosRow: View {
     let videos: [TitleDetail.Trailer]
     let present: (DetailSheet) -> Void
     @Environment(\.theme) private var theme
 
     var body: some View {
-        CardRow(title: "Trailers & extras", subtitle: "Scan to watch on your phone", items: videos, id: \.id) { video in
+        CardRow(title: "Trailers & extras", subtitle: nil, items: videos, id: \.id) { video in
             let size = Metrics.landscapeSize
             VStack(alignment: .leading, spacing: 14) {
                 Button { present(.trailer(video)) } label: {

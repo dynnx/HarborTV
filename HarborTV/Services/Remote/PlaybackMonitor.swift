@@ -74,10 +74,13 @@ final class PlaybackMonitor {
         sample()
         guard ticker == nil else { return }
         ticker = Task { [weak self] in
+            var tick = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self else { return }
                 self.sample()
+                tick += 1
+                if tick % 4 == 0, self.session?.phase == .playing { PlayerAudioSession.reclaimIfMixing() }
                 if self.session == nil, self.handoverEnds == nil {
                     self.ticker = nil
                     return

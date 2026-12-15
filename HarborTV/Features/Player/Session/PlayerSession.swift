@@ -221,6 +221,7 @@ final class PlayerSession {
         pendingStart = position.flatMap { $0 >= 5 ? $0 : nil }
         var options = PlayerLoadOptions(url: request.url, headers: request.headers, startAt: pendingStart, isLive: isLive)
         options.highBitrate = PlayerSession.isHighBitrate(request)
+        options.audioURL = request.audioURL
         PlayerRecordingHooks.willOpen(self)
         engine.load(options)
     }

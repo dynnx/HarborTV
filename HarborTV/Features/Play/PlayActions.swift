@@ -80,7 +80,19 @@ enum PlayActions {
         return true
     }
 
-    /// Plays a trailer from a direct video URL. YouTube pages and ids cannot play on Apple TV; returns false for those.
+    /// Plays a YouTube video (a trailer or extra) in Harbor's player. Throws when YouTube gives no playable link,
+    /// so callers can fall back to the phone hand-off.
+    static func playYouTube(_ id: String, title: String, subtitle: String = "Trailer", item: MediaItem? = nil) async throws {
+        let resolved = try await YouTubeStreams.resolve(id)
+        var request = PlaybackRequest(kind: .trailer, url: resolved.video, title: title)
+        request.audioURL = resolved.audio
+        request.headers = resolved.headers
+        request.subtitle = subtitle
+        request.item = item
+        PlayerPresenter.shared.play(request)
+    }
+
+    /// Plays a trailer from a direct video URL. YouTube pages and ids are resolved with `playYouTube`; returns false for those.
     @discardableResult
     static func playTrailer(url: URL?, title: String, item: MediaItem? = nil, headers: [String: String] = [:]) -> Bool {
         guard let url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }

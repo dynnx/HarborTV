@@ -275,6 +275,8 @@ struct PlaybackRequest: Hashable, Identifiable {
     var id = UUID()
     var kind: Kind = .video
     var url: URL
+    /// A separate sound track played with `url` (YouTube serves HD video and its audio as two files).
+    var audioURL: URL?
     var headers: [String: String] = [:]
     var title: String
     var subtitle: String?

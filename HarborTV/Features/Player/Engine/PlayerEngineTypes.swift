@@ -229,6 +229,8 @@ struct PlayerEngineConfig {
 
 struct PlayerLoadOptions {
     var url: URL
+    /// A separate sound track to play with `url`.
+    var audioURL: URL?
     var headers: [String: String] = [:]
     var startAt: Double?
     var isLive = false

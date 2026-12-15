@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import MediaPlayer
 import UIKit
@@ -43,18 +44,67 @@ final class VideoNowPlaying {
     private var artworkTask: Task<Void, Never>?
     private var artworkLoading: URL?
     private weak var session: PlayerSession?
+    /// tvOS 27's Now Playing session (the `.media` route).
+    private var modern: AnyObject?
+    /// The silent AVPlayer's Now Playing session (the `.player` route).
+    private var playerSession: VideoNowPlayingSession?
 
     private init() {}
 
+    /// The video the system's buttons act on.
+    var current: PlayerSession? {
+        guard active, let session, !session.stopped else { return nil }
+        return session
+    }
+
+    /// How the video reaches the system's Now Playing.
+    private enum Route: String {
+        /// A silent AVPlayer in an `MPNowPlayingSession` follows mpv; the session carries Harbor's title and buttons.
+        case player
+        /// tvOS 27's NowPlaying framework.
+        case media
+        /// `MPNowPlayingInfoCenter.default()` alone. Enough on a real Apple TV once the audio session isn't mixable
+        /// (see `PlayerAudioSession.reclaimIfMixing`).
+        case legacy
+    }
+
+    /// Debug builds take `HARBOR_NOWPLAYING_ROUTE=player|media|legacy`, for trying them side by side on a real TV.
+    private var route: Route {
+        #if DEBUG
+        if let raw = ProcessInfo.processInfo.environment["HARBOR_NOWPLAYING_ROUTE"], let route = Route(rawValue: raw) {
+            if route == .media, #unavailable(tvOS 27.0) { return .legacy }
+            return route
+        }
+        #endif
+        return .legacy
+    }
+
+    private var infoCenter: MPNowPlayingInfoCenter { playerSession?.infoCenter ?? .default() }
+    private var commandCenter: MPRemoteCommandCenter { playerSession?.commandCenter ?? .shared() }
+
     func update(_ session: PlayerSession, hasNext: Bool) {
         self.session = session
+        if #available(tvOS 27.0, *), route == .media {
+            active = true
+            let modern = (self.modern as? VideoMediaSession) ?? VideoMediaSession()
+            self.modern = modern
+            modern.update(session, hasNext: hasNext)
+            #if DEBUG
+            if session.phase == .playing, !session.state.paused { selfTestIfAsked() }
+            #endif
+            return
+        }
         if !active {
             active = true
+            if route == .player { playerSession = VideoNowPlayingSession() }
             install()
+            #if DEBUG
+            print("[NowPlaying] route: \(route.rawValue)")
+            #endif
         }
         let state = session.state
         let live = session.isLive
-        let center = MPRemoteCommandCenter.shared()
+        let center = commandCenter
         let step = NSNumber(value: max(5, AppSettings.shared[.playerSeekStep]))
         center.playCommand.isEnabled = true
         center.pauseCommand.isEnabled = true
@@ -83,17 +133,77 @@ final class VideoNowPlaying {
         if !live, state.duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = state.duration }
         let picture = session.request.item?.poster ?? session.request.episode?.thumbnail ?? session.request.item?.backdrop
         if let artwork, artwork.url == picture { info[MPMediaItemPropertyArtwork] = artwork.image }
-        let system = MPNowPlayingInfoCenter.default()
+        let system = infoCenter
         system.nowPlayingInfo = info
         system.playbackState = moving ? .playing : .paused
+        playerSession?.follow(moving: moving)
+        #if DEBUG
+        if moving { selfTestIfAsked() }
+        print("[NowPlaying] \(session.request.title) moving=\(moving) at=\(Int(state.position)) audio=\(AVAudioSession.sharedInstance().category.rawValue) other=\(AVAudioSession.sharedInstance().isOtherAudioPlaying)")
+        #endif
         loadArtwork(picture)
     }
+
+    #if DEBUG
+    /// `HARBOR_NOWPLAYING_SELFTEST=1`: some seconds into playback, sends pause and then play through the system's media
+    /// service, the route a nearby iPhone's lock screen uses, so the console shows whether they reach the player.
+    private var selfTested = false
+    private var watching = false
+    /// `HARBOR_NOWPLAYING_WATCH=1`: every 5 s, asks the system which app it thinks is playing.
+    private func watchIfAsked() {
+        guard !watching, ProcessInfo.processInfo.environment["HARBOR_NOWPLAYING_WATCH"] == "1" else { return }
+        watching = true
+        typealias GetPID = @convention(c) (DispatchQueue, @escaping @convention(block) (Int32) -> Void) -> Void
+        typealias GetBool = @convention(c) (DispatchQueue, @escaping @convention(block) (Bool) -> Void) -> Void
+        guard let lib = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW),
+              let pidSym = dlsym(lib, "MRMediaRemoteGetNowPlayingApplicationPID"),
+              let playSym = dlsym(lib, "MRMediaRemoteGetNowPlayingApplicationIsPlaying") else { print("[NowPlaying] watch: no MediaRemote"); return }
+        let getPID = unsafeBitCast(pidSym, to: GetPID.self)
+        let getPlaying = unsafeBitCast(playSym, to: GetBool.self)
+        let me = getpid()
+        Task { @MainActor in
+            while true {
+                getPID(.main) { pid in
+                    getPlaying(.main) { playing in
+                        let av = self.playerSession.map { "active=\($0.session.isActive) \($0.debugState)" } ?? "none"
+                        print("[NowPlaying] watch: system now-playing pid=\(pid) (harbor=\(me)) playing=\(playing) av=\(av)")
+                    }
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    private func selfTestIfAsked() {
+        watchIfAsked()
+        guard !selfTested, ProcessInfo.processInfo.environment["HARBOR_NOWPLAYING_SELFTEST"] == "1" else { return }
+        selfTested = true
+        typealias Send = @convention(c) (Int32, CFDictionary?) -> Bool
+        guard let lib = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW),
+              let symbol = dlsym(lib, "MRMediaRemoteSendCommand") else { print("[NowPlaying] selftest: no MediaRemote"); return }
+        let send = unsafeBitCast(symbol, to: Send.self)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(8))
+            print("[NowPlaying] selftest: sending pause, accepted=\(send(1, nil))")
+            try? await Task.sleep(for: .seconds(4))
+            print("[NowPlaying] selftest: paused now? \(self.session?.state.paused == true)")
+            print("[NowPlaying] selftest: sending play, accepted=\(send(0, nil))")
+            try? await Task.sleep(for: .seconds(4))
+            print("[NowPlaying] selftest: playing now? \(self.session?.state.paused == false)")
+        }
+    }
+    #endif
 
     /// Playback ended: removes the title and the commands.
     func clear() {
         guard active else { return }
         active = false
         session = nil
+        if #available(tvOS 27.0, *), let modern = modern as? VideoMediaSession {
+            modern.end()
+            self.modern = nil
+            return
+        }
         artworkTask?.cancel()
         artworkLoading = nil
         artwork = nil
@@ -102,9 +212,11 @@ final class VideoNowPlaying {
             command.isEnabled = false
         }
         targets = []
-        let system = MPNowPlayingInfoCenter.default()
+        let system = infoCenter
         system.nowPlayingInfo = nil
         system.playbackState = .stopped
+        playerSession?.stop()
+        playerSession = nil
     }
 
     private func loadArtwork(_ url: URL?) {
@@ -122,9 +234,12 @@ final class VideoNowPlaying {
     // MARK: Commands
 
     private func install() {
-        let center = MPRemoteCommandCenter.shared()
+        let center = commandCenter
         func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (PlayerSession, MPRemoteCommandEvent) -> Bool) {
             let target = command.addTarget { [weak self] event in
+                #if DEBUG
+                print("[NowPlaying] command arrived: \(type(of: event.command)) \(event.command)")
+                #endif
                 var result = MPRemoteCommandHandlerStatus.noActionableNowPlayingItem
                 let run: @MainActor () -> Void = {
                     guard let self, self.active, let session = self.session, !session.stopped else { return }
@@ -153,6 +268,13 @@ final class VideoNowPlaying {
             return true
         }
         on(center.nextTrackCommand) { session, _ in PlaybackMonitor.shared.playNext(session) }
+    }
+
+    /// Play (`false`), pause (`true`) or toggle (`nil`) from the system, skipping the Siri Remote's own press.
+    static func playPause(_ session: PlayerSession, to paused: Bool?) {
+        _ = unlessLocal(session) { session in
+            if let paused { session.setPaused(paused) } else { session.togglePause() }
+        }
     }
 
     /// Runs a play or pause command unless it is the Siri Remote press the player already acts on. The command can

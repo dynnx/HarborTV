@@ -96,6 +96,13 @@ enum AppWiring {
                 PlayerPresenter.shared.play(PlaybackRequest(url: url, title: "Playback test"))
             }
         }
+        // `HARBOR_TEST_YOUTUBE=<video id>` plays that YouTube video the way a trailer plays.
+        if let id = ProcessInfo.processInfo.environment["HARBOR_TEST_YOUTUBE"] {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                do { try await PlayActions.playYouTube(id, title: "Trailer test") } catch { print("[Trailer] failed: \(error)") }
+            }
+        }
         // `HARBOR_TEST_M3U=<playlist url>` adds a Live TV playlist once.
         if let m3u = ProcessInfo.processInfo.environment["HARBOR_TEST_M3U"], IPTVStore.shared.playlists.isEmpty {
             _ = IPTVStore.shared.addPlaylist(.m3u(name: "Test playlist", url: m3u))

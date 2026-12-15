@@ -122,10 +122,12 @@ private struct DetailParagraphBody: View {
     }
 }
 
-/// A trailer or extra as a phone hand-off: the video lives on YouTube, which a tvOS app cannot play in place.
+/// A trailer or extra: plays in Harbor's player straight away, with a phone hand-off (QR code) when YouTube won't give
+/// Harbor a playable link.
 struct DetailTrailerSheet: View {
     let trailer: TitleDetail.Trailer
     let titleName: String
+    @State private var failed = false
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @FocusState private var closeFocused: Bool
@@ -144,15 +146,28 @@ struct DetailTrailerSheet: View {
                     Button("Close") { dismiss() }.buttonStyle(HarborButtonStyle(.secondary)).focused($closeFocused)
                 }
                 VStack(spacing: 22) {
-                    if let url = trailer.watchURL { QRCodeView(string: url.absoluteString, size: 340) }
-                    Text("Scan to watch on your phone").font(.harborLabel).foregroundStyle(theme.ink)
-                    Text("Trailers are hosted on YouTube, which Apple TV apps cannot play in place.")
-                        .font(.harborCaption).foregroundStyle(theme.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 400)
+                    if failed {
+                        if let url = trailer.watchURL { QRCodeView(string: url.absoluteString, size: 340) }
+                        Text("Scan to watch on your phone").font(.harborLabel).foregroundStyle(theme.ink)
+                        Text("YouTube didn't let Harbor play this video here.")
+                            .font(.harborCaption).foregroundStyle(theme.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 400)
+                    } else {
+                        ProgressView().scaleEffect(1.6)
+                        Text("Loading the \(trailer.type.lowercased())…").font(.harborLabel).foregroundStyle(theme.ink)
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
         }
         .defaultFocus($closeFocused, true)
+        .task {
+            do {
+                try await PlayActions.playYouTube(trailer.key, title: trailer.name, subtitle: titleName)
+                dismiss()
+            } catch {
+                failed = true
+            }
+        }
     }
 }
 

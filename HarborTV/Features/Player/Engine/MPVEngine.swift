@@ -57,7 +57,11 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
             for (index, property) in MPVObserved.all.enumerated() {
                 mpv_observe_property(handle, UInt64(index + 1), property.name, property.format)
             }
+            #if DEBUG
+            mpv_request_log_messages(handle, ProcessInfo.processInfo.environment["HARBOR_MPV_LOG"] ?? "error")
+            #else
             mpv_request_log_messages(handle, "error")
+            #endif
             core.adopt(handle)
             let thread = Thread { [core, weak self] in MPVEngine.eventLoop(core: core, handle: handle, engine: { self }) }
             thread.name = "harbor.mpv.events"
@@ -99,6 +103,9 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
         opt("audio-channels", config.stereoDownmix ? "stereo" : "auto")
         if config.audioPassthrough && !config.stereoDownmix { opt("audio-spdif", "ac3,eac3") }
         opt("audio-client-name", "Harbor")
+        #if DEBUG
+        if let ao = ProcessInfo.processInfo.environment["HARBOR_MPV_AO"] { opt("ao", ao) }
+        #endif
 
         // Harbor applies the viewer's language choice itself, so mpv must not pick subtitles on its own.
         opt("sub-auto", "no")
@@ -172,7 +179,10 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
                 set("demuxer-readahead-secs", high ? "45" : "30")
                 set("network-timeout", MPVEngine.isLocalNetwork(options.url) ? "600" : "60")
                 // No reconnect_streamed: on AES-128 HLS every segment ends in a normal EOF that ffmpeg would retry.
-                set("stream-lavf-o", "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=429,reconnect_delay_max=10,reconnect_delay_total_max=60")
+                // YouTube's video servers refuse open-ended requests (403) and only serve bounded byte ranges, about 1 MB for
+                // audio (the cap is seconds of media, so a low-bitrate file gets less).
+                let chunked = (options.url.host ?? "").hasSuffix("googlevideo.com") ? ",request_size=1048576" : ""
+                set("stream-lavf-o", "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=429,reconnect_delay_max=10,reconnect_delay_total_max=60" + chunked)
                 set("demuxer-lavf-o", "")
                 set("stream-buffer-size", high ? "32MiB" : "16MiB")
                 // Hold the last frame at the end so the Up Next card has something to sit on.
@@ -194,8 +204,19 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
             set("aid", "auto")
             set("vid", "auto")
             set("pause", "no")
-            MPVEngine.command(handle, ["loadfile", options.url.absoluteString, "replace"])
+            MPVEngine.command(handle, ["loadfile", MPVEngine.target(options), "replace"])
         }
+    }
+
+    /// The file to load: the URL itself, or an mpv edit list that plays a separate sound track with the video.
+    /// Each part carries its byte length (`%n%`), so the URLs need no escaping.
+    private static func target(_ options: PlayerLoadOptions) -> String {
+        guard let audio = options.audioURL else { return options.url.absoluteString }
+        func part(_ url: URL) -> String {
+            let text = url.absoluteString
+            return "!no_clip;!no_chapters;%\(text.utf8.count)%\(text)"
+        }
+        return "edl://" + part(options.url) + ";!new_stream;" + part(audio)
     }
 
     func applySteadyBuffer() {
@@ -475,7 +496,10 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
                 let log = data.assumingMemoryBound(to: mpv_event_log_message.self).pointee
                 guard let text = log.text else { break }
                 let line = String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !line.isEmpty {
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["HARBOR_MPV_LOG"] != nil { print("[mpv] \(line.prefix(300))") }
+                #endif
+                if !line.isEmpty, log.log_level.rawValue <= MPV_LOG_LEVEL_ERROR.rawValue {
                     errors.append(line)
                     if errors.count > 8 { errors.removeFirst(errors.count - 8) }
                 }
