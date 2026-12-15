@@ -43,9 +43,10 @@ struct MadeSchedule {
         if cues.count > 4000 { cues.removeFirst(1000) }
     }
 
-    /// The exact times of a line that was kept while it was being said.
+    /// The exact times of a line that was kept while it was being said. They differ by a second or two; anything more
+    /// was meant for other words.
     mutating func move(id: Int, start: Double, end: Double) {
-        guard let index = cues.lastIndex(where: { $0.id == id }) else { return }
+        guard let index = cues.lastIndex(where: { $0.id == id }), abs(cues[index].start - start) < 8 else { return }
         cues[index].start = start
         cues[index].end = end
         if !cues[index].late { time(&cues[index]) }
@@ -129,6 +130,8 @@ final class SublingMade {
 
     /// How far ahead of the picture the sound is read, in seconds.
     private static let ahead = 75.0
+    /// Where the clock of an MPEG stream starts again, in seconds.
+    private static let wrap = 8_589_934_592.0 / 90_000
 
     init(session: PlayerSession) { self.session = session }
 
@@ -335,6 +338,14 @@ final class SublingMade {
             return
         }
         guard opened != nil else { return }
+        // The clocks differed for a while (an advert of its own for each viewer) and agree again.
+        // A clock that started again counts on from 2^33 ticks for who was there before, and from 0 for who came later.
+        let plain = self.time() - shift
+        if session.isLive, shift != 0 || lostSince != nil, let exact = [0, -Self.wrap, Self.wrap].first(where: { clock.sound(plain + $0, beyond: 5) != nil }), exact != shift {
+            shift = exact
+            last = nil
+            now = nil
+        }
         let time = time(), date = Date()
         let passed = last.map { state.paused || state.pausedForCache || state.seeking ? 0 : date.timeIntervalSince($0.at) * state.speed } ?? 0
         // Standing still is not a jump: the picture waits for data after a seek.
@@ -359,6 +370,9 @@ final class SublingMade {
             if let since = lostSince {
                 if Date().timeIntervalSince(since) > 6, let edge = clock.edge {
                     shift += edge - state.cacheDuration - time
+                    #if DEBUG
+                    print("[Made] the picture's clock differs by \(shift)")
+                    #endif
                     lostSince = nil
                 }
             } else { lostSince = Date() }

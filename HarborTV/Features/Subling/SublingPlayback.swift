@@ -189,7 +189,15 @@ final class SublingPlayback {
             AppSettings.shared[.sublingAvailable] = true
             AppSettings.shared[.sublingOn] = true
             AppSettings.shared[.sublingTarget] = language
-            wantsMade = true
+            // `HARBOR_MADE_AFTER=<seconds>[:<seconds>]`: only after that long, and off again that much later.
+            let waits = (ProcessInfo.processInfo.environment["HARBOR_MADE_AFTER"] ?? "").split(separator: ":").compactMap { Double($0) }
+            wantsMade = waits.isEmpty
+            Task { [weak self] in
+                for (index, wait) in waits.enumerated() {
+                    try? await Task.sleep(for: .seconds(wait))
+                    self?.setMade(index == 0)
+                }
+            }
         }
         #endif
     }
