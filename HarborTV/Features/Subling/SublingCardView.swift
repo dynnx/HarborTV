@@ -133,8 +133,12 @@ struct SublingPanel: View {
     var body: some View {
         let settings = AppSettings.shared
         PlayerPanelRow(symbol: "character.book.closed", title: "Subling", detail: "Press Up while watching to go through the words of a line",
-                       value: settings[.sublingOn] ? "On" : "Off", preferred: true, scope: scope) { settings[.sublingOn].toggle() }
-        if settings[.sublingOn] {
+                       value: subling.isOn ? "On" : "Off", preferred: true, scope: scope) { subling.setOn(!subling.isOn) }
+        PlayerPanelNote(text: "You are learning \(Locale(identifier: "en").localizedString(forIdentifier: settings[.sublingTarget]) ?? settings[.sublingTarget]). Languages are in Settings, Subling.")
+        if !settings[.sublingAvailable] {
+            PlayerPanelNote(text: "While it is on, lines and words are sent to Google Translate, Microsoft Translator or MyMemory to be translated.")
+        }
+        if subling.isOn {
             if let problem = subling.problem { PlayerPanelNote(text: problem) }
             toggle("text.bubble", "Translation", .sublingTranslation)
             toggle("underline", "Underline new words", .sublingUnderlines)
@@ -143,7 +147,6 @@ struct SublingPanel: View {
             ForEach(SublingMeanings.allCases, id: \.self) { mode in
                 PlayerPanelRow(title: mode.label, checked: settings[.sublingMeanings] == mode, scope: scope) { settings[.sublingMeanings] = mode }
             }
-            PlayerPanelNote(text: "Languages are in Settings, Subling.")
         }
     }
 

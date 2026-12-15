@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// What the Siri Remote did while the transport (not a panel) has focus.
 enum PlayerRemoteCommand: Equatable {
@@ -32,6 +33,10 @@ final class PlayerRemoteInputView: UIView {
     var onCommand: ((PlayerRemoteCommand) -> Void)?
     /// Back was pressed while a SwiftUI panel has focus.
     var onBack: (() -> Void)?
+    /// Play/Pause was pressed while a SwiftUI panel has focus.
+    var onPlayPause: (() -> Void)?
+    /// Any press, touch or move of focus, whoever has the remote.
+    var onActivity: (() -> Void)?
 
     var acceptsInput = true {
         didSet {
@@ -63,8 +68,44 @@ final class PlayerRemoteInputView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil, acceptsInput { claimFocus(after: 0.05) }
-        backRecognizer.view?.removeGestureRecognizer(backRecognizer)
-        window?.addGestureRecognizer(backRecognizer)
+        for recognizer in [backRecognizer, playPauseRecognizer, activityRecognizer] {
+            recognizer.view?.removeGestureRecognizer(recognizer)
+            window?.addGestureRecognizer(recognizer)
+        }
+        NotificationCenter.default.removeObserver(self, name: UIFocusSystem.didUpdateNotification, object: nil)
+        if window != nil {
+            NotificationCenter.default.addObserver(self, selector: #selector(focusMoved), name: UIFocusSystem.didUpdateNotification, object: nil)
+        }
+    }
+
+    @objc private func focusMoved() { onActivity?() }
+
+    private lazy var activityRecognizer: UIGestureRecognizer = {
+        let recognizer = PlayerActivityRecognizer(target: nil, action: nil)
+        recognizer.onActivity = { [weak self] in self?.onActivity?() }
+        return recognizer
+    }()
+
+    /// Play/Pause for the menu row and the panels, also taken on the window. SwiftUI's `onPlayPauseCommand` only tells
+    /// when the button is let go; by then the system's own command for the same press could have paused already, and the
+    /// second toggle started the film again. Knowing when the button goes down keeps the two apart.
+    private lazy var playPauseRecognizer: UILongPressGestureRecognizer = {
+        let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(playPausePressed(_:)))
+        recognizer.minimumPressDuration = 0
+        recognizer.allowedPressTypes = [NSNumber(value: UIPress.PressType.playPause.rawValue)]
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = self
+        return recognizer
+    }()
+
+    @objc private func playPausePressed(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began:
+            LocalPlayPause.pressBegan()
+            if !LocalPlayPause.isRepeat { onPlayPause?() }
+        case .ended, .cancelled, .failed: LocalPlayPause.pressEnded()
+        default: break
+        }
     }
 
     /// Back is taken on the window, before UIKit can answer it by closing the whole cover (`onExitCommand` in the
@@ -167,7 +208,7 @@ final class PlayerRemoteInputView: UIView {
                 // A click toggles playback; a hold was a speed boost and only ends it.
                 let wasHolding = speedHolding
                 endSpeedHold(cancelled: false)
-                if !wasHolding { onCommand?(.playPause) }
+                if !wasHolding, !LocalPlayPause.isRepeat { onCommand?(.playPause) }
             case .menu: break // `backRecognizer` has it.
             case .upArrow: onCommand?(.up)
             case .downArrow: onCommand?(.down)
@@ -225,8 +266,8 @@ final class PlayerRemoteInputView: UIView {
     private func beginSpeedHold() {
         speedHoldTimer?.invalidate()
         speedHolding = false
-        // Same threshold as the scrub hold: shorter is a plain Play/Pause click.
-        speedHoldTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
+        // Longer than the scrub hold: an unhurried press must still pause.
+        speedHoldTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: false) { [weak self] _ in
             guard let self else { return }
             self.speedHoldTimer = nil
             self.speedHolding = true
@@ -274,6 +315,37 @@ final class PlayerRemoteInputView: UIView {
     }
 }
 
+extension PlayerRemoteInputView: UIGestureRecognizerDelegate {
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        // With focus here, `pressesBegan` and `pressesEnded` have the button.
+        recognizer === playPauseRecognizer ? !acceptsInput : super.gestureRecognizerShouldBegin(recognizer)
+    }
+
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        recognizer === playPauseRecognizer
+    }
+}
+
+/// Reports every press and touch, and never recognizes anything, so it takes none of them from anyone.
+private final class PlayerActivityRecognizer: UIGestureRecognizer {
+    var onActivity: (() -> Void)?
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) { note() }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { note() }
+
+    private func note() {
+        onActivity?()
+        state = .failed
+    }
+}
+
 final class PlayerSurfaceController: UIViewController {
     let surface = PlayerRemoteInputView()
 
@@ -287,6 +359,8 @@ struct PlayerSurface: UIViewControllerRepresentable {
     /// False while a SwiftUI panel owns focus.
     var acceptsInput: Bool
     var onBack: () -> Void
+    var onPlayPause: () -> Void
+    var onActivity: () -> Void
     var onCommand: (PlayerRemoteCommand) -> Void
 
     func makeUIViewController(context: Context) -> PlayerSurfaceController {
@@ -296,6 +370,8 @@ struct PlayerSurface: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: PlayerSurfaceController, context: Context) {
         controller.surface.onCommand = onCommand
         controller.surface.onBack = onBack
+        controller.surface.onPlayPause = onPlayPause
+        controller.surface.onActivity = onActivity
         controller.surface.setVideoLayer(videoLayer)
         controller.surface.acceptsInput = acceptsInput
     }
@@ -303,6 +379,8 @@ struct PlayerSurface: UIViewControllerRepresentable {
     static func dismantleUIViewController(_ controller: PlayerSurfaceController, coordinator: ()) {
         controller.surface.onCommand = nil
         controller.surface.onBack = nil
+        controller.surface.onPlayPause = nil
+        controller.surface.onActivity = nil
         controller.surface.setVideoLayer(nil)
     }
 }

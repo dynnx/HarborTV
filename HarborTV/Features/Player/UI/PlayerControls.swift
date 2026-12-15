@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftUI
+import UIKit
 
 enum PlayerPanelKind: String, Identifiable, Hashable {
     case audio, subtitles, subling, speed, streams, episodes, channels, video, info, sleep
@@ -70,6 +71,8 @@ final class PlayerControls {
     @ObservationIgnored private var holding = false
     @ObservationIgnored private var speedHoldBoosting = false
     @ObservationIgnored private var lastSeek: (target: Double, at: Date)?
+    /// Back from Subling's options: the Subtitles panel puts focus on the row that led there.
+    @ObservationIgnored private(set) var cameFromSubling = false
 
     init(session: PlayerSession) {
         self.session = session
@@ -89,7 +92,6 @@ final class PlayerControls {
         if session.isLive { list += [.channels, .record] }
         if session.hasEpisodes { list.append(.episodes) }
         list += [.audio, .subtitles]
-        if subling.isAvailable { list.append(.subling) }
         if !session.isLive { list.append(.speed) }
         if session.request.kind == .video, session.request.item != nil { list.append(.streams) }
         list += [.video, .sleep, .info]
@@ -114,15 +116,17 @@ final class PlayerControls {
     }
 
     func openMenu() {
-        hideTask?.cancel()
         scrubTarget = nil
         if menuFocus == nil || !panels.contains(menuFocus!) { menuFocus = panels.first }
         mode = .menu
+        scheduleHide()
     }
 
     func open(_ panel: PlayerPanelKind) {
-        hideTask?.cancel()
-        menuFocus = panel
+        // Subling's options are reached from the Subtitles panel, so that is the button to come back to.
+        menuFocus = panel == .subling ? .subtitles : panel
+        cameFromSubling = false
+        scheduleHide()
         if panel == .record {
             // An action: the menu row stays up and its button turns into "Stop recording".
             session.toggleRecording()
@@ -140,7 +144,13 @@ final class PlayerControls {
     func back() {
         if case .failed = session.phase { return session.close() }
         switch mode {
-        case .panel: mode = .menu
+        case .panel(.subling):
+            cameFromSubling = true
+            mode = .panel(.subtitles)
+            scheduleHide()
+        case .panel:
+            mode = .menu
+            scheduleHide()
         case .menu:
             mode = .transport
             scheduleHide()
@@ -199,19 +209,41 @@ final class PlayerControls {
         }
     }
 
+    /// The viewer touched the remote: whatever is on screen stays for its full time again.
+    func noteActivity() {
+        if hideDelay != nil { scheduleHide() }
+    }
+
+    /// How long the current layer stays without a touch of the remote; nil when it does not leave by itself.
+    private var hideDelay: Duration? {
+        switch mode {
+        // Paused, or with a scrub waiting for its click, there is more to look at.
+        case .transport: return .seconds(session.state.paused || scrubTarget != nil ? 10 : 4)
+        case .menu: return .seconds(session.state.paused ? 10 : 6)
+        case .panel: return .seconds(15)
+        case .hidden, .words, .wordCard: return nil
+        }
+    }
+
     private func scheduleHide() {
         hideTask?.cancel()
+        guard let delay = hideDelay else { return }
         hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, let self, self.mode == .transport else { return }
-            // Stay up while there is something to read: paused, loading, or a scrub waiting for its click.
-            let state = self.session.state
-            if state.paused || self.scrubTarget != nil || self.session.phase != .playing || self.holding {
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.hideDelay != nil else { return }
+            // Nothing to watch yet, a button still down, or VoiceOver reading the buttons out.
+            if self.session.phase != .playing || self.holding || self.panActive || (self.mode != .transport && UIAccessibility.isVoiceOverRunning) {
                 self.scheduleHide()
             } else {
-                self.mode = .hidden
+                self.hide()
             }
         }
+    }
+
+    /// Play/Pause pressed while the menu row or a panel has the remote.
+    func playPauseFromMenu() {
+        session.togglePause()
+        scheduleHide()
     }
 
     // MARK: Remote
