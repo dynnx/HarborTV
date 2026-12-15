@@ -75,6 +75,7 @@
     madeSecondPass: true, // the AI model (if downloaded) corrects lines another engine finished
     madeVoices: false, // a colour for each voice
     madeDelay: 0, // seconds a live stream is held back so its lines are ready when they are said; 0: off
+    madeTranscripts: true, // keep the text of streams to read later (shared/transcripts.js; this computer only)
     madeFixes: {}, // words corrected by hand: { lang: { 'twitch:<channel>' | '*': { heard: right } } } (content/fixes.js)
     slang: true, // slang and gaming words explained (bg/slang.js)
     chatLookup: true, // words in Twitch chat can be clicked (content/chat.js)

@@ -5,17 +5,19 @@
  *   2. Microsoft's free translator (Edge's token for api-edge.cognitive.microsofttranslator.com,
  *      else the Bing Translator web session) — also the batch and dictionary fallback
  *   3. the user's own DeepL / LibreTranslate, when configured
- *   4. MyMemory (anonymous, ~5000 characters a day)
+ *   4. Chrome's own translator, on this computer, when its language pack is there (see "Chrome")
+ *   5. MyMemory (anonymous, ~5000 characters a day)
  * DeepL, LibreTranslate, Microsoft or MyMemory can be picked as the first choice instead.
  * Results carry `via`/`provider` (who answered) and, after a fallback, a short `note` the UI can
  * show quietly.
+ * Lines made from the sound of a live video have their own way through (translateLive, at the end).
  */
 (function (g) {
   const SL = (g.SL = g.SL || {});
   const { fetchT, getJSON, guardedJSON, LRU, decodeEntities, blocked, block, unblock, Blocked } = SL.net;
   const cache = new LRU(4000);
 
-  const NAMES = { google: 'Google', microsoft: 'Microsoft', deepl: 'DeepL', libre: 'LibreTranslate', mymemory: 'MyMemory' };
+  const NAMES = { google: 'Google', microsoft: 'Microsoft', deepl: 'DeepL', libre: 'LibreTranslate', chrome: 'Chrome', mymemory: 'MyMemory' };
 
   function gcode(code) {
     const c = SL.normLang(code);
@@ -115,10 +117,11 @@
     return c.split('-')[0].toUpperCase();
   }
 
-  async function deepl(texts, sl, tl, key) {
+  async function deepl(texts, sl, tl, key, context) {
     const host = /:fx$/.test(key) ? 'api-free.deepl.com' : 'api.deepl.com';
     const body = { text: texts, target_lang: deeplLang(tl, true) };
     if (sl) body.source_lang = deeplLang(sl, false);
+    if (context) body.context = context; // read, not translated (nor counted)
     const j = await getJSON(`https://${host}/v2/translate`, {
       method: 'POST',
       headers: { Authorization: 'DeepL-Auth-Key ' + key, 'Content-Type': 'application/json' },
@@ -308,6 +311,7 @@
 
   /** Translate texts with Microsoft. Returns { texts: string[] (aligned), src }.
    *  opts.oneRequest: one Bing request at most (no line-by-line retry); missing lines are null.
+   *  opts.together: the texts follow on from each other (Bing reads them as one; Edge each on its own).
    *  opts.numbered: short items (words) sent to Bing as a numbered list. */
   async function msTranslate(texts, sl, tl, opts = {}) {
     if (await blocked('microsoft')) throw new Blocked('microsoft', 'Microsoft is limiting requests');
@@ -316,7 +320,7 @@
     if (!to) throw new Error('Microsoft: no target language');
     const out = new Array(texts.length).fill(null);
     let src = '';
-    if (!(await blocked('microsoft.edge'))) {
+    if (!opts.together && !(await blocked('microsoft.edge'))) {
       try {
         // up to 100 texts and 50 000 characters a request
         for (let i = 0; i < texts.length; ) {
@@ -415,6 +419,52 @@
       back: (t.backTranslations || []).map((b) => b.displayText || b.normalizedText).filter(Boolean).slice(0, 6),
     }));
     return list.filter((t) => t.term).sort((a, b) => b.confidence - a.confidence);
+  }
+
+  // ---------------------------------------------------------------- Chrome
+  // Chrome 138 and later translates on the computer itself: free, offline, a few milliseconds a
+  // line, no limits. It lives in pages, not here: offscreen/translate.js answers. Each language needs
+  // a pack (about 80 MB), downloaded only when the person asks: ui/pack-setup.js in the settings, or
+  // pressing “Make subtitles” on a video (content/player.js). Asking Chrome for a translator can start
+  // the download by itself, so which ones were asked for is kept (storage.local.chromePacks).
+  const CHROME_CODES = { 'zh-CN': 'zh', 'zh-TW': 'zh', yue: 'zh', he: 'iw', nb: 'no', fil: 'fil' };
+  const chromeCode = (code, target) => {
+    const c = SL.normLang(code);
+    return target && c === 'zh-TW' ? 'zh-Hant' : CHROME_CODES[c] || c.split('-')[0];
+  };
+  const chromeNot = new Map(); // pair -> don't ask again before
+  class NotReady extends Error {}
+  let packs = null; // { 'fr>en': 1 }: downloaded with the person's click
+  async function hasPack(pair, got) {
+    if (!packs) packs = ((await g.chrome.storage.local.get('chromePacks').catch(() => null)) || {}).chromePacks || {};
+    if (got && !packs[pair]) {
+      packs[pair] = 1;
+      await g.chrome.storage.local.set({ chromePacks: packs }).catch(() => {});
+    }
+    return !!packs[pair];
+  }
+
+  /** Texts translated by Chrome on this computer; throws NotReady when it can't (no pack, another browser).
+   *  now: ask even if it wasn't ready a moment ago. */
+  async function device(texts, sl, tl, now) {
+    const a = chromeCode(sl);
+    const b = chromeCode(tl, true);
+    const pair = a + '>' + b;
+    if (!SL.deviceCall || !a || a === 'auto' || (!now && (chromeNot.get(pair) || 0) > Date.now())) throw new NotReady('Chrome’s translator isn’t ready');
+    let timer;
+    const late = new Promise((r) => (timer = setTimeout(() => r(null), 8000)));
+    let res = null;
+    try {
+      res = await Promise.race([SL.deviceCall({ type: 'translate', texts, sl: a, tl: b, asked: await hasPack(pair) }), late]);
+    } catch {}
+    clearTimeout(timer);
+    if (!res || !Array.isArray(res.texts) || res.texts.length !== texts.length) {
+      // No pack yet: looked at again soon, it may be on its way. Never, for a language it doesn't know.
+      chromeNot.set(pair, Date.now() + (res && res.no === 'unavailable' ? 6 * 3600 * 1000 : 10000));
+      throw new NotReady('Chrome’s translator isn’t ready');
+    }
+    chromeNot.delete(pair);
+    return res.texts;
   }
 
   // ---------------------------------------------------------------- MyMemory
@@ -738,8 +788,8 @@
     if (provider === 'deepl' && deeplOk) chain = ['deepl', 'google', 'microsoft', 'libre', 'mymemory'];
     else if (provider === 'libre' && libreOk) chain = ['libre', 'google', 'microsoft', 'deepl', 'mymemory'];
     else if (provider === 'microsoft') chain = ['microsoft', 'google', 'deepl', 'libre', 'mymemory'];
-    else if (provider === 'mymemory') chain = ['mymemory', 'google', 'microsoft', 'deepl', 'libre'];
-    else chain = ['google', 'microsoft', 'deepl', 'libre', 'mymemory'];
+    else if (provider === 'mymemory') chain = ['mymemory', 'google', 'microsoft', 'deepl', 'libre', 'chrome'];
+    else chain = ['google', 'microsoft', 'deepl', 'libre', 'chrome', 'mymemory'];
     return chain.filter((p) => (p === 'deepl' ? deeplOk : p === 'libre' ? libreOk : true));
   }
 
@@ -752,6 +802,10 @@
     }
     if (p === 'deepl') return { text: (await deepl([text], sl, tl, s.deeplKey))[0] || '', translit: '', via: 'deepl', provider: 'deepl' };
     if (p === 'libre') return { text: (await libre([text], sl, tl, s.libreUrl, s.libreKey))[0] || '', translit: '', via: 'libre', provider: 'libre' };
+    if (p === 'chrome') {
+      const plain = s.slang !== false && SL.slangPlain ? SL.slangPlain(text, sl) : text;
+      return { text: (await device([plain], sl, tl))[0], translit: '', via: 'chrome', provider: 'chrome' };
+    }
     const r = await mymemoryFull(text, sl, tl);
     return { text: r.text, translit: '', via: 'mymemory', provider: 'mymemory', src: r.src };
   }
@@ -766,6 +820,8 @@
 
   /** Best error to show when every provider failed. */
   function finalError(errs) {
+    // (Chrome not being ready says nothing about why the others refused)
+    if (errs.some((e) => !(e instanceof NotReady))) errs = errs.filter((e) => !(e instanceof NotReady));
     const real = errs.find((e) => !e.blocked);
     if (errs.length && errs.every((e) => e.blocked)) {
       const err = new Error('Translation services are limiting requests. Try again in a few minutes.');
@@ -904,6 +960,10 @@
         if (res.texts[j]) put(p, res.texts[j], 'microsoft');
       });
     };
+    const viaChrome = async (items) => {
+      const res = await device(items.map((p) => (s.slang !== false && SL.slangPlain ? SL.slangPlain(p.clean, sl) : p.clean)), sl, tl);
+      items.forEach((p, j) => res[j] && put(p, res[j], 'chrome'));
+    };
     if (provider === 'microsoft') {
       try {
         await viaMicrosoft(todo);
@@ -981,6 +1041,11 @@
         return out;
       } catch {}
     }
+    try {
+      await viaChrome(left);
+    } catch {}
+    left = todo.filter((t) => out[t.i] === undefined);
+    if (!left.length) return out;
     if (left.length <= 8 && !(await blocked('mymemory'))) {
       // one at a time, one retry: MyMemory drops parallel or bursty requests now and then
       for (const c of left) {
@@ -1008,6 +1073,195 @@
       if (out[t.i] === undefined) out[t.i] = '';
     });
     return out;
+  }
+
+  // ---------------------------------------------------------------- lines made from the sound
+  // A live line is often a piece of a sentence (“parce qu'il”), full of slang, and there is a new one
+  // every few seconds. So the page sends the sentence's lines so far together, and gets a part for
+  // each. Who is asked was measured on 70 stream lines, French and Chinese: Microsoft (a language
+  // model behind Bing) reads them best, Chrome's own translator is close once the slang is said in
+  // plain words (SL.slangPlain), and never refuses. A translator with the person's own key goes first.
+
+  /** So many requests at once, and so many a minute. */
+  class Budget {
+    constructor(max, perMinute, now = Date.now) {
+      Object.assign(this, { max, rate: perMinute / 60000, now, n: max, at: now() });
+    }
+    left() {
+      const t = this.now();
+      this.n = Math.min(this.max, this.n + Math.max(0, t - this.at) * this.rate);
+      this.at = t;
+      return this.n;
+    }
+    take() {
+      if (this.left() < 1) return false;
+      this.n--;
+      return true;
+    }
+    /** Milliseconds until the next one. */
+    wait() {
+      return this.left() >= 1 ? 0 : Math.ceil((1 - this.n) / this.rate);
+    }
+  }
+  const liveBudget = new Budget(12, 24);
+  const draftBudget = new Budget(4, 10);
+
+  // Languages that say things in another order: a part under each line would be the wrong part.
+  const OTHER_ORDER = /^(zh|yue|ja|ko|tr|hi|fa|ur|bn|ta|te|mn|az|kk|uz)\b/;
+  const NO_SPACES = /^(ja|zh|yue|th|lo|km|my)\b/;
+  // English words a line doesn't end on.
+  const DANGLING = /^(a|an|the|to|of|in|on|at|for|with|and|or|but|if|that|which|who|because|my|your|his|her|our|their|is|are|was|were|i|he|she|we|they|it|you)$/i;
+  const bare = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, '');
+
+  /**
+   * A sentence's translation, cut into a part for each of its lines. alone: each line translated on
+   * its own (may be missing): what its part should have in common with. null when no cut looks right.
+   */
+  function splitSentence(whole, lines, alone, tl) {
+    if (lines.length < 2) return [whole];
+    const dense = NO_SPACES.test(tl || '');
+    const words = dense ? [...whole] : whole.split(/\s+/).filter(Boolean);
+    const n = words.length;
+    if (n < lines.length) return null;
+    const total = lines.reduce((m, l) => m + l.length, 0) || 1;
+    const bag = (t) => {
+      const m = new Map();
+      for (const w of dense ? [...(t || '')] : (t || '').split(/\s+/)) if (bare(w)) m.set(bare(w), (m.get(bare(w)) || 0) + 1);
+      return m;
+    };
+    const first = bag(alone && alone[0]);
+    const rest = bag(alone && alone.slice(1).join(' '));
+    const common = (from, to, b) => {
+      const left = new Map(b);
+      let c = 0;
+      for (let i = from; i < to; i++) {
+        const k = bare(words[i]);
+        if ((left.get(k) || 0) > 0) {
+          c++;
+          left.set(k, left.get(k) - 1);
+        }
+      }
+      return c;
+    };
+    const share = lines[0].length / total;
+    let best = -1;
+    let top = -Infinity;
+    let fit = 0;
+    for (let k = 1; k <= n - (lines.length - 1); k++) {
+      const c = alone ? (common(0, k, first) + common(k, n, rest)) / n : 0;
+      const w = words[k - 1];
+      let score = c * 1.5 - Math.abs(k / n - share) * (alone ? 1 : 2.5);
+      if (/[,;:，、；：]$/.test(w)) score += 0.15;
+      else if (!dense && DANGLING.test(bare(w))) score -= 0.12;
+      if (score > top) {
+        top = score;
+        best = k;
+        fit = c;
+      }
+    }
+    if (alone && fit < 0.45) return null;
+    const join = (a) => a.join(dense ? '' : ' ').trim();
+    const tail = splitSentence(join(words.slice(best)), lines.slice(1), alone && alone.slice(1), tl);
+    return tail && [join(words.slice(0, best)), ...tail];
+  }
+
+  /**
+   * The lines of one sentence as far as it was said. { lines, before?: earlier lines, sl, tl, draft? }
+   * → { parts: one for each line, via }. draft: the last line is still being said; then nobody is
+   * asked who might refuse the finished lines for it: { parts: null, wait: ms } when there is no one.
+   */
+  async function translateLive({ lines, before, sl, tl, draft }) {
+    lines = (Array.isArray(lines) ? lines : []).slice(-8).map((l) => String(l || '').replace(/\s+/g, ' ').trim());
+    if (!lines.some(Boolean)) return { parts: lines.map(() => '') };
+    const s = await SL.getSettings();
+    const base = SL.normLang(sl).split('-')[0];
+    const ck = ['live', s.translator, s.slang !== false, sl, tl, ...lines].join('\u0001');
+    // (what a draft got is for drafts: the finished line may have a better service to ask)
+    const dk = 'draft\u0001' + ck;
+    const hit = cache.get(ck) || (draft && cache.get(dk));
+    if (hit) return hit;
+    const gap = NO_SPACES.test(base) ? '' : ' ';
+    const together = OTHER_ORDER.test(base) || OTHER_ORDER.test(SL.normLang(tl));
+    const plain = (a) => (s.slang !== false && SL.slangPlain ? a.map((l) => SL.slangPlain(l, sl)) : a);
+    /** One translation for all → the parts. Too different an order: all of it under each line. */
+    const spread = (whole, alone) => {
+      if (lines.length < 2) return [whole];
+      const parts = together ? null : splitSentence(whole, lines, alone, SL.normLang(tl));
+      if (parts) return parts;
+      return whole.length <= (NO_SPACES.test(SL.normLang(tl)) ? 80 : 180) ? lines.map(() => whole) : splitSentence(whole, lines, null, SL.normLang(tl)) || lines.map(() => whole);
+    };
+
+    const ways = {
+      async chrome() {
+        const a = plain(lines);
+        const many = lines.length > 1;
+        const r = await device(many ? [a.join(gap), ...(together ? [] : a)] : a, sl, tl);
+        return spread(r[0], many && !together ? r.slice(1) : null);
+      },
+      async microsoft() {
+        // (its model knows Chinese slang better as it is; French better in plain words)
+        const a = base === 'zh' || base === 'yue' ? lines : plain(lines);
+        const ask = together ? [a.join(gap)] : a;
+        const ctx = (Array.isArray(before) ? before : []).slice(-2).map((l) => String(l || '').replace(/\s+/g, ' ').trim().slice(-160)).filter(Boolean);
+        let r = (await msTranslate([...ctx, ...ask], sl, tl, { oneRequest: true, together: true })).texts;
+        r = r.slice(ctx.length);
+        // Lines that came back joined: the sentence once more, in one piece.
+        if (r.some((x, i) => !x && ask[i])) {
+          if (draft) throw new Error('Microsoft joined the lines');
+          r = [(await msTranslate([a.join(gap)], sl, tl, { oneRequest: true, together: true })).texts[0]];
+          if (!r[0]) throw new Error('Microsoft has no translation for this');
+          return spread(r[0]);
+        }
+        return together ? spread(r[0]) : r;
+      },
+      async google() {
+        const a = plain(lines);
+        const ask = lines.length > 1 && !together ? [a.join(gap), ...a] : [a.join(gap)];
+        const r = (await google(ask.join('\n'), sl, tl)).text.split('\n').map((x) => x.trim());
+        return spread(r[0], r.length === ask.length && ask.length > 1 ? r.slice(1) : null);
+      },
+      async deepl() {
+        return spread((await deepl([lines.join(gap)], sl, tl, s.deeplKey, (before || []).slice(-3).join(gap)))[0]);
+      },
+      async libre() {
+        return spread((await libre([plain(lines).join(gap)], sl, tl, s.libreUrl, s.libreKey))[0]);
+      },
+      async mymemory() {
+        return spread((await mymemoryFull(plain(lines).join(gap), sl, tl)).text);
+      },
+    };
+
+    if (draft) {
+      try {
+        return cache.set(dk, { parts: await ways.chrome(), via: 'chrome' });
+      } catch {}
+      // Online only while another service is there for the finished lines, and well within its limits.
+      if ((await googleAllBlocked()) || (await blocked('microsoft'))) return { parts: null, wait: 30000 };
+      if (liveBudget.left() < 5 || !draftBudget.take()) return { parts: null, wait: Math.max(1500, draftBudget.wait()) };
+      liveBudget.take();
+      try {
+        return cache.set(dk, { parts: await ways.microsoft(), via: 'microsoft' });
+      } catch {
+        return { parts: null, wait: 20000 };
+      }
+    }
+
+    const own = { deepl: s.deeplKey, libre: s.libreUrl, mymemory: true }[s.translator] ? [s.translator] : [];
+    const errs = [];
+    for (const p of [...new Set([...own, 'microsoft', 'chrome', 'google', 'mymemory'])]) {
+      if (p === 'microsoft' && !liveBudget.take()) {
+        errs.push(new Blocked('microsoft', 'Microsoft has been asked enough for now'));
+        continue;
+      }
+      try {
+        const parts = await ways[p]();
+        if (!parts.some(Boolean)) throw new Error('No translation');
+        return cache.set(ck, { parts, via: p });
+      } catch (e) {
+        errs.push(e);
+      }
+    }
+    throw finalError(errs);
   }
 
   /** A language code as a provider spells it ('zh-CN' → Microsoft 'zh-Hans', 'he' → Google 'iw', …). */
@@ -1283,6 +1537,12 @@
   SL.translate = translate;
   SL.translateBatch = translateBatch;
   SL.translateStatus = status;
+  SL.translateLive = translateLive;
+  SL.splitSentence = splitSentence;
+  SL.Budget = Budget;
+  SL.deviceTranslate = device;
+  SL.chromeCode = chromeCode;
+  SL.chromeGotPack = (sl, tl) => hasPack(chromeCode(sl) + '>' + chromeCode(tl, true), true);
   SL.googleRequest = googleRequest;
   SL.googleAllBlocked = googleAllBlocked;
   SL.mymemory = mymemoryFull;

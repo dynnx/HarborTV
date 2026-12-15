@@ -2,9 +2,11 @@ tv-shim
 langs
 settings
 srs
+transcripts
 net
 pinyin-data
 pinyin
+slang-data
 slang
 translate
 dict
