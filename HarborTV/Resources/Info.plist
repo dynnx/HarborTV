@@ -37,5 +37,7 @@
 	<dict/>
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Subling can make subtitles from the sound of a video. This happens on the Apple TV; the sound is not sent anywhere.</string>
 </dict>
 </plist>
