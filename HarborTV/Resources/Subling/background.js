@@ -1,6 +1,6 @@
 /* Subling — background: routes messages from pages, popup and settings. */
 if (typeof importScripts === 'function' && typeof window === 'undefined') {
-  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', 'net.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
+  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', 'net.js', 'pinyin-data.js', 'pinyin.js', 'slang.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
 }
 
 (function (g) {
@@ -487,8 +487,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         .then(() =>
           api.offscreen.createDocument({
             url: OFFSCREEN,
-            reasons: ['AUDIO_PLAYBACK', 'USER_MEDIA'],
-            justification: 'Play pronunciation audio and record a subtitle line from the tab for Anki cards.',
+            reasons: ['AUDIO_PLAYBACK', 'USER_MEDIA', 'WORKERS'],
+            justification: 'Play pronunciation audio, record a subtitle line from the tab for Anki cards, and write subtitles from a video\'s sound.',
           })
         )
         .then(
@@ -640,10 +640,14 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       // Light mode: no readings at all (the content script skips them too).
       if ((await SL.getSettings()).renderMode === 'light') return [];
       const words = (m.words || []).slice(0, 40);
-      const out = new Array(words.length).fill('');
+      // Chinese: from our own table (pinyin.js), at once; only what it lacks is asked for.
+      const zh = /^zh-/.test(SL.normLang(m.lang)) && SL.pinyin;
+      const out = words.map((w) => (zh ? SL.pinyin(w, true) : ''));
+      if (out.every(Boolean)) return out;
       for (let i = 0; i < words.length; i += 4) {
         await Promise.all(
           words.slice(i, i + 4).map(async (w, j) => {
+            if (out[i + j]) return;
             try {
               const r = (await SL.translate(w, m.lang, 'en', { translit: true, provider: 'google' })).translit || '';
               out[i + j] = SL.normLang(m.lang) === 'ja' ? jaOo(r, w) : r;
@@ -1013,6 +1017,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     async 'capture.allow'(m, sender) {
       return allowCapture(m.tabId != null ? m.tabId : sender.tab && sender.tab.id);
     },
+    /** Subtitles made from a video's sound (offscreen/ears.js): that page has to be there first. */
+    async 'ears.open'() {
+      return { ok: await ensureOffscreen() };
+    },
     async 'capture.status'(m, sender) {
       // a web page asks about its own tab only
       return captureStatus(m.tabId != null && !fromWebPage(sender) ? m.tabId : sender.tab && sender.tab.id);
@@ -1075,7 +1083,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     'tts.play', 'lookup.audio', 'audio.native', 'fetchText', 'words.set', 'words.families', 'words.top', 'history.add',
     'capture', 'tabAudio.start', 'tabAudio.stop', 'anki.call', 'anki.add', 'bookmarks.add', 'bookmarks.remove', 'bookmarks.list',
     'seen.add', 'seen.get', 'activity.add', 'activity.get', 'recent.update', 'jump.take', 'glosses', 'glossAlts', 'freq', 'gender',
-    'openPage', 'openOptions', 'capture.status',
+    'openPage', 'openOptions', 'capture.status', 'ears.open',
   ]);
   const ANKI_FROM_WEB_PAGES = ['deckNames'];
   /** A message from a content script on a web page (not one of Subling's own pages). */

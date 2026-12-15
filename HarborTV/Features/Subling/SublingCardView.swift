@@ -132,14 +132,19 @@ struct SublingPanel: View {
 
     var body: some View {
         let settings = AppSettings.shared
-        PlayerPanelRow(symbol: "character.book.closed", title: "Subling", detail: "Press Up while watching to go through the words of a line",
+        PlayerPanelRow(symbol: "character.book.closed", title: "Subling", detail: subling.session.isLive ? "With the controls on screen, press Up to go through the words of a line"
+                           : "Press Up while watching to go through the words of a line",
                        value: subling.isOn ? "On" : "Off", preferred: true, scope: scope) { subling.setOn(!subling.isOn) }
-        PlayerPanelNote(text: "You are learning \(Locale(identifier: "en").localizedString(forIdentifier: settings[.sublingTarget]) ?? settings[.sublingTarget]). Languages are in Settings, Subling.")
+        let target = Locale(identifier: "en").localizedString(forIdentifier: settings[.sublingTarget]) ?? settings[.sublingTarget]
+        PlayerPanelNote(text: "You are learning \(target). Languages are in Settings, Subling.")
         if !settings[.sublingAvailable] {
             PlayerPanelNote(text: "While it is on, lines and words are sent to Google Translate, Microsoft Translator or MyMemory to be translated.")
         }
         if subling.isOn {
+            PlayerPanelRow(symbol: "waveform", title: "Make subtitles from the sound", detail: "For a video without \(target) subtitles. This Apple TV listens by itself",
+                           value: subling.made.isOn ? "On" : "Off", scope: scope) { subling.setMade(!subling.made.isOn) }
             if let problem = subling.problem { PlayerPanelNote(text: problem) }
+            if subling.made.isOn, let other = subling.spokenLanguage { PlayerPanelNote(text: "The sound that is playing is in \(other), not \(target). Another one may be under Audio.") }
             toggle("text.bubble", "Translation", .sublingTranslation)
             toggle("underline", "Underline new words", .sublingUnderlines)
             toggle("textformat.superscript", "Furigana and pinyin", .sublingReadings)

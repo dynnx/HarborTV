@@ -15,11 +15,9 @@ struct PlayerSubtitlePanel: View {
         let off = state.subtitleID == nil && session.loadingSubtitleURL == nil
         let toSubling = controls.cameFromSubling
 
-        if !session.isLive {
-            PlayerPanelRow(symbol: PlayerPanelKind.subling.symbol, title: "Subling", detail: "Translations and word look-up",
-                           value: controls.subling.isOn ? "On" : "Off", preferred: toSubling, scope: scope) { controls.open(.subling) }
-            PlayerPanelHeader(title: "Subtitles")
-        }
+        PlayerPanelRow(symbol: PlayerPanelKind.subling.symbol, title: "Subling", detail: "Translations, word look-up and subtitles made from the sound",
+                       value: controls.subling.isOn ? "On" : "Off", preferred: toSubling, scope: scope) { controls.open(.subling) }
+        PlayerPanelHeader(title: "Subtitles")
         PlayerPanelRow(title: "Off", checked: off, preferred: off && !toSubling, scope: scope) { session.selectSubtitle(nil) }
 
         if !embedded.isEmpty { PlayerPanelHeader(title: "In this file") }

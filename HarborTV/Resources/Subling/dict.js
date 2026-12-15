@@ -10,11 +10,12 @@
   const cache = new LRU(800);
   const shortCache = new LRU(200, 5 * 60 * 1000);
 
-  async function cached(key, fn) {
+  /** keep: don't remember an empty answer (the source may only have refused this time). */
+  async function cached(key, fn, keep) {
     const hit = cache.get(key);
     if (hit !== undefined) return hit;
     const v = await fn();
-    return cache.set(key, v);
+    return keep && !v ? v : cache.set(key, v);
   }
 
   // The card's headline is Google's own translation of the word ('t', the most common meaning:
@@ -247,16 +248,12 @@
   /** Raw wikitext of an English Wiktionary page ('' when missing). */
   function wikitext(page) {
     return cached(['wt', page].join('|'), async () => {
-      try {
-        const j = await getJSON(
-          `https://en.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=wikitext&format=json&formatversion=2&redirects=1&origin=*`,
-          { headers: { Accept: 'application/json' } }
-        );
-        return (j.parse && j.parse.wikitext) || '';
-      } catch {
-        return '';
-      }
-    });
+      const j = await getJSON(
+        `https://en.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=wikitext&format=json&formatversion=2&redirects=1&origin=*`,
+        { headers: { Accept: 'application/json' } }
+      );
+      return (j.parse && j.parse.wikitext) || '';
+    }).catch(() => ''); // refused or offline: not kept, so it is asked again
   }
 
   // Simplified Chinese pages are usually soft redirects to the traditional one: {{zh-see|學習}}.
@@ -350,7 +347,10 @@
     const see = text.match(/\{\{zh-see\|([^|}]+)/);
     if (see) text = await wikitext(see[1].trim());
     const m = text.match(re);
-    return m ? m[1].split(/[,;]/)[0].trim() : '';
+    if (!m) return '';
+    const r = m[1].split(/[,;]/)[0].trim();
+    // Wiktionary writes 一 and 不 as themselves in pinyin (一dìng), to show their changing tone.
+    return field === 'm' ? r.replace(/一/g, 'yī').replace(/不/g, 'bù') : r;
   }
 
   /** Reading / romanization of one word from free dictionaries and local tables:
@@ -360,11 +360,13 @@
     const code = SL.normLang(lang);
     word = String(word || '').trim();
     if (!word) return Promise.resolve('');
+    const own = /^zh-/.test(code) && SL.pinyin ? SL.pinyin(word, true) : '';
+    if (own) return Promise.resolve(own);
     return cached(['r', word, code].join('|'), async () => {
       if (code === 'ja') return jaReading(word);
       if (/^(zh-CN|zh-TW|yue)$/.test(code)) return zhReading(word, code);
       return SL.romanize ? SL.romanize(word, code) : '';
-    });
+    }, true);
   }
 
   /** Jisho.org (Japanese): readings, meanings, JLPT level, common-word flag. */

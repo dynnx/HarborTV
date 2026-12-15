@@ -698,16 +698,21 @@
     if (!cfg) throw new SyncError('Sync is not set up. Paste a GitHub token in Subling settings → Sync.');
     const st = await getState();
     if (opts.auto && st.retryAt && Date.now() < st.retryAt) return { ok: false, skipped: true };
+    // A token GitHub refused stays refused: no more tries on its own until the person signs in again.
+    if (opts.auto && st.signinAgain) return { ok: false, skipped: true };
     try {
       const res = await syncWith(cfg, opts);
-      await patchState({ lastSync: Date.now(), lastError: null, retryAt: 0, failures: 0, words: res.words, gistUrl: res.gistUrl || st.gistUrl || null });
+      await patchState({ lastSync: Date.now(), lastError: null, signinAgain: false, retryAt: 0, failures: 0, words: res.words, gistUrl: res.gistUrl || st.gistUrl || null });
       return { ok: true, pulled: res.pulled, pushed: res.pushed, cards: res.cards, words: res.words, bookmarks: res.bookmarks, deck: res.deck };
     } catch (e) {
       const failures = num(st.failures) + 1;
       let retryAt = 0;
       if (e.retryAfter) retryAt = Date.now() + e.retryAfter;
       else if (e.offline) retryAt = Date.now() + Math.min(60, 2 ** Math.min(failures, 6)) * 60000;
-      await patchState({ lastError: String(e.message || e), lastErrorAt: Date.now(), retryAt, failures });
+      // Turned off, or signed in again, while this was on its way: its trouble is no longer theirs.
+      const cur = await getConfig();
+      if (!cur || cur.token !== cfg.token) throw e;
+      await patchState({ lastError: String(e.message || e), lastErrorAt: Date.now(), signinAgain: !!(e.badToken || e.noPermission), retryAt, failures });
       throw e;
     }
   }
@@ -901,7 +906,7 @@
     const keepGist = prev && prev.login === login ? prev.gistId : null;
     if (running) await running.catch(() => {}); // a sync with the old settings must not answer for this one
     await local().set({ syncConfig: { token, gistId: keepGist || null, auto: true, login } });
-    await patchState({ lastError: null, retryAt: 0, failures: 0 });
+    await patchState({ lastError: null, signinAgain: false, retryAt: 0, failures: 0 });
     try {
       const r = await syncNow({ manual: true });
       return Object.assign({ login }, r);
@@ -1020,6 +1025,7 @@
       gistUrl: st.gistUrl || (cfg && cfg.gistId ? 'https://gist.github.com/' + cfg.gistId : null),
       lastSync: st.lastSync || 0,
       lastError: st.lastError || null,
+      signinAgain: !!(st.signinAgain && cfg && cfg.token),
       retryAt: st.retryAt || 0,
       words: st.words || 0,
       busy: !!running,

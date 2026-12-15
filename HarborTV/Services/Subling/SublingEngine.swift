@@ -94,9 +94,6 @@ final class SublingEngine: NSObject, @unchecked Sendable {
 
     // MARK: Loading
 
-    private static let scripts = ["tv-shim", "langs", "settings", "srs", "net", "translate", "dict", "cards", "home", "sync", "parse", "tokenize", "kana",
-                                  "background", "tv-engine"]
-
     private func loaded() throws -> JSContext {
         if let context { return context }
         guard let resources, let context = JSContext() else { throw Failure(message: "Subling is missing from this build.") }
@@ -110,7 +107,9 @@ final class SublingEngine: NSObject, @unchecked Sendable {
         }
         storage = SublingStorage(profile: profileID(), directory: storageDirectory, secrets: secrets)
         install(into: context)
-        for script in SublingEngine.scripts {
+        // Which scripts, and in which order: written by scripts/update-subling.sh.
+        let order = try String(contentsOf: resources.appendingPathComponent("load.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
+        for script in order {
             let file = resources.appendingPathComponent(script + ".js")
             let source = try String(contentsOf: file, encoding: .utf8)
             context.evaluateScript(source, withSourceURL: file)
@@ -156,12 +155,38 @@ final class SublingEngine: NSObject, @unchecked Sendable {
             self.fetch(id, json, for: context)
         }
         let abort: @convention(block) (Int) -> Void = { [weak self] id in self?.tasks.removeValue(forKey: id)?.cancel() }
+        let words: @convention(block) (String, String, String) -> String = SublingEngine.segments
         let event: @convention(block) (String) -> Void = { [weak self] name in if name == "sync" { self?.onSync?() } }
         set("event", event)
         set("language", language); set("log", log); set("timer", timer)
         set("load", load); set("save", save); set("remove", remove); set("keys", keys)
-        set("done", done); set("fetch", fetch); set("abort", abort)
+        set("done", done); set("fetch", fetch); set("abort", abort); set("segments", words)
         context.setObject(native, forKeyedSubscript: "__native" as NSString)
+    }
+
+    /// Where the pieces of a text end, for a JavaScriptCore without `Intl.Segmenter` (tv-shim.js): flat JSON of
+    /// [end in UTF-16 units, 1 for a word or 0, …].
+    static func segments(_ text: String, _ language: String, _ granularity: String) -> String {
+        let source = text as NSString
+        let whole = CFRange(location: 0, length: source.length)
+        let locale = Locale(identifier: language) as CFLocale
+        let unit = granularity == "sentence" ? kCFStringTokenizerUnitSentence : kCFStringTokenizerUnitWordBoundary
+        var out: [Int] = []
+        if granularity == "grapheme" {
+            var at = 0
+            for character in text { at += character.utf16.count; out += [at, 0] }
+        } else if let tokenizer = CFStringTokenizerCreate(nil, source, whole, unit, locale) {
+            var at = 0
+            while !CFStringTokenizerAdvanceToNextToken(tokenizer).isEmpty {
+                let range = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+                if range.location > at { out += [range.location, 0] }
+                at = range.location + range.length
+                let isWord = source.substring(with: NSRange(location: range.location, length: range.length)).contains { $0.isLetter || $0.isNumber }
+                out += [at, isWord ? 1 : 0]
+            }
+            if at < source.length { out += [source.length, 0] }
+        }
+        return "[" + out.map(String.init).joined(separator: ",") + "]"
     }
 
     private func scheduleFlush() {

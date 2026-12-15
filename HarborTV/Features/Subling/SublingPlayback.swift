@@ -139,6 +139,8 @@ final class SublingPlayback {
     }
 
     let session: PlayerSession
+    /// Subtitles made from the sound, when the video has none to learn from.
+    let made: SublingMade
     private(set) var isShowing = false
     private(set) var line: Line?
     private(set) var translation: String?
@@ -169,12 +171,32 @@ final class SublingPlayback {
     @ObservationIgnored private var pickedSecondary: Int?
     @ObservationIgnored private var choiceWhenPicked: PlayerSubtitleChoice?
     @ObservationIgnored private var requestedOffer: String?
+    /// Start listening as soon as the video plays.
+    @ObservationIgnored private var wantsMade = false
+    /// The show whose sound was being turned into subtitles when its last episode ended.
+    private static var listenedTo: String?
+    /// The lines before one made from the sound, which help to translate it.
+    @ObservationIgnored private var contexts: [String: [String]] = [:]
 
-    init(session: PlayerSession) { self.session = session }
+    init(session: PlayerSession) {
+        self.session = session
+        made = SublingMade(session: session)
+        made.onLine = { [weak self] cue, before in self?.translateAhead(cue, before: before) }
+        // The next episode of a show that was being listened to goes on with it.
+        if let item = session.request.item?.id, item == SublingPlayback.listenedTo { wantsMade = true }
+        #if DEBUG
+        if let language = ProcessInfo.processInfo.environment["HARBOR_MADE"] {
+            AppSettings.shared[.sublingAvailable] = true
+            AppSettings.shared[.sublingOn] = true
+            AppSettings.shared[.sublingTarget] = language
+            wantsMade = true
+        }
+        #endif
+    }
 
     // MARK: Switches
 
-    var isAvailable: Bool { AppSettings.shared[.sublingAvailable] && !session.isLive }
+    var isAvailable: Bool { AppSettings.shared[.sublingAvailable] }
     var isOn: Bool { isAvailable && AppSettings.shared[.sublingOn] }
 
     /// The switch in the player. Turning Subling on here also turns on the master switch in Settings.
@@ -188,13 +210,28 @@ final class SublingPlayback {
             SublingSync.shared.start()
         }
     }
+
+    /// The switch "Make subtitles from the sound", for this playback only.
+    func setMade(_ on: Bool) {
+        wantsMade = false
+        if on { made.start(target) } else { made.stop() }
+        SublingPlayback.listenedTo = on ? session.request.item?.id : nil
+        refresh()
+    }
     private var target: String { AppSettings.shared[.sublingTarget] }
     private var native: String { AppSettings.shared[.sublingNative] }
+    /// The language of the sound when the file says it is another one than the one being learned.
+    var spokenLanguage: String? {
+        let state = session.state
+        guard let track = state.audioTracks.first(where: { $0.id == state.audioID }), let spoken = SublingLanguage.code(of: track.lang, target: target),
+              spoken.prefix(2) != target.prefix(2), !["mul", "zxx", "mis"].contains(spoken) else { return nil }
+        return name(spoken)
+    }
     var isStudying: Bool { focus != nil }
     var canStudy: Bool { isShowing && line?.indices.isEmpty == false }
 
     static func install() {
-        RemoteSublingHooks.isAvailable = { AppSettings.shared[.sublingAvailable] && !$0.isLive }
+        RemoteSublingHooks.isAvailable = { _ in AppSettings.shared[.sublingAvailable] }
         RemoteSublingHooks.isEnabled = { _ in AppSettings.shared[.sublingOn] }
         RemoteSublingHooks.setEnabled = { _, on in AppSettings.shared[.sublingOn] = on }
         NotificationCenter.default.addObserver(forName: .harborProfileChanged, object: nil, queue: .main) { _ in
@@ -221,11 +258,14 @@ final class SublingPlayback {
         var target: String
         var native: String
         var translate: Bool
+        var made: Bool
+        var message: String?
     }
 
     var inputs: Inputs {
         Inputs(on: isOn, playing: session.phase == .playing, subtitle: session.state.subtitleID, tracks: session.state.subtitleTracks.count,
-               offers: session.subtitleOffers.count, target: target, native: native, translate: AppSettings.shared[.sublingTranslation])
+               offers: session.subtitleOffers.count, target: target, native: native, translate: AppSettings.shared[.sublingTranslation],
+               made: made.isOn, message: made.message)
     }
 
     func refresh() {
@@ -233,9 +273,26 @@ final class SublingPlayback {
             // While a stream reopens the tracks are gone for a moment; they are picked again once it plays.
             if isOn { picked = nil; pickedSecondary = nil; requestedOffer = nil; before = nil } else { turnOff() }
             hideLine()
+            if !isOn { made.stop() }
             return
         }
+        if wantsMade { wantsMade = false; made.start(target) }
+        if made.isOn {
+            if madeLanguage != target { made.start(target) }
+            return showMade()
+        }
         chooseTracks()
+    }
+
+    @ObservationIgnored private var madeLanguage: String { made.language }
+
+    /// The lines come from the sound: the video's own subtitles step aside.
+    private func showMade() {
+        if lang != target { readings = [:]; meanings = [:] }
+        lang = target
+        if before == nil { before = (session.state.subtitleID, session.state.secondarySubtitleID) }
+        if pickedSecondary != nil { pickedSecondary = nil; session.engine?.selectSecondarySubtitle(before?.secondary) }
+        show(true, problem: made.message)
     }
 
     private func code(_ track: PlayerTrack) -> String? { SublingLanguage.code(of: track.lang, target: target) }
@@ -251,6 +308,16 @@ final class SublingPlayback {
         let wanted = current.flatMap { code($0) == target && usable($0) ? $0 : nil }
             ?? tracks.first { code($0) == target && usable($0) && !$0.isHearingImpaired }
             ?? tracks.first { code($0) == target && usable($0) }
+        // On a channel only what the viewer turned on is used: most have nothing in the language being learned, and
+        // saying so on each of them would be in the way.
+        if session.isLive {
+            guard let current, usable(current), let spoken = code(current), spoken == target else {
+                show(false, problem: made.message)
+                return
+            }
+            lang = spoken
+            return show(true, problem: nil)
+        }
         if let wanted, !chosenByViewer {
             if before == nil { before = (state.subtitleID, state.secondarySubtitleID) }
             if picked != wanted.id {
@@ -273,8 +340,8 @@ final class SublingPlayback {
 
         guard let track = wanted != nil && !chosenByViewer ? wanted : current else {
             // Trailers and highlight clips rarely have subtitles; saying so each time would only cover the picture.
-            if session.request.kind == .trailer { show(false, problem: nil); return }
-            show(false, problem: requestedOffer != nil ? problem : "There are no \(name(target)) subtitles for this video. Pick a track under Subtitles.")
+            if session.request.kind == .trailer { show(false, problem: made.message); return }
+            show(false, problem: made.message ?? (requestedOffer != nil ? problem : "There are no \(name(target)) subtitles for this video. Pick a track under Subtitles, or have them made from the sound there."))
             return
         }
         if track.isImageSubtitle {
@@ -283,7 +350,7 @@ final class SublingPlayback {
         }
         let spoken = code(track) ?? target
         if spoken == native {
-            show(false, problem: "There are no \(name(target)) subtitles for this video. The ones on now are in your own language.")
+            show(false, problem: made.message ?? "There are no \(name(target)) subtitles for this video. The ones on now are in your own language.")
             return
         }
         if lang != spoken { readings = [:]; meanings = [:] }
@@ -330,6 +397,7 @@ final class SublingPlayback {
     /// The player is going away or into picture in picture, where only mpv can draw subtitles.
     func suspend() {
         leaveWords(resume: false)
+        made.stop()
         turnOff()
         hideLine()
         cueTask?.cancel()
@@ -350,9 +418,19 @@ final class SublingPlayback {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
+    /// What is on screen now: the line made from the sound, or the one of the subtitle track.
+    private var current: (text: String, start: Double?, end: Double?) {
+        if made.isOn {
+            guard let cue = made.shown else { return ("", nil, nil) }
+            return (cue.text, made.position(of: cue.start), made.position(of: cue.end))
+        }
+        return (session.state.subtitleText, session.state.subtitleStart, session.state.subtitleEnd)
+    }
+
     func textChanged() {
         guard isShowing else { return }
-        let text = session.state.subtitleText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = current
+        let text = current.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // While the viewer is reading, the line stays until they step to another one.
         if isStudying, text.isEmpty || stepping == nil { return }
         lineTask?.cancel()
@@ -360,14 +438,17 @@ final class SublingPlayback {
             hideLine()
             return
         }
-        guard text != line?.text else { return }
+        guard text != line?.text else {
+            // What was still being said is finished now, just as it was.
+            if made.isOn, translation == nil, made.shown?.draft == false { translateLine() }
+            return
+        }
         let lang = lang
         lineTask = Task { [weak self, engine] in
             let tokens: [Token]? = try? await engine.call("line", ["text": text, "lang": lang])
             guard let self, !Task.isCancelled else { return }
-            let state = self.session.state
             self.line = Line(text: text, words: SublingPlayback.words(tokens ?? [Token(t: text, w: false, k: "", s: 0)]), lang: lang,
-                             start: state.subtitleStart, end: state.subtitleEnd)
+                             start: current.start ?? self.session.state.subtitleStart, end: current.end ?? self.session.state.subtitleEnd)
             self.translation = nil
             if let direction = self.stepping {
                 self.stepping = nil
@@ -419,11 +500,12 @@ final class SublingPlayback {
 
     /// Takes the line of the viewer's own-language track, or asks Subling's translators.
     func translateLine() {
-        guard let line, AppSettings.shared[.sublingTranslation] else {
+        translationTask?.cancel()
+        // A line that is still being said waits for its end.
+        guard let line, AppSettings.shared[.sublingTranslation], !(made.isOn && made.shown?.draft == true) else {
             translation = nil
             return
         }
-        translationTask?.cancel()
         let hasOwnTrack = pickedSecondary != nil
         if hasOwnTrack {
             let text = SublingPlayback.flat(session.state.secondarySubtitleText)
@@ -433,12 +515,13 @@ final class SublingPlayback {
             }
         }
         let (lang, native, text) = (line.lang, native, SublingPlayback.flat(line.text))
+        let context = made.isOn ? contexts[text] ?? [] : []
         translationTask = Task { [weak self, engine] in
             struct Answer: Decodable { var text: String }
             // The two tracks rarely change at the same instant; only a line the other one really lacks is looked up.
             if hasOwnTrack { try? await Task.sleep(for: .milliseconds(700)) }
             guard !Task.isCancelled else { return }
-            let answer: Answer? = try? await engine.call("translate", ["text": text, "sl": lang, "tl": native])
+            let answer: Answer? = try? await engine.call("translate", ["text": text, "sl": lang, "tl": native, "before": context])
             guard let self, !Task.isCancelled, self.line?.text == line.text else { return }
             self.translation = answer?.text
         }
@@ -491,6 +574,17 @@ final class SublingPlayback {
 
     // MARK: Translating ahead
 
+    /// A line made from the sound is often ready before it is said: Subling keeps the translation until then.
+    private func translateAhead(_ cue: MadeSchedule.Cue, before: [String]) {
+        guard AppSettings.shared[.sublingTranslation] else { return }
+        let text = SublingPlayback.flat(cue.text)
+        if contexts.count > 500 { contexts.removeAll() }
+        contexts[text] = before
+        let (lang, native) = (target, native)
+        struct Ignored: Decodable { init(from decoder: Decoder) throws {} }
+        Task { [engine] in let _: Ignored? = try? await engine.call("translate", ["text": text, "sl": lang, "tl": native, "before": before]) }
+    }
+
     /// A subtitle that came as its own file can be read whole, so coming lines are translated before they are due.
     private func loadCues(of track: PlayerTrack) {
         guard pickedSecondary == nil, AppSettings.shared[.sublingTranslation], track.isExternal, let address = track.externalFilename,
@@ -537,6 +631,7 @@ final class SublingPlayback {
         card = nil
         stepping = nil
         peekTask?.cancel()
+        made.release()
         if resume, wasPlaying { session.setPaused(false) }
         textChanged()
     }
@@ -551,7 +646,7 @@ final class SublingPlayback {
             setFocus(indices[at + direction])
         } else if !withinLine {
             stepping = direction
-            session.engine?.stepSubtitle(direction)
+            if made.isOn { made.step(direction) } else { session.engine?.stepSubtitle(direction) }
             // The first and last line have nowhere to go.
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2))

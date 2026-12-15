@@ -1,6 +1,6 @@
 /* HarborTV: the browser parts Subling's background code needs, for a bare JavaScriptCore context.
  * The other files in this folder are Subling 2.81.0's own, unchanged (MIT, see LICENSE).
- * `__native` comes from Swift (SublingEngine.swift): fetch, timer, storage, done, log. */
+ * `__native` comes from Swift (SublingEngine.swift): fetch, timer, storage, segments, done, log. */
 (function (G) {
   'use strict';
   const N = G.__native;
@@ -55,6 +55,29 @@
     }
     return out.subarray(0, n);
   };
+
+  // Words of Chinese, Japanese, Thai…: for a JavaScriptCore without Intl.Segmenter, Apple's own word breaks.
+  if (typeof Intl === 'undefined' || !Intl.Segmenter) {
+    const Segmenter = class {
+      constructor(locale, o) {
+        this.locale = String([].concat(locale)[0] || 'en');
+        this.granularity = (o && o.granularity) || 'grapheme';
+      }
+      segment(text) {
+        const input = String(text);
+        const ends = JSON.parse(N.segments(input, this.locale, this.granularity));
+        const out = [];
+        for (let i = 0, at = 0; i < ends.length; at = ends[i], i += 2) {
+          const s = { segment: input.slice(at, ends[i]), index: at, input };
+          if (this.granularity === 'word') s.isWordLike = !!ends[i + 1];
+          out.push(s);
+        }
+        return out;
+      }
+    };
+    if (typeof Intl === 'undefined') G.Intl = { Segmenter };
+    else Intl.Segmenter = Segmenter;
+  }
 
   G.URLSearchParams = class {
     constructor(init) {

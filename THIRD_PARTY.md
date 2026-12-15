@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | [Harbor](https://github.com/HarborCommunity/Harbor) | The app this is a port of: design, artwork, data files and behaviour | MIT |
 | [Subling](https://github.com/dynnx/subling) | `HarborTV/Resources/Subling` | MIT |
+| [Unicode CLDR/ICU](https://cldr.unicode.org) pinyin table, as Subling ships it | `HarborTV/Resources/Subling/pinyin-data.js` | Unicode License v3 |
 | [MPVKit](https://github.com/mpvkit/MPVKit) 1.1.0, LGPL build | mpv, FFmpeg and the libraries they use, as separate frameworks in the app | LGPL, and each library's own |
 
 The player's source code and build scripts are on [MPVKit's page](https://github.com/mpvkit/MPVKit) and in the

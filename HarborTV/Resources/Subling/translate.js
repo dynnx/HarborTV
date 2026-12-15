@@ -681,6 +681,7 @@
     const code = SL.normLang(lang);
     const base = code.split('-')[0];
     if (/[가-힣]/.test(t)) return romanizeKo(t);
+    if (base === 'zh') return SL.pinyin ? SL.pinyin(t) : '';
     if (/[Ѐ-ӿ]/.test(t)) {
       const extra = CYR_LANG[base] || {};
       return t
@@ -808,7 +809,7 @@
       }
       if (!r) r = { text: '', translit: '', via: 'local' };
       if (!r.translit) r.translit = await fallbackTranslit(text, sl);
-      return cache.set(k2, r);
+      return r.translit ? cache.set(k2, r) : r;
     }
 
     const ck = [provider, sl, tl, text].join('\u0001');

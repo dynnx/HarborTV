@@ -105,6 +105,8 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
         opt("audio-client-name", "Harbor")
         #if DEBUG
         if let ao = ProcessInfo.processInfo.environment["HARBOR_MPV_AO"] { opt("ao", ao) }
+        // `HARBOR_SILENT=1`: for tests on a Mac that somebody is using.
+        if ProcessInfo.processInfo.environment["HARBOR_SILENT"] != nil { opt("volume", "0"); opt("mute", "yes"); opt("ao", "null") }
         #endif
 
         // Harbor applies the viewer's language choice itself, so mpv must not pick subtitles on its own.
@@ -704,6 +706,7 @@ private struct MPVObserved {
         MPVObserved("demuxer-cache-duration", MPV_FORMAT_DOUBLE) { $0.cacheDuration = $1.double ?? 0 },
         MPVObserved("cache-speed", MPV_FORMAT_INT64) { $0.cacheSpeed = $1.int ?? 0 },
         MPVObserved("duration", MPV_FORMAT_DOUBLE) { $0.duration = $1.double ?? 0 },
+        MPVObserved("demuxer-start-time", MPV_FORMAT_DOUBLE) { $0.startTime = $1.double },
         MPVObserved("pause", MPV_FORMAT_FLAG) { $0.paused = $1.bool },
         MPVObserved("paused-for-cache", MPV_FORMAT_FLAG) { $0.pausedForCache = $1.bool },
         MPVObserved("cache-buffering-state", MPV_FORMAT_INT64) { $0.cachePercent = $1.int ?? 0 },
@@ -760,6 +763,7 @@ private struct MPVObserved {
             track.width = entry["demux-w"].int
             track.height = entry["demux-h"].int
             track.bitrate = entry["demux-bitrate"].int
+            track.ffIndex = entry["ff-index"].int
             return track
         }
     }

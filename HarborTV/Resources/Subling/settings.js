@@ -66,6 +66,18 @@
     subtitleDelay: 0, // seconds, + means later
     secondaryDelay: 0, // seconds, the translation line's own timing on top of subtitleDelay
     hideSubsUntilHover: false,
+    madeEngine: 'auto', // subtitles made from the sound (docs/MADE-SUBTITLES.md): auto | mac | chrome | ai — what listens
+    madeSites: [], // hosts where they start by themselves on a video without subtitles
+    madeAutoLang: true, // a stream in another language you study is heard, shown and looked up in that language (this tab only)
+    madeHints: true, // give the recognizer the stream's own words (game, title, channel, chat) so names come out right
+    madeLines: 'two', // lines made live: two (the last one and the one being said) | one
+    madeDraftTranslation: true, // a quick translation while a line is still being said
+    madeSecondPass: true, // the AI model (if downloaded) corrects lines another engine finished
+    madeVoices: false, // a colour for each voice
+    madeDelay: 0, // seconds a live stream is held back so its lines are ready when they are said; 0: off
+    madeFixes: {}, // words corrected by hand: { lang: { 'twitch:<channel>' | '*': { heard: right } } } (content/fixes.js)
+    slang: true, // slang and gaming words explained (bg/slang.js)
+    chatLookup: true, // words in Twitch chat can be clicked (content/chat.js)
 
     // Lookups
     lookupTrigger: 'click', // click | hover

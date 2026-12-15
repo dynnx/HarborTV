@@ -39,7 +39,27 @@
     wordTranslation: c.wordTranslation, definition: c.definition, title: c.title, time: c.time, state: c.srs.state, ts: c.ts, suspended: c.suspended,
   });
 
+  // Subtitles made from the sound (Features/Subling/SublingMade.swift): MadeLines cuts what was recognized into
+  // lines. One listening at a time. A line keeps its number, so its exact times can follow later.
+  let made = null;
+
   SL.tv = {
+    'made.start': (m) => {
+      made = { id: m.id, n: 0, lines: new SL.MadeLines({ lang: m.lang, settle: m.settle }) };
+      return true;
+    },
+    /** No line may go across this moment of the sound (the picture was moved there). */
+    'made.break': (m) => {
+      if (made && made.id === m.id) made.lines.breakAt(m.at);
+      return true;
+    },
+    'made.text': (m) => {
+      if (!made || made.id !== m.id) return { done: [], moved: [], open: null };
+      const r = made.lines.update({ words: m.words, final: m.final, heard: m.heard, loose: m.loose });
+      const view = (l) => ({ id: l.n, text: l.text, start: l.start, end: l.end });
+      for (const l of r.done) l.n = ++made.n;
+      return { done: r.done.map(view), moved: (r.moved || []).filter((l) => l.n).map(view), open: r.open ? { text: r.open.text, start: r.open.start } : null };
+    },
     langs: () => SL.LANGS.map((l) => ({ code: l.code, name: l.name, native: l.native, rtl: l.rtl })),
     norm: (m) => SL.normLang(m.lang || '') || '',
     configure: async (m) => {
@@ -83,11 +103,14 @@
     /** The meaning of one word, quickly: translation, other meanings by kind of word, reading. */
     meaning: async (m) => {
       const r = await SL.dict.googleWord(m.word, m.lang, m.native);
-      let reading = r.translit || '';
+      let reading = (/^zh-/.test(m.lang) && SL.pinyin && SL.pinyin(m.word, true)) || r.translit || '';
       if (m.lang === 'ja') reading = SL.kana.hasKanji(m.word) ? SL.kana.toHiragana(reading, m.word) || reading : '';
       if (!reading && !/^[\p{Script=Latin}\p{M}\s'’-]+$/u.test(m.word)) reading = await SL.dict.reading(m.word, m.lang).catch(() => '');
+      // Slang a dictionary doesn't have, or explains wrongly (slang.js): its own meaning comes first.
+      const slang = SL.slang ? SL.slang(m.word, m.lang) : null;
       return {
-        translation: r.translation || '', reading: reading || '', base: r.base && r.base !== m.word ? r.base : '', note: r.note || '',
+        translation: (slang && slang.gloss) || r.translation || '', reading: reading || '', base: r.base && r.base !== m.word ? r.base : '',
+        note: (slang && slang.note) || r.note || '',
         dict: (r.dict || []).slice(0, 4).map((d) => ({ pos: d.pos || '', terms: (d.terms || []).slice(0, 6) })),
       };
     },

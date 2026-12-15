@@ -23,6 +23,8 @@ struct PlayerTrack: Identifiable, Hashable {
     var width: Int?
     var height: Int?
     var bitrate: Int?
+    /// FFmpeg's number of the stream in its file.
+    var ffIndex: Int?
 
     /// Bitmap subtitles (PGS, VobSub, DVB) cannot be restyled.
     var isImageSubtitle: Bool {
@@ -243,6 +245,8 @@ struct PlayerLoadOptions {
 final class PlayerEngineState {
     var position = 0.0
     var duration = 0.0
+    /// What the stream's own clock said at position 0; nil until it is known.
+    var startTime: Double?
     var paused = false
     var pausedForCache = false
     /// 0…100 while mpv is refilling its cache.

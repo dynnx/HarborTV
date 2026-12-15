@@ -93,7 +93,11 @@ enum AppWiring {
         // Development aid: `HARBOR_TEST_URL=<video url>` in the environment opens the player on launch.
         if let raw = ProcessInfo.processInfo.environment["HARBOR_TEST_URL"], let url = URL(string: raw) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                PlayerPresenter.shared.play(PlaybackRequest(url: url, title: "Playback test"))
+                // `HARBOR_TEST_LIVE=1`: as a live channel. `HARBOR_MADE=<language>`: with Subling on, learning that
+                // language, and subtitles made from the sound (SublingPlayback reads it).
+                let environment = ProcessInfo.processInfo.environment
+                PlayerPresenter.shared.play(PlaybackRequest(kind: environment["HARBOR_TEST_LIVE"] != nil ? .live : .video, url: url, title: "Playback test",
+                                                            startAt: environment["HARBOR_TEST_START"].flatMap(Double.init)))
             }
         }
         // `HARBOR_TEST_YOUTUBE=<video id>` plays that YouTube video the way a trailer plays.

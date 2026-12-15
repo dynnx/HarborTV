@@ -65,6 +65,7 @@ struct SublingLayer: View {
         .animation(.easeOut(duration: 0.2), value: controls.mode)
         .onChange(of: subling.inputs, initial: true) { subling.refresh() }
         .onChange(of: session.state.subtitleText) { subling.textChanged() }
+        .onChange(of: subling.made.shown) { subling.textChanged() }
         .onChange(of: session.state.secondarySubtitleText) { subling.secondaryTextChanged() }
         .onChange(of: session.state.paused) { _, paused in
             // Started again from the card, the iPhone or the system: the viewer is done reading.
