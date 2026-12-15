@@ -6,7 +6,7 @@
 
 Movies, shows, anime, sports and live TV from the Stremio addons you choose, made for the Siri Remote.
 
-[**Install**](#install) · [**Harbor for iPhone and iPad**](https://github.com/dynnx/Harbor-iOS) · [**Harbor for Mac, Windows and Linux**](https://github.com/HarborCommunity/Harbor)
+[**Install**](#install) · [**Harbor for iPhone and iPad**](https://github.com/dynnx/Harbor-iOS) · [**Harbor for Google TV**](https://github.com/dynnx/HarborGoogleTV) · [**Harbor for Mac, Windows and Linux**](https://github.com/HarborCommunity/Harbor)
 
 <img src="docs/images/home.jpg" width="90%" alt="Home">
 
@@ -25,6 +25,7 @@ Movies, shows, anime, sports and live TV from the Stremio addons you choose, mad
 | --- | --- | --- |
 | Apple TV | **Harbor for Apple TV** (you are here) | [Install](#install) |
 | iPhone, iPad | [Harbor for iPhone and iPad](https://github.com/dynnx/Harbor-iOS) | [Install](https://github.com/dynnx/Harbor-iOS#install) |
+| Google TV, Android TV | [Harbor for Google TV](https://github.com/dynnx/HarborGoogleTV) | [Install](https://github.com/dynnx/HarborGoogleTV#install) |
 | Mac, Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
 
 Have both Apple apps? Your iPhone becomes the [remote for your Apple TV](#use-your-iphone-as-the-remote).
@@ -96,7 +97,7 @@ Tired of typing with the remote? Harbor can take links, keys and text from your 
 ## Use your iPhone as the remote
 
 1. Install [Harbor for iPhone](https://github.com/dynnx/Harbor-iOS).
-2. Open Harbor on both, on the same Wi-Fi. On the iPhone, open **Settings > Apple TV remote** and choose your TV.
+2. Open Harbor on both, on the same Wi-Fi. On the iPhone, open **Settings > TV remote** and choose your TV.
 3. Type the code the TV shows. You only do this once.
 
 The remote moves around Harbor, types in Search and controls what is playing. Turn on **Play on** your TV's name and the Play buttons on the iPhone start movies, shows and channels on the TV. Harbor has to be open on the TV; the remote does not control other apps.
