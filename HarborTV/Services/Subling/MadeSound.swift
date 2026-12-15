@@ -48,13 +48,13 @@ struct MadeClock {
     }
 
     /// Where moment `v` of the video is in the sound; nil when it was not read. The same moment can be there more
-    /// than once: the one closest to `near` counts, else the newest. Up to half a minute past the end is answered too
-    /// (a live picture that is ahead of the sound).
-    func sound(_ v: Double, near: Double? = nil) -> Double? {
+    /// than once: the one closest to `near` counts, else the newest. `beyond`: how far past the end is answered too (a live
+    /// picture can be ahead of the sound; in a film, what is read next may come from somewhere else).
+    func sound(_ v: Double, near: Double? = nil, beyond: Double = 0.3) -> Double? {
         var best: Double?
         for index in parts.indices.reversed() where !parts[index].still {
             let at = v - parts[index].v, length = length(index)
-            guard at > -0.3, at < length + (index == parts.count - 1 ? 30 : 0.3) else { continue }
+            guard at > -0.3, at < length + (index == parts.count - 1 ? beyond : 0.3) else { continue }
             let s = parts[index].s + max(0, at)
             guard let near else { return s }
             if best.map({ abs(s - near) < abs($0 - near) }) ?? true { best = s }

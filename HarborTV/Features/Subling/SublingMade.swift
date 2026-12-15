@@ -24,11 +24,12 @@ struct MadeSchedule {
         return 2.4 + Double(text.count) * (dense ? 0.15 : 0.055)
     }
 
-    /// A finished line. `now`: where the picture is, nil when that isn't known.
-    mutating func add(id: Int, text: String, start: Double, end: Double, now: Double?) {
+    /// A finished line. `now`: where the picture is, nil when that isn't known. `patience`: how long after its end it
+    /// is still worth showing.
+    mutating func add(id: Int, text: String, start: Double, end: Double, now: Double?, patience: Double) {
         var cue = Cue(id: id, text: text, start: start, end: end, from: start, until: end)
         time(&cue)
-        if let now, now > start + 0.5, now < start + 60 {
+        if let now, now > start + 0.5, now < end + patience {
             // Written after it began: on screen from now, long enough to read. Several at once go one after the other.
             cue.late = true
             cue.from = now
@@ -219,6 +220,9 @@ final class SublingMade {
     private func fail(_ message: String) {
         stop()
         phase = .failed(message)
+        #if DEBUG
+        print("[Made] failed: \(message)")
+        #endif
     }
 
     private func listen(with ears: MadeEars) {
@@ -294,7 +298,7 @@ final class SublingMade {
         for line in written.moved { schedule.move(id: line.id, start: line.start, end: line.end) }
         for line in written.done {
             let before = schedule.cues.suffix(2).map(\.text)
-            schedule.add(id: line.id, text: line.text, start: line.start, end: line.end, now: now)
+            schedule.add(id: line.id, text: line.text, start: line.start, end: line.end, now: now, patience: session.isLive ? 30 : 3)
             count += 1
             if let cue = schedule.cues.last(where: { $0.id == line.id }) { onLine?(cue, before) }
             #if DEBUG
@@ -332,12 +336,13 @@ final class SublingMade {
         }
         guard opened != nil else { return }
         let time = time(), date = Date()
-        let passed = last.map { state.paused || state.pausedForCache ? 0 : date.timeIntervalSince($0.at) * state.speed } ?? 0
-        let jumped = last.map { abs(time - $0.time - passed) > 1.5 } ?? false
+        let passed = last.map { state.paused || state.pausedForCache || state.seeking ? 0 : date.timeIntervalSince($0.at) * state.speed } ?? 0
+        // Standing still is not a jump: the picture waits for data after a seek.
+        let jumped = last.map { time != $0.time && abs(time - $0.time - passed) > 1.5 } ?? false
         if last == nil || state.paused || state.pausedForCache || abs(time - (last?.time ?? 0)) > 0.001 { last = (time, date) }
         if jumped, !session.isLive { schedule.rewind() }
         // Live, the clock can start again at an advert, so the nearest place counts; in a film, the last one read.
-        now = clock.sound(time, near: session.isLive ? now.map { $0 + min(passed, 1) } : nil)
+        now = clock.sound(time, near: session.isLive ? now.map { $0 + min(passed, 1) } : nil, beyond: session.isLive ? 30 : 0.3)
         follow(clock, time, state)
         guardPicture(state)
         show()
@@ -405,7 +410,11 @@ final class SublingMade {
 
     private func show() {
         let next = pinned ?? now.flatMap { schedule.showing(at: $0) }
-        if next != shown { shown = next }
+        guard next != shown else { return }
+        shown = next
+        #if DEBUG
+        print("[Made] \(String(format: "%.2f", time())) shows \(next.map { ($0.draft ? "(draft) " : $0.late ? "(late) " : "") + $0.text } ?? "nothing")")
+        #endif
     }
 
     // MARK: Moving between lines
@@ -458,14 +467,18 @@ final class FakeEars: MadeEars {
     }
 
     private var pushed = 0.0
-    private var time: Double?
+    /// Where the stretch being read began, and what should come next.
+    private var from = 0.0
+    private var next: Double?
 
     func push(_ sound: Data, at stream: Double?) {
         defer { pushed += Double(sound.count / 2) / MadeSound.rate }
         guard let stream else { return }
         let end = stream + Double(sound.count / 2) / MadeSound.rate, shift = pushed - stream
+        if next.map({ abs(stream - $0) > 0.5 }) ?? true { from = stream }
+        next = end
         for item in script where item.end > stream && item.end <= end {
-            onEvent?(.words(item.words.map { MadeWord(text: $0.text, start: $0.start + shift, end: $0.end + shift) }, final: item.final, from: item.from + shift, to: item.end + shift))
+            onEvent?(.words(item.words.filter { $0.start >= from }.map { MadeWord(text: $0.text, start: $0.start + shift, end: $0.end + shift) }, final: item.final, from: item.from + shift, to: item.end + shift))
         }
     }
     func stop() { onEvent = nil }

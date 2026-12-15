@@ -751,6 +751,9 @@ final class SublingVoice {
     private var task: Task<Void, Never>?
 
     func say(_ text: String, lang: String) {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["HARBOR_SILENT"] != nil { return }
+        #endif
         task?.cancel()
         player?.stop()
         synthesizer.stopSpeaking(at: .immediate)

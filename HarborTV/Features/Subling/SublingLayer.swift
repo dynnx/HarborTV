@@ -32,6 +32,8 @@ struct SublingLayer: View {
         VStack(spacing: 14) {
             if let line = subling.line {
                 SublingLineView(subling: subling, line: line, size: size)
+                    // Still being said: its words may change.
+                    .opacity(subling.made.isOn && subling.made.shown?.draft == true ? 0.72 : 1)
                 if let translation = subling.translation, !translation.isEmpty {
                     Text(translation)
                         .font(.system(size: size * 0.62, weight: .medium))
@@ -74,6 +76,23 @@ struct SublingLayer: View {
         .onChange(of: AppSettings.shared[.sublingMeanings]) { subling.describeWords() }
         .onChange(of: AppSettings.shared[.sublingReadings]) { subling.describeWords() }
         .onDisappear { subling.suspend() }
+        #if DEBUG
+        .task {
+            // `HARBOR_PANEL=<seconds>`: opens Subling's panel after that long, without a remote.
+            guard let wait = ProcessInfo.processInfo.environment["HARBOR_PANEL"].flatMap(Double.init) else { return }
+            try? await Task.sleep(for: .seconds(wait))
+            controls.open(.subling)
+        }
+        .task {
+            // `HARBOR_SEEK=<seconds>:<position>,…`: jumps there after that long, one after the other.
+            for step in (ProcessInfo.processInfo.environment["HARBOR_SEEK"] ?? "").split(separator: ",") {
+                let parts = step.split(separator: ":").compactMap { Double($0) }
+                guard parts.count == 2, (try? await Task.sleep(for: .seconds(parts[0]))) != nil else { return }
+                print("[Made] seek to \(parts[1])")
+                session.seek(to: parts[1])
+            }
+        }
+        #endif
     }
 }
 
