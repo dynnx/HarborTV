@@ -142,11 +142,21 @@ enum LiveFormat {
 }
 
 /// Tells news channels apart, to keep them off the Live TV page unless the viewer wants them there.
+@MainActor
 enum LiveNews {
     private static let pattern = IPTVRegex(#"\b(news\w*|cnn|hln|msnbc|ms now|cnbc|bloomberg|oan|c-?span\d?|al\s?jazeera|fox\s?business|euronews|nachrichten|noticias|tagesschau24|n-?tv|cnews|bfm\s?tv|lci)\b|globonews"#, caseInsensitive: true)
 
-    static func matches(_ text: String) -> Bool { pattern.matches(text) }
-    static func matches(_ channel: IPTVChannel) -> Bool { matches(channel.name) || channel.group.map(matches) == true }
+    /// The page asks about the same few group names every time it draws.
+    private static var known: [String: Bool] = [:]
+
+    static func matches(_ text: String) -> Bool {
+        if let hit = known[text] { return hit }
+        let verdict = pattern.matches(text)
+        if known.count > 5000 { known = [:] }
+        known[text] = verdict
+        return verdict
+    }
+    static func matches(_ channel: IPTVChannel) -> Bool { matches(channel.name) || channel.group.map { matches($0) } == true }
     static func matches(row: IPTVNetworkRow) -> Bool { row.id.contains("news") || matches(row.title) }
 }
 

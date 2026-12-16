@@ -105,7 +105,7 @@ struct LiveSettingsSection: View {
                 } label: {
                     ListRowLabel(symbol: "arrow.triangle.2.circlepath", title: "Clear saved channel lists and guides",
                                  detail: "They are downloaded again. Playlists, favorites and recordings stay.",
-                                 value: cacheBytes.map(LiveRecordingsView.size))
+                                 value: cacheBytes.map { LiveRecordingsView.size($0) })
                 }
                 .buttonStyle(ListRowButtonStyle())
                 .disabled(!store.hasPlaylists)
@@ -151,9 +151,9 @@ struct LiveSettingsSection: View {
             link("record.circle", "Recordings", detail: "Harbor has to be open to record. tvOS may delete recordings when storage runs low.",
                  value: recorder.recordings.isEmpty ? "None" : LiveRecordingsView.size(recorder.totalBytes), .liveRecordings)
             PickerRow(symbol: "arrow.left.to.line", title: "Start early", detail: "For planned recordings.", options: [0, 1, 2, 5, 10],
-                      selection: settings.binding(.liveRecordingPadBefore), label: Self.minutes)
+                      selection: settings.binding(.liveRecordingPadBefore), label: { Self.minutes($0) })
             PickerRow(symbol: "arrow.right.to.line", title: "End late", detail: "So the end is not missed when a programme runs over.", options: [0, 1, 2, 5, 10, 15, 30, 60],
-                      selection: settings.binding(.liveRecordingPadAfter), label: Self.minutes)
+                      selection: settings.binding(.liveRecordingPadAfter), label: { Self.minutes($0) })
             PickerRow(symbol: "externaldrive", title: "Most storage to use", detail: "When it is reached, the oldest recordings are deleted first. Ones marked Keep stay.",
                       options: [0, 5, 10, 20, 40, 80], selection: settings.binding(.liveRecordingLimitGB)) { $0 == 0 ? "No limit" : "\($0) GB" }
             PickerRow(symbol: "doc", title: "File type", detail: "Try MKV if a channel can't be recorded.", options: LiveRecordingFormat.allCases,

@@ -69,7 +69,7 @@ struct LiveGroupsView: View {
 }
 
 /// An arrow that stays focusable at the end of the list, so the viewer does not lose their place.
-private func mover(_ symbol: String, _ name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+@MainActor private func mover(_ symbol: String, _ name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
     Button { if enabled { action() } } label: { Image(systemName: symbol) }
         .buttonStyle(HarborButtonStyle(.secondary, compact: true))
         .opacity(enabled ? 1 : 0.4)

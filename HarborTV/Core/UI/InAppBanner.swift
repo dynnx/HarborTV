@@ -76,7 +76,7 @@ final class InAppBanners {
     }
 
     private func runIfNeeded() {
-        guard running == nil, !queue.isEmpty || current != nil else { return }
+        guard running == nil else { return }
         running = Task { [weak self] in
             while let self, !Task.isCancelled {
                 // Nothing over "Who's watching?" or the first setup.
