@@ -184,7 +184,7 @@ enum LinkSync {
     /// Stremio already carries these between two devices that are both signed in to it.
     private static let stremioCarries = ["watch|", "watchlist|"]
 
-    static var now: Double { (Date().timeIntervalSince1970 * 1000).rounded() }
+    nonisolated static var now: Double { (Date().timeIntervalSince1970 * 1000).rounded() }
 
     static func starts(_ key: String, _ list: [String]) -> Bool { list.contains { key == $0 || ($0.hasSuffix("|") && key.hasPrefix($0)) } }
     private static func isBig(_ key: String) -> Bool { starts(key, big) }
