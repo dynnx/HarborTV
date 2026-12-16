@@ -222,6 +222,9 @@ final class IPTVStore {
         updatePlaylist(playlist)
     }
 
+    /// False until a playlist's channels have been loaded once.
+    func hasLoaded(_ id: String) -> Bool { data[id] != nil }
+
     /// Remove a playlist and everything remembered about it: caches, guide, favourites, pins and play history.
     func removePlaylist(_ id: String) {
         guard let removed = playlist(id: id) else { return }

@@ -120,6 +120,15 @@ final class CustomListsStore {
         save()
     }
 
+    /// A list as a linked iPhone has it, or nil when it was deleted there.
+    func adopt(_ listID: String, _ change: CustomList?) {
+        guard change != list(listID) else { return }
+        if let index = lists.firstIndex(where: { $0.id == listID }) {
+            if let change { lists[index] = change } else { lists.remove(at: index) }
+        } else if let change { lists.insert(change, at: 0) }
+        save()
+    }
+
     // MARK: Titles
 
     /// A Top 10 position belongs to the row the card came from, not to the title.

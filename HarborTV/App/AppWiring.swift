@@ -85,6 +85,7 @@ enum AppWiring {
         }
         phoneLink()
         RemoteServer.shared.install()
+        RemoteSync.shared.install()
         Task {
             await AniListLibrary.shared.refreshIfStale()
             await MangaExtensions.checkForUpdates()

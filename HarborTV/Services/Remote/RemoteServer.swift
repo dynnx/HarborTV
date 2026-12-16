@@ -6,8 +6,8 @@ import UIKit
 /// `/remote/v1`, announced as `_harbor-link._tcp`. Runs while the app is in the foreground and the setting is on.
 ///
 /// It shares the phone page's HTTP code and nothing else: its own port, its own tokens, and no call that returns keys,
-/// addons or stream addresses. A paired iPhone can press Harbor's buttons, so it can do here what the Siri Remote can.
-/// It can also share its manga lists and have manga extensions installed.
+/// addons or stream addresses in the open. A paired iPhone can press Harbor's buttons, so it can do here what the Siri Remote can.
+/// It can also share its manga lists and have manga extensions installed, and keeps its choices the same as here (`RemoteSync`).
 @Observable
 @MainActor
 final class RemoteServer {
@@ -150,7 +150,7 @@ final class RemoteServer {
 
         if route == "/info" {
             guard request.method == .get else { return Self.wrongMethod }
-            return .json(["app": "HarborTV", "api": 1, "id": identifier, "name": deviceName])
+            return .json(["app": "HarborTV", "api": 1, "id": identifier, "name": deviceName, "sync": 1])
         }
         var body: [String: Any] = [:]
         if request.method == .post {
@@ -177,6 +177,11 @@ final class RemoteServer {
         case "/open":
             guard request.method == .post else { return Self.wrongMethod }
             return await open(body)
+        case "/sync":
+            guard request.method == .post else { return Self.wrongMethod }
+            return RemoteSync.shared.answer(request.body, from: device)
+        case "/vault":
+            return await RemoteSync.shared.vault(request, from: device)
         case "/manga/sync", "/manga/open", "/manga/extensions":
             guard request.method == .post else { return Self.wrongMethod }
             return await manga(String(route.dropFirst("/manga/".count)), body)
@@ -218,7 +223,11 @@ final class RemoteServer {
         pairingStarts.append(now)
 
         let name = Self.text(body["deviceName"], max: 40) ?? "iPhone"
-        let code = PhoneLinkSecurity.randomPairingCode()
+        var code = PhoneLinkSecurity.randomPairingCode()
+        #if DEBUG
+        // Development aid: `HARBOR_PAIR_CODE=<four digits>` is the code every time, for tests with simulators.
+        if let fixed = ProcessInfo.processInfo.environment["HARBOR_PAIR_CODE"] { code = fixed }
+        #endif
         pairing = Pairing(deviceID: id, deviceName: name, code: code, expires: now.addingTimeInterval(Self.pairingLifetime))
         RemoteOverlay.shared.showPairing(code: code, device: name)
         pairingTask?.cancel()
@@ -243,10 +252,12 @@ final class RemoteServer {
             return .json(403, ["error": "wrong-code", "triesLeft": Self.maxFailures - current.failures])
         }
         endPairing()
-        let token = RemoteDevices.add(id: current.deviceID, name: current.deviceName)
+        let key = body["key"] as? String
+        let token = RemoteDevices.add(id: current.deviceID, name: current.deviceName, profile: RemoteSync.profileToPair,
+                                      key: LinkVaultBox.publicKey(key) == nil ? nil : key)
         pairingStarts = []
         RemoteOverlay.shared.show(notice: "\(current.deviceName) can now control Harbor")
-        return .json(["token": token])
+        return .json(["token": token, "key": RemoteSync.identityText])
     }
 
     private func endPairing() {

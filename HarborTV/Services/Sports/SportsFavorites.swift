@@ -158,6 +158,15 @@ final class SportsFavoritesStore {
         save()
     }
 
+    /// Changes that came from a linked iPhone.
+    func adopt(_ change: (inout SportsFavorites) -> Void) {
+        var next = favorites
+        change(&next)
+        guard next != favorites else { return }
+        favorites = next
+        save()
+    }
+
     func resetLeagues() {
         favorites.leagues = []
         favorites.personalized = false
