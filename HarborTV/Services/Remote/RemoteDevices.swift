@@ -8,6 +8,17 @@ struct RemoteDevice: Codable, Hashable, Identifiable {
     var tokenDigest: String
     var pairedAt: Date
     var lastSeen: Date
+    /// The profile it was paired with, or first kept in sync with. Its choices never reach another one.
+    var profile: String?
+    /// False when "Keep in sync" was switched off here.
+    var sync: Bool?
+    var syncedAt: Date?
+    /// The phone's own key, shown while pairing. One without it can't exchange channel lists and keys.
+    var key: String?
+    /// True when it may be given the channel lists and keys kept here.
+    var gives: Bool?
+    /// Channel lists and keys were exchanged with it before.
+    var met: Bool?
 }
 
 extension SettingKey where Value == Bool {
@@ -32,10 +43,10 @@ enum RemoteDevices {
     static var all: [RemoteDevice] { AppSettings.shared[.remoteDevices] }
 
     /// Pairs (or re-pairs) a device and returns its new token, which is not stored.
-    static func add(id: String, name: String) -> String {
+    static func add(id: String, name: String, profile: String? = nil, key: String? = nil) -> String {
         let token = PhoneLinkSecurity.randomToken() + PhoneLinkSecurity.randomToken()
         var devices = all.filter { $0.id != id }
-        devices.append(RemoteDevice(id: id, name: name, tokenDigest: digest(token), pairedAt: Date(), lastSeen: Date()))
+        devices.append(RemoteDevice(id: id, name: name, tokenDigest: digest(token), pairedAt: Date(), lastSeen: Date(), profile: profile, key: key))
         if devices.count > limit {
             devices.sort { $0.lastSeen < $1.lastSeen }
             devices.removeFirst(devices.count - limit)
@@ -53,14 +64,18 @@ enum RemoteDevices {
         return match
     }
 
+    static func update(_ id: String, _ change: (inout RemoteDevice) -> Void) {
+        var devices = all
+        guard let index = devices.firstIndex(where: { $0.id == id }) else { return }
+        change(&devices[index])
+        if devices != all { AppSettings.shared[.remoteDevices] = devices }
+    }
+
     static func forget(_ id: String) { AppSettings.shared[.remoteDevices] = all.filter { $0.id != id } }
     static func forgetAll() { AppSettings.shared[.remoteDevices] = [] }
 
     private static func touch(_ id: String) {
-        var devices = all
-        guard let index = devices.firstIndex(where: { $0.id == id }) else { return }
-        devices[index].lastSeen = Date()
-        AppSettings.shared[.remoteDevices] = devices
+        update(id) { $0.lastSeen = Date() }
     }
 
     private static func digest(_ token: String) -> String {

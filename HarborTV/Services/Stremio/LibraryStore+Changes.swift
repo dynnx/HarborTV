@@ -250,6 +250,27 @@ extension LibraryStore {
         for (key, _) in oldest { mirror.resume[key] = nil }
     }
 
+    // MARK: From a linked iPhone
+
+    /// Where a title was left on another device. `next`: the video is up next and hasn't been started.
+    func adoptProgress(_ item: MediaItem, video: String, position: Double, duration: Double, next: Bool) {
+        let now = StremioDate.string()
+        var record = record(for: item) ?? newRecord(for: item, removed: true, temp: true, now: now)
+        guard !record.name.isEmpty else { return }
+        if record.state.videoID != video { record.state.timeWatched = 0 }
+        record.state.videoID = video
+        record.state.timeOffset = next ? 0 : Int64(position * 1000)
+        record.state.duration = next ? 0 : Int64(duration * 1000)
+        record.state.flaggedWatched = 0
+        record.state.lastWatched = now
+        if record.removed { record.temp = true }
+        record.mtime = now
+        mirror.resume[video] = next ? nil : StremioResumePoint(position: position, duration: duration, at: Date().timeIntervalSince1970)
+        trimResume()
+        mirror.dismissed[record.id] = nil
+        commit(record, flags: [.state], delay: 1.5)
+    }
+
     // MARK: Continue Watching and history
 
     /// Hides a title from Continue Watching until it is played again; the saved position is cleared, as upstream does.
