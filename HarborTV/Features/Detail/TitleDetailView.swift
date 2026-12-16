@@ -57,11 +57,13 @@ struct TitleDetailView: View {
 
     @ViewBuilder
     private func rows(_ detail: TitleDetail) -> some View {
+        let guide = model.item.imdbID?.hasPrefix("tt") == true
         let reviews = model.item.imdbID != nil && !ParentalGate.isActive, grid = model.ratedEpisodeCount > 3
-        if reviews || grid {
+        if reviews || grid || guide {
             HStack(spacing: 18) {
                 if grid { Button { sheet = .ratingGrid } label: { Label("Episode ratings", systemImage: "square.grid.3x3.fill") } }
                 if reviews { Button { sheet = .reviews } label: { Label("Reviews", systemImage: "text.quote") } }
+                if guide { Button { sheet = .parentsGuide } label: { Label("Parents' guide", systemImage: "figure.and.child.holdinghands") } }
             }
             .buttonStyle(HarborButtonStyle(.secondary))
             .padding(.horizontal, Metrics.gutter)
@@ -123,6 +125,8 @@ struct TitleDetailView: View {
                              rows: model.detail.map { DetailFacts.rows(for: $0, seasons: model.seasons.filter { !$0.isSpecials }.count) } ?? [])
         case .reviews:
             DetailReviewsSheet(title: model.item.title, source: "Trakt") { [item = model.item] in try await TitleReviews.trakt(for: item) }
+        case .parentsGuide:
+            DetailParentsGuideSheet(title: model.item.title, imdb: model.item.imdbID ?? "")
         case .ratingGrid:
             DetailRatingGrid(model: model) { self.sheet = .episode($0) }
         case .lists:

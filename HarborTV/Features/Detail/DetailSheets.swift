@@ -9,6 +9,7 @@ enum DetailSheet: Identifiable {
     case rate(Episode?)
     case facts
     case reviews
+    case parentsGuide
     case ratingGrid
     /// The viewer's custom lists, to add the title to or take it out of.
     case lists
@@ -23,6 +24,7 @@ enum DetailSheet: Identifiable {
         case .rate(let episode): return "rate:\(episode?.id ?? "")"
         case .facts: return "facts"
         case .reviews: return "reviews"
+        case .parentsGuide: return "parents"
         case .ratingGrid: return "ratings"
         case .lists: return "lists"
         case .gallery(let urls, let index, _): return "gallery:\(urls.count):\(index)"
