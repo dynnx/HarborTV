@@ -18,9 +18,16 @@ extension SettingKey where Value == [String] {
 /// Adult content for grown-up profiles; age level, rating caps and rooms for kid profiles.
 struct SettingsParentalSection: View {
     @Environment(\.theme) private var theme
-    @State private var askingPIN = false
+    /// What to do once the PIN has been entered.
+    @State private var guarded: GuardedChange?
     @State private var confirmAdult = false
     private var settings: AppSettings { .shared }
+
+    private struct GuardedChange: Identifiable {
+        let id = UUID()
+        var subtitle: String
+        var apply: () -> Void
+    }
 
     private static let ageBands = [3, 5, 7, 9, 12]
     private static let movieCertificates = ["G", "PG", "PG-13"]
@@ -46,6 +53,19 @@ struct SettingsParentalSection: View {
                                 detail: "Protects this profile, this switch and Settings in kid profiles",
                                 value: profile.pin.isEmpty ? "No PIN" : "PIN set") { SettingsProfileEditor.route(profile.id) }
 
+                if profile.pin.isEmpty {
+                    SettingsNote("With a PIN you can also lock Harbor each time it comes back, and Settings.")
+                } else {
+                    guardedToggle(.lockOnReturn, symbol: "lock.rotation", title: "Lock Harbor when it comes back",
+                                  detail: "Opening Harbor always asks for the PIN. This also asks after a visit to the Home Screen, and closes what was playing.")
+                    guardedToggle(.lockSettings, symbol: "gearshape.fill", title: "Lock Settings", detail: "Asks for the PIN before Settings opens")
+                    SettingsActionRow(symbol: "lock", title: "Lock now") { AppLock.shared.lock() }
+                }
+
+                SettingsHeading("Hide from this profile")
+                guardedToggle(.hideLiveTV, symbol: RoomID.live.symbol, title: "Hide Live TV", detail: "Its room leaves the sidebar")
+                guardedToggle(.hideAnimeAndManga, symbol: RoomID.anime.symbol, title: "Hide anime and manga", detail: "Their rooms, rows on Home and search results")
+
                 SettingsHeading("Kids")
                 let kids = settings.profiles.filter(\.isKid)
                 SettingsLinkRow(symbol: "figure.and.child.holdinghands", title: "Kid profiles",
@@ -57,14 +77,10 @@ struct SettingsParentalSection: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $askingPIN) {
-            SettingsPinPad(title: "Enter the PIN", subtitle: "Needed to change adult content", expected: parentPIN,
-                           onComplete: { _ in
-                               askingPIN = false
-                               settings[.showAdult].toggle()
-                               NotificationCenter.default.post(name: .harborSourcesChanged, object: nil)
-                           },
-                           onCancel: { askingPIN = false })
+        .fullScreenCover(item: $guarded) { change in
+            SettingsPinPad(title: "Enter the PIN", subtitle: change.subtitle, expected: parentPIN,
+                           onComplete: { _ in guarded = nil; change.apply() },
+                           onCancel: { guarded = nil })
                 .settingsCoverChrome(theme)
         }
         .alert("Show adult content?", isPresented: $confirmAdult) {
@@ -78,9 +94,26 @@ struct SettingsParentalSection: View {
         }
     }
 
+    /// A switch that asks for the PIN, when there is one, before it changes.
+    private func guardedToggle(_ key: SettingKey<Bool>, symbol: String, title: String, detail: String) -> some View {
+        Button {
+            let apply = {
+                settings[key].toggle()
+                NotificationCenter.default.post(name: .harborSourcesChanged, object: nil)
+            }
+            if SettingsLock.parentPIN.isEmpty { apply() } else { guarded = GuardedChange(subtitle: "Needed to change this", apply: apply) }
+        } label: {
+            ListRowLabel(symbol: symbol, title: title, detail: detail, value: settings[key] ? "On" : "Off")
+        }
+        .buttonStyle(ListRowButtonStyle())
+    }
+
     private func toggleAdult(_ parentPIN: String) {
         if !parentPIN.isEmpty {
-            askingPIN = true
+            guarded = GuardedChange(subtitle: "Needed to change adult content") {
+                settings[.showAdult].toggle()
+                NotificationCenter.default.post(name: .harborSourcesChanged, object: nil)
+            }
         } else if settings[.showAdult] {
             settings[.showAdult] = false
             NotificationCenter.default.post(name: .harborSourcesChanged, object: nil)

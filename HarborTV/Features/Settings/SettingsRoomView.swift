@@ -87,7 +87,7 @@ private struct SettingsOverview: View {
 
 // MARK: - Kid profile lock
 
-/// Whether Settings is open to the active profile. A kid profile needs the parent PIN once per visit.
+/// Whether Settings is open to the active profile. A kid profile, and one that locks Settings, needs the PIN once per visit.
 @MainActor
 @Observable
 final class SettingsLock {
@@ -105,7 +105,8 @@ final class SettingsLock {
 
     var isLocked: Bool {
         let settings = AppSettings.shared
-        return settings.activeProfile.isKid && !Self.parentPIN.isEmpty && unlockedProfileID != settings.activeProfileID
+        let wanted = settings.activeProfile.isKid || (settings[.lockSettings] && !settings.activeProfile.pin.isEmpty)
+        return wanted && !Self.parentPIN.isEmpty && unlockedProfileID != settings.activeProfileID
     }
 
     func unlock() { unlockedProfileID = AppSettings.shared.activeProfileID }
@@ -121,7 +122,8 @@ private struct SettingsLockGate<Content: View>: View {
         if SettingsLock.shared.isLocked {
             VStack(spacing: 26) {
                 StatusView(symbol: "lock.fill", title: "Settings are locked",
-                           message: "This is a kid profile. A grown-up can open Settings with their PIN.")
+                           message: AppSettings.shared.activeProfile.isKid ? "This is a kid profile. A grown-up can open Settings with their PIN."
+                               : "Enter the PIN of \(AppSettings.shared.activeProfile.name) to open Settings.")
                 HStack(spacing: 24) {
                     Button("Enter PIN") { askingPIN = true }.buttonStyle(HarborButtonStyle(.primary))
                     Button("Switch profile") {
@@ -132,7 +134,7 @@ private struct SettingsLockGate<Content: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .fullScreenCover(isPresented: $askingPIN) {
-                SettingsPinPad(title: "Parent PIN", subtitle: "Enter the PIN to open Settings", expected: SettingsLock.parentPIN,
+                SettingsPinPad(title: AppSettings.shared.activeProfile.isKid ? "Parent PIN" : "Enter the PIN", subtitle: "Enter the PIN to open Settings", expected: SettingsLock.parentPIN,
                                onComplete: { _ in askingPIN = false; SettingsLock.shared.unlock() },
                                onCancel: { askingPIN = false })
                     .settingsCoverChrome(theme)

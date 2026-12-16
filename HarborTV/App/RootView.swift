@@ -28,6 +28,7 @@ struct RootView: View {
     @State private var presenter = PlayerPresenter.shared
     @State private var stage: Stage = .launching
     @State private var selection: RoomID = .home
+    @Environment(\.scenePhase) private var phase
 
     private enum Stage { case launching, onboarding, profiles, rooms }
 
@@ -41,6 +42,7 @@ struct RootView: View {
             .preferredColorScheme(theme.isLight ? .light : .dark)
             .onAppear { if stage == .launching { advance() } }
             .onChange(of: stage, initial: true) { _, stage in AppGates.isPastGates = stage == .rooms }
+            .onChange(of: phase) { _, phase in if phase == .background { AppLock.shared.appWentAway() } }
             .onOpenURL { DeepLinks.handle($0) }
             .onReceive(NotificationCenter.default.publisher(for: .harborShowProfilePicker)) { _ in
                 if AppGates.profilePicker != nil { stage = .profiles }

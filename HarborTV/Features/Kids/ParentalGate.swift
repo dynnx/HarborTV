@@ -99,7 +99,20 @@ enum ParentalGate {
         return rooms.contains(.kids) ? rooms : [.kids] + rooms
     }
 
-    static func allows(room: RoomID) -> Bool { !isActive || allowedRooms.contains(room) }
+    static func allows(room: RoomID) -> Bool {
+        let settings = AppSettings.shared
+        if room == .live, settings[.hideLiveTV] { return false }
+        if room == .anime || room == .manga, hidesAnime { return false }
+        return !isActive || allowedRooms.contains(room)
+    }
+
+    /// Anime and manga are switched off for this profile: their rooms, rows and search results.
+    static var hidesAnime: Bool { AppSettings.shared[.hideAnimeAndManga] }
+
+    /// Leaves out what the profile does not want to see in rows that mix everything.
+    static func visible(_ items: [MediaItem]) -> [MediaItem] {
+        hidesAnime ? items.filter { $0.type != .anime && !$0.isAnimeID } : items
+    }
 
     // MARK: Titles
 
