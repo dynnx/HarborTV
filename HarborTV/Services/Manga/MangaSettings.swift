@@ -135,6 +135,10 @@ enum MangaLayout {
         AppSettings.shared[.mangaLayouts] = picks
     }
 
+    /// Back to what suits the title.
+    static func unpick(_ mangaID: String) { AppSettings.shared[.mangaLayouts][MangaTracking.shared.series(mangaID)] = nil }
+    static func isPicked(_ mangaID: String) -> Bool { AppSettings.shared[.mangaLayouts][MangaTracking.shared.series(mangaID)] != nil }
+
     /// Whether the pages themselves may still change the layout.
     static func isOpen(for mangaID: String) -> Bool {
         AppSettings.shared[.mangaAutoLayout] && AppSettings.shared[.mangaLayouts][MangaTracking.shared.series(mangaID)] == nil

@@ -64,7 +64,7 @@ struct MangaRoomView: View {
             Button { navigate(.mangaSources) } label: { Label("Sources", systemImage: "books.vertical") }
                 .buttonStyle(HarborButtonStyle(.secondary))
                 .focused($focusedAction, equals: .sources)
-            if !library.history.isEmpty {
+            if !library.history.isEmpty || !MangaBookmarks.all.isEmpty {
                 Button { navigate(.mangaHistory) } label: { Label("Your reading", systemImage: "clock") }
                     .buttonStyle(HarborButtonStyle(.secondary))
             }

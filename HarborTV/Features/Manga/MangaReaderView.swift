@@ -22,7 +22,7 @@ struct MangaReaderView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(red: 0.043, green: 0.043, blue: 0.051).ignoresSafeArea()
+                model.background.color.ignoresSafeArea()
                 content(geo.size)
                 comfort
                 pageCatcher
@@ -47,13 +47,22 @@ struct MangaReaderView: View {
 
     /// Softer light for a dark room, over the pages only.
     private var comfort: some View {
-        ZStack {
-            if model.warmth > 0 { Color(red: 1, green: 1 - 0.28 * model.warmth, blue: 1 - 0.62 * model.warmth).blendMode(.multiply) }
-            if model.dim > 0 { Color.black.opacity(model.dim * 0.8) }
+        TimelineView(.everyMinute) { now in
+            if MangaNight.isOn(at: now.date) { softer }
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private var softer: some View {
+        ZStack {
+            // White paper turns black first, then it is warmed and dimmed.
+            if model.invert { Color.white.blendMode(.difference) }
+            if model.warmth > 0 { Color(red: 1, green: 1 - 0.28 * model.warmth, blue: 1 - 0.62 * model.warmth).blendMode(.multiply) }
+            if model.dim > 0 { Color.black.opacity(model.dim * 0.8) }
+        }
+        .ignoresSafeArea()
     }
 
     private func toggleHUD() {
@@ -143,7 +152,7 @@ struct MangaReaderPage: View {
                     Text("\(index + 1)").font(.harborCaption)
                 }
             }
-            .foregroundStyle(.white.opacity(0.45))
+            .foregroundStyle(model.background == .light ? .black.opacity(0.45) : .white.opacity(0.45))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

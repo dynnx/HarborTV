@@ -51,6 +51,8 @@ final class MangaReaderModel {
     var dim: Double { didSet { AppSettings.shared[.mangaDim] = dim } }
     var warmth: Double { didSet { AppSettings.shared[.mangaWarmth] = warmth } }
     var scrollSpeed: Double { didSet { AppSettings.shared[.mangaScrollSpeed] = scrollSpeed } }
+    var background: MangaReaderBackground { didSet { AppSettings.shared[.mangaBackground] = background } }
+    var invert: Bool { didSet { AppSettings.shared[.mangaInvert] = invert } }
     /// The strip moves by itself.
     private(set) var isScrolling = false
     /// Lasts until the reader closes: nothing is kept here or sent to a list or server.
@@ -83,6 +85,8 @@ final class MangaReaderModel {
         dim = settings[.mangaDim]
         warmth = settings[.mangaWarmth]
         scrollSpeed = settings[.mangaScrollSpeed]
+        background = settings[.mangaBackground]
+        invert = settings[.mangaInvert]
         open(chapterIndex, landing: session.page.map { .page($0, of: session.pagesThere) } ?? .resume)
     }
 
@@ -230,6 +234,30 @@ final class MangaReaderModel {
     func pick(_ new: MangaReaderMode) {
         MangaLayout.pick(new, for: manga.id)
         mode = new
+    }
+
+    /// Harbor chooses the layout of this title again.
+    func pickAutomatically() {
+        MangaLayout.unpick(manga.id)
+        mode = MangaLayout.mode(for: manga.id)
+        noticeWebtoon()
+    }
+
+    // MARK: Bookmarks
+
+    var bookmark: MangaBookmark? { chapter.flatMap { MangaBookmarks.at($0.id, page: page) } }
+
+    func toggleBookmark() {
+        guard phase == .ready, let chapter else { return }
+        if let bookmark { return MangaBookmarks.remove(bookmark.id) }
+        MangaBookmarks.add(MangaBookmark(mangaId: manga.id, title: manga.title, cover: manga.cover, chapterId: chapter.id, chapterNumber: chapter.number,
+                                         chapterLabel: chapter.label, page: page, totalPages: pages.count))
+    }
+
+    func jump(to bookmark: MangaBookmark) {
+        guard let index = chapters.firstIndex(where: { $0.id == bookmark.chapterId })
+            ?? chapters.firstIndex(where: { $0.number != nil && $0.number == bookmark.chapterNumber }) else { return flash("This source does not have that chapter") }
+        open(index, landing: .page(bookmark.page, of: bookmark.totalPages))
     }
 
     /// Pages several times taller than wide are a webtoon's strips, whatever AniList says or doesn't.

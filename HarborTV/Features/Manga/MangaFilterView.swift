@@ -94,7 +94,7 @@ struct MangaHistoryView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 40) {
                 RoomTitle(title: "Your reading")
-                if library.history.isEmpty {
+                if library.history.isEmpty, MangaBookmarks.all.isEmpty {
                     StatusView(symbol: "clock", title: "Nothing read yet", message: "Titles you open in the reader are listed here.")
                 } else {
                     HStack(spacing: 90) {
@@ -105,6 +105,7 @@ struct MangaHistoryView: View {
                     }
                     .padding(.horizontal, Metrics.gutter)
                     days
+                    MangaBookmarksList()
                     LazyVStack(spacing: 12) { ForEach(library.history) { row($0) } }
                         .frame(maxWidth: 1300)
                         .padding(.horizontal, Metrics.gutter)
@@ -160,6 +161,41 @@ struct MangaHistoryView: View {
         .buttonStyle(ListRowButtonStyle())
         .contextMenu {
             Button(role: .destructive) { library.removeFromHistory(entry.id) } label: { Label("Remove", systemImage: "trash") }
+        }
+    }
+}
+
+/// Every bookmarked page, opening the reader right there.
+private struct MangaBookmarksList: View {
+    @State private var settings = AppSettings.shared
+    @State private var opening: String?
+    @State private var missing: MangaBookmark?
+    @Environment(\.navigate) private var navigate
+
+    var body: some View {
+        let bookmarks = settings[.mangaBookmarks]
+        if !bookmarks.isEmpty {
+            CardRow(title: "Bookmarks", items: bookmarks, id: \.id) { bookmark in
+                MangaCoverCard(manga: bookmark.summary, badge: opening == bookmark.id ? "Opening…" : nil, caption: bookmark.place, menu: {
+                    AnyView(Group {
+                        Button { navigate(.mangaTitle(bookmark.summary)) } label: { Label("Open title page", systemImage: "book") }
+                        Button(role: .destructive) { MangaBookmarks.remove(bookmark.id) } label: { Label("Remove bookmark", systemImage: "bookmark.slash") }
+                    })
+                }) {
+                    guard opening == nil else { return }
+                    opening = bookmark.id
+                    Task {
+                        if await !MangaBookmarks.open(bookmark) { missing = bookmark }
+                        opening = nil
+                    }
+                }
+            }
+            .alert("Couldn't open this bookmark", isPresented: Binding(get: { missing != nil }, set: { if !$0 { missing = nil } }), presenting: missing) { bookmark in
+                Button("Open title page") { navigate(.mangaTitle(bookmark.summary)) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Its source did not answer, or no longer has that chapter.")
+            }
         }
     }
 }

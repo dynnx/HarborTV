@@ -11,7 +11,8 @@ struct MangaReaderHUD: View {
     @State private var sources = MangaSourcesModel()
 
     private enum Control: Hashable { case mode, retry, done, chapter(String) }
-    private enum Section { case main, chapters, sources, comfort }
+    private enum Section { case main, chapters, sources, bookmarks, comfort }
+    @State private var settings = AppSettings.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -73,6 +74,7 @@ struct MangaReaderHUD: View {
                         case .main: mainButtons
                         case .chapters: chapterButtons
                         case .sources: sourceButtons
+                        case .bookmarks: bookmarkButtons
                         case .comfort: comfortButtons
                         }
                     }
@@ -112,7 +114,9 @@ struct MangaReaderHUD: View {
                 .buttonStyle(HarborButtonStyle(.primary, compact: true))
                 .focused($focused, equals: .retry)
         }
-        Button { model.pick(next(after: model.mode)) } label: { Label(model.mode.title, systemImage: model.mode.symbol) }
+        Button(action: nextLayout) {
+            Label(MangaLayout.isPicked(model.manga.id) ? model.mode.title : "Chosen for you: \(model.mode.title.lowercased())", systemImage: model.mode.symbol)
+        }
             .buttonStyle(HarborButtonStyle(.secondary, compact: true))
             .focused($focused, equals: .mode)
         if model.mode != .strip {
@@ -137,6 +141,8 @@ struct MangaReaderHUD: View {
             Button { show(.sources) } label: { Label("Source", systemImage: "books.vertical") }
                 .buttonStyle(HarborButtonStyle(.secondary, compact: true))
         }
+        Button { show(.bookmarks) } label: { Label("Bookmarks", systemImage: model.bookmark == nil ? "bookmark" : "bookmark.fill") }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
         Button { show(.comfort) } label: { Label("Look", systemImage: "sun.min") }
             .buttonStyle(HarborButtonStyle(.secondary, compact: true))
         Button { model.autoNext.toggle() } label: {
@@ -198,11 +204,45 @@ struct MangaReaderHUD: View {
     }
 
     @ViewBuilder
+    private var bookmarkButtons: some View {
+        doneButton
+        Button { model.toggleBookmark() } label: {
+            Label(model.bookmark == nil ? "Bookmark page \(model.page + 1)" : "Remove this bookmark", systemImage: model.bookmark == nil ? "bookmark" : "bookmark.slash")
+        }
+        .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        .disabled(model.phase != .ready)
+        ForEach(MangaBookmarks.of(model.manga.id)) { bookmark in
+            Button {
+                model.hudVisible = false
+                model.jump(to: bookmark)
+            } label: { Text(bookmark.place) }
+                .buttonStyle(ChipButtonStyle(selected: bookmark.id == model.bookmark?.id))
+                .contextMenu { Button(role: .destructive) { MangaBookmarks.remove(bookmark.id) } label: { Label("Remove bookmark", systemImage: "bookmark.slash") } }
+        }
+    }
+
+    @ViewBuilder
     private var comfortButtons: some View {
         doneButton
         Button { model.dim = step(model.dim) } label: { Label("Dim: \(level(model.dim))", systemImage: "sun.min") }
             .buttonStyle(HarborButtonStyle(.secondary, compact: true))
         Button { model.warmth = step(model.warmth) } label: { Label("Warmth: \(level(model.warmth))", systemImage: "flame") }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        Button { model.invert.toggle() } label: { Label(model.invert ? "Dark pages" : "Normal pages", systemImage: "circle.lefthalf.filled") }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+        if model.dim > 0 || model.warmth > 0 || model.invert {
+            Button { settings[.mangaNightOnly].toggle() } label: {
+                Label(settings[.mangaNightOnly] ? "Only at night" : "All day", systemImage: settings[.mangaNightOnly] ? "moon.stars" : "clock")
+            }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            if settings[.mangaNightOnly] {
+                Button { settings[.mangaNightStart] = (settings[.mangaNightStart] + 1) % 24 } label: { Text("From \(MangaNight.name(settings[.mangaNightStart]))") }
+                    .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                Button { settings[.mangaNightEnd] = (settings[.mangaNightEnd] + 1) % 24 } label: { Text("Until \(MangaNight.name(settings[.mangaNightEnd]))") }
+                    .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            }
+        }
+        Button { model.background = next(after: model.background) } label: { Label("Background: \(model.background.title)", systemImage: "rectangle.fill") }
             .buttonStyle(HarborButtonStyle(.secondary, compact: true))
         Button { model.crop.toggle() } label: { Label(model.crop ? "Blank borders cut" : "Cut blank borders", systemImage: "crop") }
             .buttonStyle(HarborButtonStyle(.secondary, compact: true))
@@ -224,6 +264,8 @@ struct MangaReaderHUD: View {
 
     private var hint: String {
         if section == .comfort, model.isPrivate { return "Private reading lasts until you close the reader. Nothing is kept here or sent to your lists." }
+        if section == .comfort, settings[.mangaNightOnly], !MangaNight.isOn() { return "The softer look starts at \(MangaNight.name(settings[.mangaNightStart]))" }
+        if section == .bookmarks { return "Select a bookmark to go there. Hold to remove it. Back returns to the menu" }
         if section != .main { return "Back returns to the menu" }
         switch model.mode {
         case .strip: return "Up and down scroll · Left and right jump a page · Play/Pause or Back hides this menu"
@@ -231,8 +273,16 @@ struct MangaReaderHUD: View {
         }
     }
 
-    private func next(after mode: MangaReaderMode) -> MangaReaderMode {
+    /// Harbor's choice, then each layout in turn.
+    private func nextLayout() {
         let all = MangaReaderMode.allCases
-        return all[((all.firstIndex(of: mode) ?? 0) + 1) % all.count]
+        guard MangaLayout.isPicked(model.manga.id) else { return model.pick(all[0]) }
+        let next = (all.firstIndex(of: model.mode) ?? 0) + 1
+        if next < all.count { model.pick(all[next]) } else { model.pickAutomatically() }
+    }
+
+    private func next<T: CaseIterable & Equatable>(after value: T) -> T where T.AllCases == [T] {
+        let all = T.allCases
+        return all[((all.firstIndex(of: value) ?? 0) + 1) % all.count]
     }
 }
