@@ -51,6 +51,10 @@ struct SublingCardView: View {
             if let meaning = card.meaning {
                 Text(meaning.translation.isEmpty ? "No translation found" : meaning.translation)
                     .font(.system(size: 38, weight: .semibold)).foregroundStyle(theme.accent).lineLimit(2)
+                if let rank = card.rank, rank > 0 {
+                    Text(rank <= 1000 ? "Very common, number \(rank)" : rank <= 5000 ? "Common, number \(rank)" : rank <= 20000 ? "Less common, number \(rank)" : "Rare, number \(rank)")
+                        .font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                }
                 if !meaning.base.isEmpty {
                     Text("A form of \(meaning.base)").font(.harborLabel).foregroundStyle(theme.inkMuted)
                 }
@@ -88,6 +92,14 @@ struct SublingCardView: View {
                     Button("Try again") { subling.loadCard(card) }.buttonStyle(HarborButtonStyle(.secondary, compact: true))
                 }
             }
+            HStack(spacing: 18) {
+                if subling.canReplay {
+                    Button { subling.replayLine(); controls.leaveWords() } label: { Label("Play again", systemImage: "gobackward") }.buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                    Button(action: subling.bookmarkLine) { Label(card.marking == .saved ? "Line kept" : "Keep line", systemImage: card.marking == .saved ? "bookmark.fill" : "bookmark") }
+                        .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                }
+            }
+            if case .failed(let reason) = card.marking { Text(reason).font(.harborCaption).foregroundStyle(theme.danger) }
             if case .failed(let reason) = card.saving {
                 Text(reason).font(.harborCaption).foregroundStyle(theme.danger)
             }

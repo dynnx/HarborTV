@@ -15,6 +15,7 @@ struct SublingSettingsSection: View {
     @State private var counts: Counts?
     @State private var reviewing: Counts.Deck?
     @State private var browsing = false
+    @State private var list: SublingListView.Kind?
     @State private var problem: String?
 
     var body: some View {
@@ -44,6 +45,8 @@ struct SublingSettingsSection: View {
                     SettingsActionRow(symbol: "list.bullet.rectangle", title: "Saved cards", value: "\(counts.decks.reduce(0) { $0 + $1.total })") { browsing = true }
                 }
             }
+            SettingsActionRow(symbol: "clock.arrow.circlepath", title: "Words you looked up", value: "") { list = .history }
+            SettingsActionRow(symbol: "bookmark", title: "Lines you kept", value: "") { list = .bookmarks }
             if let problem { SettingsNote(problem) }
 
             SettingsHeading("Sync")
@@ -54,6 +57,7 @@ struct SublingSettingsSection: View {
             .onChange(of: sync.status?.lastSync) { reload() }
             .task(id: "\(settings[.sublingAvailable])\(settings[.sublingTarget])\(settings[.sublingNative])\(settings.activeProfileID)") { await load() }
             .fullScreenCover(item: $reviewing, onDismiss: reload) { SublingReviewView(deck: $0) }
+            .fullScreenCover(item: $list) { SublingListView(kind: $0) }
             .fullScreenCover(isPresented: $browsing, onDismiss: reload) { SublingCardsView() }
     }
 
@@ -237,5 +241,53 @@ struct SublingCardsView: View {
 
     private func load() async {
         do { cards = try await SublingEngine.shared.call("cards") } catch { problem = error.localizedDescription }
+    }
+}
+
+/// Words looked up, or lines kept, newest first.
+struct SublingListView: View {
+    enum Kind: String, Identifiable { case history, bookmarks; var id: String { rawValue } }
+    struct Entry: Decodable, Identifiable { var id: String; var word: String; var translation: String; var sentence: String; var title: String }
+    let kind: Kind
+    @State private var entries: [Entry]?
+    @State private var removing: Entry?
+    @State private var problem: String?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack {
+            theme.canvas.ignoresSafeArea()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    Text(kind == .history ? "Words you looked up" : "Lines you kept").font(.harborTitle).foregroundStyle(theme.ink).padding(.bottom, 16)
+                    if let problem { SettingsNote(problem) }
+                    if entries?.isEmpty == true {
+                        Button {} label: { ListRowLabel(title: "Nothing here yet", detail: kind == .history ? "Words you open while watching show up here" : "Open a word while watching and choose Keep line") }
+                            .buttonStyle(ListRowButtonStyle())
+                    }
+                    ForEach(entries ?? []) { entry in
+                        Button { if kind == .bookmarks { removing = entry } } label: {
+                            ListRowLabel(title: entry.translation.isEmpty ? entry.word : "\(entry.word)  –  \(entry.translation)", detail: entry.sentence.nilIfEmpty, value: entry.title)
+                        }
+                        .buttonStyle(ListRowButtonStyle())
+                    }
+                }
+                .padding(.horizontal, 240).padding(.vertical, 80)
+            }
+        }
+        .task { await load() }
+        .confirmationDialog("Remove this line?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { entry in
+            Button("Remove", role: .destructive) {
+                Task {
+                    let _: Bool? = try? await SublingEngine.shared.call("bookmarks.remove", ["id": entry.id])
+                    await load()
+                }
+            }
+            Button("Keep", role: .cancel) {}
+        } message: { Text($0.word) }
+    }
+
+    private func load() async {
+        do { entries = try await SublingEngine.shared.call(kind.rawValue) } catch { problem = error.localizedDescription }
     }
 }

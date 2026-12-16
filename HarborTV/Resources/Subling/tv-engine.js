@@ -128,6 +128,20 @@
     },
     /** The lines of a subtitle file, in order, each on one line. */
     cues: (m) => SL.parse.parseAny(m.text).map((c) => c.text.split(/\s+/).filter(Boolean).join(' ')),
+    /** How common a word is among its language's 50 000 most used: its place, or 0 (not in the list, or no list). */
+    rank: async (m) => {
+      const r = await SL.dict.freq(m.lang, [m.word]).catch(() => ({ ranks: {} }));
+      return r.ranks[m.word] || 0;
+    },
+    /** The words looked up, newest first. */
+    history: async () => ((await local.get('history')).history || []).slice(0, 200).map((h) => ({
+      id: h.lang + ':' + h.word + ':' + (h.at || 0), word: h.word || '', translation: h.translation || '', sentence: h.sentence || '', title: h.title || '',
+    })),
+    /** Lines kept to come back to, newest first. */
+    bookmarks: async () => {
+      const got = await G.chrome.runtime.sendMessage({ type: 'bookmarks.list' });
+      return ((got.ok && got.data) || []).map((b) => ({ id: b.id, word: b.text || '', translation: b.translation || '', sentence: '', title: b.title || '' }));
+    },
     speech: (m) => SL.dict.ttsAudio(m.text, m.lang),
     save: async (m) => {
       const got = await G.chrome.runtime.sendMessage({ type: 'anki.add', note: m.note });

@@ -133,6 +133,9 @@ final class SublingPlayback {
         var more: More?
         var error: String?
         var saving = Saving.no
+        var marking = Saving.no
+        /// Its place among the language's most used words; 0 when it is not among them.
+        var rank: Int?
         init(word: Word, lang: String, sentence: String) {
             self.word = word; self.lang = lang; self.sentence = sentence; status = word.status
         }
@@ -694,14 +697,44 @@ final class SublingPlayback {
 
     func loadCard(_ card: Card) {
         card.error = nil
-        let arguments = ["word": card.word.text, "lang": card.lang, "native": native]
+        let arguments = ["word": card.word.text, "lang": card.lang, "native": native], title = videoTitle
         Task { [engine] in
-            do { card.meaning = try await engine.call("meaning", arguments) } catch { card.error = error.localizedDescription }
+            do {
+                let meaning: Meaning = try await engine.call("meaning", arguments)
+                card.meaning = meaning
+                let entry = ["word": card.word.text, "lang": card.lang, "translation": meaning.translation, "sentence": card.sentence, "title": title]
+                let _: Bool? = try? await engine.call("history.add", ["entry": entry])
+            } catch { card.error = error.localizedDescription }
         }
+        Task { [engine] in card.rank = try? await engine.call("rank", arguments) }
         Task { [engine] in card.more = try? await engine.call("more", arguments) }
     }
 
     func closeCard() { card = nil }
+
+    private var videoTitle: String { [session.request.title, session.request.subtitle].compactMap { $0 }.joined(separator: " · ") }
+
+    /// Goes back to the start of the card's line; leaving the words then plays it.
+    func replayLine() {
+        guard !session.isLive, let start = line?.start else { return }
+        wasPlaying = true
+        session.seek(to: max(0, start - 0.2))
+    }
+    var canReplay: Bool { !session.isLive && line?.start != nil }
+
+    /// Keeps the line, with its place in the video, in Subling's bookmarks.
+    func bookmarkLine() {
+        guard let card, let line, let start = line.start, card.marking != .busy, card.marking != .saved else { return }
+        card.marking = .busy
+        let request = session.request, key = request.episode?.id ?? request.item?.id ?? request.title
+        // Subling knows a video by its address. This one never opens anything; it only keeps episodes apart.
+        let page = "https://harbor.invalid/watch/\(key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "video")"
+        let bookmark: [String: Any] = ["url": page, "title": videoTitle, "site": "Harbor", "time": start, "text": card.sentence, "translation": translation ?? "", "lang": card.lang]
+        Task { [engine] in
+            struct Kept: Decodable { var id: String }
+            do { let _: Kept = try await engine.call("bookmarks.add", ["bookmark": bookmark]); card.marking = .saved } catch { card.marking = .failed(error.localizedDescription) }
+        }
+    }
 
     func setStatus(_ status: SublingStatus) {
         guard let card else { return }
