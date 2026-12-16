@@ -84,7 +84,9 @@ final class HomeModel {
     }
 
     private var shownSpecs: [HomeRowSpec] {
-        let hidden = HomeLayout.hidden
+        var hidden = HomeLayout.hidden
+        // "Top 10" is one switch: today's list, or the numbered first row where there is none.
+        if hidden.contains(HomeRowID.top10) { hidden.insert(HomeRowID.top10Today) }
         return arrangedSpecs.filter { !hidden.contains($0.id) }
     }
 
@@ -95,13 +97,20 @@ final class HomeModel {
         return shown.enumerated().compactMap { index, spec in
             if emptyIDs.contains(spec.id) { return nil }
             // The first row always feeds the Top 10 (upstream consumes it either way), so hiding "Top 10" hides that row.
-            let feedsTop10 = index == 0 && !isClassic && spec.kind != .ranked
+            let feedsTop10 = feedsTop10(spec, isFirst: index == 0)
             if feedsTop10, hideTop10 { return nil }
             let isTop10 = feedsTop10 && rankedIDs.contains(spec.id)
-            return HomeRailSection(id: spec.id, title: isTop10 ? top10Title : spec.title, subtitle: spec.subtitle,
+            return HomeRailSection(id: spec.id, title: HomeLayout.name(spec.id) ?? (isTop10 ? top10Title : spec.title), subtitle: spec.subtitle,
                                    ranked: rankedIDs.contains(spec.id), items: display[spec.id], seeAll: spec.seeAll)
         }
     }
+
+    private func feedsTop10(_ spec: HomeRowSpec, isFirst: Bool) -> Bool {
+        isFirst && !isClassic && spec.kind != .ranked && HomeLayout.numbered(spec.id) == nil
+    }
+
+    /// Whether the row is drawn as a numbered Top 10 right now.
+    func isNumbered(_ spec: HomeRowSpec) -> Bool { HomeLayout.numbered(spec.id) ?? (spec.kind == .ranked || rankedIDs.contains(spec.id)) }
 
     func episodes(forShow id: String) -> [Episode] { episodesByShow[id] ?? [] }
 
@@ -211,9 +220,10 @@ final class HomeModel {
     private func finalize(_ spec: HomeRowSpec, _ items: [MediaItem], isFirst: Bool) {
         finalized.insert(spec.id)
         var list: [MediaItem]
-        var ranked = spec.kind == .ranked
+        let numbered = HomeLayout.numbered(spec.id)
+        var ranked = numbered ?? (spec.kind == .ranked)
         let head = Array(items.prefix(Self.dedupHead))
-        if isFirst, !isClassic, spec.kind != .ranked {
+        if feedsTop10(spec, isFirst: isFirst) {
             // The first row feeds the Top 10: ten titles the hero is not already showing.
             let top = Array(head.filter { !seen.contains($0.id) }.prefix(10))
             if top.count >= 10 {
@@ -236,6 +246,7 @@ final class HomeModel {
                 list = fresh + items.dropFirst(Self.dedupHead).prefix(HomeRowCatalog.maximumPerRow - Self.dedupHead)
             }
         }
+        list = ParentalGate.visible(list)
         if list.count < spec.minimumCount { list = [] }
         if list.isEmpty {
             emptyIDs.insert(spec.id)
@@ -244,7 +255,7 @@ final class HomeModel {
             return
         }
         if ranked {
-            list = list.enumerated().map { index, item in var item = item; item.rank = index + 1; return item }
+            list = list.prefix(10).enumerated().map { index, item in var item = item; item.rank = index + 1; return item }
             rankedIDs.insert(spec.id)
         } else {
             rankedIDs.remove(spec.id)

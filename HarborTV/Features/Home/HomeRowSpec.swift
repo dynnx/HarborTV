@@ -33,8 +33,9 @@ enum HomeRowCatalog {
         if classic { return addonSpecs(dedupAgainst: nil) }
         var built = MetadataService.hasTMDB ? tmdbSpecs() : cinemetaSpecs()
         // Upstream places the streaming band right after the first two catalog rows.
-        let slot = min(2, built.count)
+        let slot = min(built.first?.id == HomeRowID.top10Today ? 3 : 2, built.count)
         built.insert(contentsOf: serviceSpecs(), at: slot)
+        if ParentalGate.allows(room: .anime) { built.append(contentsOf: animeSpecs()) }
         built.append(contentsOf: traktSpecs())
         let dedup = !AppSettings.shared[.homeShowAllAddonRows]
         built.append(contentsOf: addonSpecs(dedupAgainst: dedup ? built : nil))
@@ -53,14 +54,47 @@ enum HomeRowCatalog {
     static func tmdbSpecs() -> [HomeRowSpec] {
         let client = TMDBClient.shared
         return [
+            HomeRowSpec(id: HomeRowID.top10Today, title: "Top 10 Today", kind: .ranked, noDedup: true, load: {
+                Array(try await client.trending(.all, window: .day).items.filter { $0.poster != nil }.prefix(10))
+            }),
             tmdb("tmdb-trending-movies", .movie, "Trending This Week", hero: 0) { try await client.trending(.movie, window: .week, page: $0) },
             tmdb("tmdb-now-playing", .movie, "In Theaters Now", noDedup: true, hero: 2) { try await client.movies(.nowPlaying, page: $0) },
             tmdb("tmdb-popular-movies", .movie, "Popular Movies") { try await client.movies(.popular, page: $0) },
             tmdb("tmdb-trending-tv", .series, "Trending Series", hero: 1) { try await client.trending(.tv, window: .week, page: $0) },
             tmdb("tmdb-on-the-air", .series, "On The Air", noDedup: true, hero: 3) { try await client.shows(.onTheAir, page: $0) },
+            tmdb(HomeRowID.airingToday, .series, "Airing Today", noDedup: true) { try await client.shows(.airingToday, page: $0) },
             tmdb("tmdb-popular-tv", .series, "Popular Series") { try await client.shows(.popular, page: $0) },
             tmdb("tmdb-top-rated-tv", .series, "Top Rated Series") { try await client.shows(.topRated, page: $0) },
             tmdb("tmdb-top-rated-movies", .movie, "Top Rated Movies") { try await client.movies(.topRated, page: $0) },
+        ]
+    }
+
+    /// Anime shelves MyAnimeList has no filter for. On Home they wait until switched on; the Anime room shows them last.
+    static func animeSpecs() -> [HomeRowSpec] {
+        guard MetadataService.hasTMDB else { return [] }
+        func shelf(_ id: String, _ title: String, _ shape: (inout TMDBDiscoverQuery) -> Void) -> HomeRowSpec {
+            var query = TMDBDiscoverQuery()
+            query.genres = [16]
+            query.originCountry = "JP"
+            shape(&query)
+            let base = query
+            return tmdb(id, .series, title, noDedup: true) { page in
+                var query = base
+                query.page = page
+                return try await TMDBClient.shared.discover(.tv, query)
+            }
+        }
+        let tenYearsAgo = Calendar(identifier: .gregorian).date(byAdding: .year, value: -10, to: Date())
+        return [
+            shelf(HomeRowID.animeRows[0], "On Crunchyroll") { $0.networks = [1112] },
+            shelf(HomeRowID.animeRows[1], "Netflix Anime") { $0.networks = [213] },
+            shelf(HomeRowID.animeRows[2], "Based on Manga") { $0.keywords = [13141] },
+            shelf(HomeRowID.animeRows[3], "Long-Running Series") {
+                $0.sort = .voteCount
+                $0.maximumRuntime = 30
+                $0.releasedBefore = tenYearsAgo
+                $0.extra = ["with_status": "0"]
+            },
         ]
     }
 

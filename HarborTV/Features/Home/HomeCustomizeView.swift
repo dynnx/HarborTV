@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// Reorder and hide Home's rows, and switch between Harbor's Home and Classic Stremio mode.
+/// Reorder, rename, number and hide Home's rows, and switch between Harbor's Home and Classic Stremio mode.
 /// Pushed from the bottom of Home; also usable as a Settings section.
 struct HomeCustomizeView: View {
     @State private var model = HomeModel.shared
     @Environment(\.theme) private var theme
+    @State private var renaming: HomeRowSpec?
+    @State private var newName = ""
 
     init() {}
 
@@ -26,8 +28,12 @@ struct HomeCustomizeView: View {
                     ToggleRow(symbol: "play.circle", title: "Continue watching", isOn: shown(HomeRowID.continueWatching))
                     ToggleRow(symbol: "book", title: "Continue reading", detail: "Manga you have open in Harbor or on AniList.",
                               isOn: shown(HomeRowID.continueReading))
+                    if ParentalGate.allows(room: .sports) {
+                        ToggleRow(symbol: "sportscourt", title: "Your games", detail: "Live and coming games of the teams and sports you picked.",
+                                  isOn: shown(HomeRowID.sports))
+                    }
                     if !model.isClassic {
-                        ToggleRow(symbol: "list.number", title: "Top 10", detail: "The first row below, ranked with numerals.",
+                        ToggleRow(symbol: "list.number", title: "Top 10", detail: "What everyone is watching today, with numbers.",
                                   isOn: shown(HomeRowID.top10))
                         ToggleRow(symbol: "square.on.square", title: "Addon rows that repeat Harbor's",
                                   detail: "Keep addon catalogs named like a row Harbor already builds.",
@@ -41,7 +47,7 @@ struct HomeCustomizeView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Rows").font(.harborRowTitle).foregroundStyle(theme.ink)
-                    Text(rows.isEmpty ? "There are no rows to arrange yet." : "Select a row to move or hide it.")
+                    Text(rows.isEmpty ? "There are no rows to arrange yet." : "Select a row to move, rename, number or hide it.")
                         .font(.harborCaption).foregroundStyle(theme.inkMuted)
                 }
                 .padding(.horizontal, Metrics.gutter)
@@ -59,6 +65,13 @@ struct HomeCustomizeView: View {
                             Button { move(spec.id, to: index + 1, ids) } label: { Label("Move down", systemImage: "arrow.down") }
                             Button { move(spec.id, to: rows.count - 1, ids) } label: { Label("Move to bottom", systemImage: "arrow.down.to.line") }
                         }
+                        Button { newName = HomeLayout.name(spec.id) ?? ""; renaming = spec } label: { Label("Rename", systemImage: "pencil") }
+                        Button {
+                            HomeLayout.setNumbered(spec.id, !model.isNumbered(spec))
+                            model.layoutChanged()
+                        } label: {
+                            Label(model.isNumbered(spec) ? "Show without numbers" : "Show as a numbered Top 10", systemImage: "list.number")
+                        }
                         Button {
                             HomeLayout.setHidden(spec.id, !isHidden)
                             model.layoutChanged()
@@ -66,7 +79,8 @@ struct HomeCustomizeView: View {
                             Label(isHidden ? "Show on Home" : "Hide from Home", systemImage: isHidden ? "eye" : "eye.slash")
                         }
                     } label: {
-                        ListRowLabel(symbol: isHidden ? "eye.slash" : "line.3.horizontal", title: spec.title, detail: spec.subtitle,
+                        ListRowLabel(symbol: isHidden ? "eye.slash" : "line.3.horizontal", title: HomeLayout.name(spec.id) ?? spec.title,
+                                     detail: HomeLayout.name(spec.id) == nil ? spec.subtitle : spec.title,
                                      value: isHidden ? "Hidden" : "\(index + 1)", showsChevron: true)
                     }
                     .buttonStyle(ListRowButtonStyle())
@@ -74,7 +88,7 @@ struct HomeCustomizeView: View {
                     .padding(.horizontal, Metrics.gutter)
                 }
 
-                Button("Reset order and hidden rows") {
+                Button("Reset all rows") {
                     HomeLayout.reset()
                     model.layoutChanged()
                 }
@@ -88,6 +102,14 @@ struct HomeCustomizeView: View {
             .padding(.bottom, 80)
         }
         .task { model.start() }
+        .alert("Rename row", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { spec in
+            TextField(spec.title, text: $newName)
+            Button("Save") { HomeLayout.rename(spec.id, to: newName) }
+            if HomeLayout.name(spec.id) != nil { Button("Use \"\(spec.title)\"") { HomeLayout.rename(spec.id, to: "") } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Leave it empty for Harbor's own name.")
+        }
     }
 
     private func shown(_ id: String) -> Binding<Bool> {

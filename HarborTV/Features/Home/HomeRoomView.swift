@@ -39,6 +39,9 @@ struct HomeRoomView: View {
                 if ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.continueReading) {
                     ContinueReadingRow()
                 }
+                if ParentalGate.allows(room: .sports), !HomeLayout.isHidden(HomeRowID.sports) {
+                    HomeSportsRow()
+                }
                 if !model.newEpisodes.isEmpty {
                     HomeNewEpisodesRow(episodes: model.newEpisodes)
                 }

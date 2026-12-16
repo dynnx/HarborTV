@@ -28,6 +28,7 @@ struct AnimeRoomView: View {
                     ForEach(model.visibleRails) { rail in
                         AnimeRoomRailSlot(rail: rail, model: model)
                     }
+                    AnimeTMDBShelves()
                 }
             }
             .padding(.bottom, 80)
