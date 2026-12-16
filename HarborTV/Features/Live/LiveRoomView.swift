@@ -15,7 +15,10 @@ final class LiveRoomModel {
     func rank(force: Bool = false) {
         guard force || Date().timeIntervalSince(lastRank) > Self.rankLifetime else { return }
         lastRank = Date()
-        liveNow = IPTVStore.shared.liveNow()
+        let items = IPTVStore.shared.liveNow()
+        guard !AppSettings.shared[.liveShowNews] else { liveNow = items; return }
+        // A favorite is the viewer's own choice, news or not.
+        liveNow = items.filter { IPTVStore.shared.isFavorite($0.channel) || !LiveNews.matches($0.channel) }
     }
 }
 
@@ -36,8 +39,11 @@ struct LiveRoomView: View {
 
     /// Changes whenever the ranking inputs do: the lineup, the loaded guides, favourites.
     private var rankSignature: String {
-        "\(store.channels.count)|\(guide.indexes.count)|\(guide.indexes.values.reduce(0) { $0 + $1.programmeCount })|\(store.favorites.count)"
+        "\(store.channels.count)|\(guide.indexes.count)|\(guide.indexes.values.reduce(0) { $0 + $1.programmeCount })|\(store.favorites.count)|\(AppSettings.shared[.liveShowNews])"
     }
+
+    /// News stays out of this page until the viewer asks for it; the guide, search and the group list always have it.
+    private var showsNews: Bool { AppSettings.shared[.liveShowNews] }
 
     private var hasVOD: Bool {
         store.sources.contains { $0.enabled && ($0.xtreamCredentials != nil || !store.vodEntries(of: $0.id).isEmpty) }
@@ -141,6 +147,7 @@ struct LiveRoomView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 header.padding(.top, 50)
+                LiveRemindersRow()
                 LiveSuggestionsCard()
                 if let top = model.liveNow.first {
                     LiveHeroView(item: top, onGuide: { navigate(.liveGuide) })
@@ -150,7 +157,7 @@ struct LiveRoomView: View {
                     LiveChannelRail(title: "On now", channels: rest.map(\.channel), scope: .list(id: "on-now", channels: model.liveNow.map(\.channel)))
                 }
                 personalRails
-                ForEach(store.topNetworks) { row in
+                ForEach(store.topNetworks.filter { showsNews || !LiveNews.matches(row: $0) }) { row in
                     let channels = row.networks.map(\.channel)
                     CardRow(title: row.title, subtitle: "Top networks", items: row.networks, id: \.id) { network in
                         LiveChannelCard(channel: network.channel, scope: .list(id: "net:\(row.id)", channels: channels), title: network.displayName)
@@ -161,12 +168,12 @@ struct LiveRoomView: View {
                     countryChips
                 }
                 if store.selectedCountries.isEmpty {
-                    ForEach(store.groups) { group in
+                    ForEach(store.groups.filter { showsNews || $0.isPinned || !LiveNews.matches($0.name) }) { group in
                         LiveGroupRail(group: group)
                     }
                 } else {
                     // Countries picked: the store's rails for those countries replace the per-group rails.
-                    ForEach(store.categoryRails) { rail in
+                    ForEach(store.categoryRails.filter { showsNews || !LiveNews.matches($0.title) }) { rail in
                         LiveChannelRail(title: rail.title, subtitle: rail.countryCode.map { IPTVCountry(code: $0).name },
                                         channels: Array(rail.channels.prefix(Self.railCap)),
                                         scope: rail.group.map(LiveChannelScope.group) ?? .list(id: rail.id, channels: rail.channels),
@@ -202,6 +209,7 @@ struct LiveRoomView: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 14) {
                     Chip(title: "All channels", symbol: "square.grid.3x3") { navigate(.liveChannels()) }
+                    Chip(title: "Show, hide and pin", symbol: "slider.horizontal.3") { navigate(.liveGroups) }
                     if !store.favorites.isEmpty {
                         Chip(title: "Favorites", symbol: "star.fill") { navigate(.liveChannels(favorites: true)) }
                     }

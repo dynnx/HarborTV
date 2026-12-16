@@ -244,6 +244,8 @@ final class IPTVStore {
             AppSettings.shared[.iptvChannelStats] = stats
         }
         IPTVEPGStore.shared.clearMatches(playlistID: id)
+        LiveReminders.shared.forget(playlistID: id)
+        LiveRecordingScheduler.shared.forget(playlistID: id)
         if activePlaylistID == id { setActivePlaylist(nil) }
         if removed.kind == .epg { refreshGuides(force: true) } else { rebuild() }
     }

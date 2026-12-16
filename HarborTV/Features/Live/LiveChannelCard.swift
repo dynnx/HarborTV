@@ -110,6 +110,22 @@ struct LiveChannelMenu: View {
         } label: {
             Label(store.isPinned(channel) ? "Unpin channel" : "Pin to the front", systemImage: store.isPinned(channel) ? "pin.slash" : "pin")
         }
+        if case .favorites = scope, let place = store.favorites.firstIndex(where: { $0.id == channel.id }) {
+            if place > 0 {
+                Button { store.moveFavorite(id: channel.id, to: place - 1) } label: { Label("Move earlier", systemImage: "arrow.left") }
+            }
+            if place < store.favorites.count - 1 {
+                Button { store.moveFavorite(id: channel.id, to: place + 1) } label: { Label("Move later", systemImage: "arrow.right") }
+            }
+        }
+        if let next = IPTVEPGStore.shared.next(for: channel) {
+            let reminded = LiveReminders.shared.has(next, on: channel)
+            Button { LiveReminders.shared.toggle(next, on: channel) } label: {
+                Label(reminded ? "Remove reminder for \(next.title)" : "Remind me of \(next.title)", systemImage: reminded ? "bell.slash" : "bell")
+            }
+        }
+        Button { LiveMultiviewLineup.addTelling(channel) } label: { Label("Add to Multiview", systemImage: "rectangle.split.2x2") }
+        Button { navigate(.liveGuideMatch(channel)) } label: { Label("Fix the guide", systemImage: "calendar.badge.exclamationmark") }
         if IPTVCatchup.isAvailable(for: channel) {
             Button {
                 navigate(.liveChannel(channel, scope: scope, section: .earlier))

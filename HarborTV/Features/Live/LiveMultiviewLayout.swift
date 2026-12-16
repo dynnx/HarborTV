@@ -1,4 +1,5 @@
-import Foundation
+import SwiftUI
+import UIKit
 
 /// How Multiview places its tiles.
 enum LiveMultiviewArrangement: String, Codable, CaseIterable {
@@ -179,5 +180,31 @@ enum LiveMultiviewLineup {
         ids[index] = channel.id
         channelIDs = ids
         if index >= shownTiles { AppSettings.shared[.liveMultiviewLayout] = index + 1 }
+    }
+
+    /// `add`, with a word about it and a way to go there.
+    static func addTelling(_ channel: IPTVChannel) {
+        let known = contains(channel)
+        add(channel)
+        InAppBanners.shared.show(InAppBanner(id: "live-multiview-add", symbol: "rectangle.split.2x2", title: known ? "Already in Multiview" : "Added to Multiview",
+                                             message: channel.name, actionTitle: "Open Multiview", action: LiveMultiviewDoor.open))
+    }
+}
+
+/// Opens Multiview from anywhere, closing the player first.
+@MainActor
+enum LiveMultiviewDoor {
+    static func open() {
+        let wait = PlayerPresenter.shared.current == nil ? 0.0 : 0.6
+        PlayerPresenter.shared.dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            guard var top = PlayerWindow.main?.rootViewController else { return }
+            while let next = top.presentedViewController { top = next }
+            let theme = HarborTheme.preset(AppSettings.shared[.themeID])
+            let host = UIHostingController(rootView: LiveMultiviewView().environment(\.theme, theme).tint(theme.accent).preferredColorScheme(.dark)
+                .background(Color.black.ignoresSafeArea()))
+            host.modalPresentationStyle = .fullScreen
+            top.present(host, animated: true)
+        }
     }
 }

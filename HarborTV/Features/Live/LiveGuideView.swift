@@ -35,7 +35,7 @@ struct LiveGuideView: View {
                     grid(size: geo.size)
                         .overlay(
                             LiveRemotePad(canMove: { model.canMove($0) }, move: { notice = nil; model.move($0) },
-                                          onSelect: select, onPlayPause: watchChannel, onFocusChange: { gridFocused = $0 })
+                                          onSelect: select, onHoldSelect: showDetail, onPlayPause: watchChannel, onFocusChange: { gridFocused = $0 })
                         )
                         .onChange(of: geo.size, initial: true) { _, size in layout(size) }
                 }
@@ -130,7 +130,7 @@ struct LiveGuideView: View {
                     LiveGuideChannelCell(channel: channel, number: store.number(for: channel), favorite: store.isFavorite(channel),
                                          current: index == model.row, focused: index == model.row && gridFocused)
                         .frame(width: LiveGuideModel.columnWidth, height: LiveGuideModel.rowHeight)
-                    LiveGuideLane(cells: model.cells(for: channel, from: viewStart, to: viewEnd), viewStart: viewStart, viewEnd: viewEnd,
+                    LiveGuideLane(channel: channel, cells: model.cells(for: channel, from: viewStart, to: viewEnd), viewStart: viewStart, viewEnd: viewEnd,
                                   now: clock.now, cursor: index == model.row ? model.anchor : nil, focused: gridFocused,
                                   hasGuide: guide.hasGuide(for: channel), catchup: IPTVCatchup.isAvailable(for: channel))
                         .frame(width: model.laneWidth, height: LiveGuideModel.rowHeight, alignment: .topLeading)
@@ -175,6 +175,12 @@ struct LiveGuideView: View {
         }
     }
 
+    /// Reminders and recording live in the details, also for what is on now.
+    private func showDetail() {
+        guard let channel = model.channel, let cell = model.focusedCell else { return }
+        detail = LiveGuideSelection(channel: channel, programme: cell.programme, cell: cell)
+    }
+
     private func watchChannel() {
         guard let channel = model.channel else { return }
         if !LivePlaybackCoordinator.play(channel, in: model.scope) { notice = "This channel has no playable address." }
@@ -213,6 +219,7 @@ private struct LiveGuideDetailPanel: View {
                             Text(timeText(cell)).font(.harborLabel).foregroundStyle(theme.inkMuted)
                         }
                         stateBadge
+                        if let programme = cell?.programme { LiveProgrammeMarks(programme: programme, channel: channel) }
                         if let category = cell?.programme?.category, !category.isEmpty {
                             Text(category).font(.harborLabel).foregroundStyle(theme.inkSubtle).lineLimit(1)
                         }
@@ -220,7 +227,10 @@ private struct LiveGuideDetailPanel: View {
                     if let notice {
                         Text(notice).font(.harborCaption).foregroundStyle(theme.danger).lineLimit(2)
                     } else if let summary = cell?.programme?.summary, !summary.isEmpty {
-                        Text(summary).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(3).lineSpacing(3)
+                        Text(summary).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(2).lineSpacing(3)
+                    }
+                    if notice == nil, cell != nil {
+                        Text("Hold Select to record or set a reminder").font(.harborTiny).foregroundStyle(theme.inkSubtle)
                     }
                 }
                 Spacer(minLength: 0)
@@ -328,6 +338,7 @@ private struct LiveGuideChannelCell: View {
 
 /// The blocks of one channel inside the visible span, positioned by time.
 private struct LiveGuideLane: View {
+    let channel: IPTVChannel
     let cells: [LiveGuideCell]
     let viewStart: Date
     let viewEnd: Date
@@ -387,6 +398,7 @@ private struct LiveGuideLane: View {
                         }
                         Text(cell.programme?.title ?? (hasGuide ? "No listing" : "No guide data"))
                             .font(.harborCaption).foregroundStyle(cell.programme == nil ? quiet : ink).lineLimit(1)
+                        if !past, let programme = cell.programme { LiveProgrammeMarks(programme: programme, channel: channel, tint: lit ? theme.canvas : nil) }
                     }
                     if width >= Self.fullWidth, let programme = cell.programme {
                         Text(LiveFormat.span(programme)).font(.harborTiny).monospacedDigit().foregroundStyle(quiet).lineLimit(1)
@@ -434,7 +446,7 @@ struct LiveProgrammeSheet: View {
                 }
                 Text(programme.summary?.nilIfEmpty ?? "The guide has no description for this programme.")
                     .font(.harborBody).foregroundStyle(theme.inkMuted).lineSpacing(5).lineLimit(9)
-                if programme.end <= Date() {
+                if programme.end <= Date(), !IPTVPlayback.canCatchUp(channel: channel, programme: programme) {
                     Text("This programme has aired and this channel has no catch-up archive for it.").font(.harborCaption).foregroundStyle(theme.inkSubtle)
                 }
             }
@@ -457,10 +469,19 @@ struct LiveProgrammeSheet: View {
                 .buttonStyle(HarborButtonStyle(.secondary))
                 Button("Close", action: close).buttonStyle(HarborButtonStyle(.ghost))
             }
+            .focusSection()
             .padding(.top, 8)
+            if let programme = selection.programme, programme.end > Date() {
+                HStack(spacing: 18) {
+                    LiveProgrammeActions(programme: programme, channel: channel)
+                }
+                .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                .focusSection()
+                Text("Reminders and recordings need Harbor to be open at the time.").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+            }
         }
         .padding(70)
-        .frame(maxWidth: 1300, alignment: .leading)
+        .frame(maxWidth: 1500, alignment: .leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.background)
         .defaultFocus($watchFocused, true)
