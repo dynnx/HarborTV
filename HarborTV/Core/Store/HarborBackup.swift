@@ -1,8 +1,10 @@
+import CryptoKit
 import Foundation
 import Observation
 
 /// One file with everything that would be painful to set up again. Sign-ins, media server tokens, paired phones and PINs are
-/// never in it. Addons, API keys and channel lists only when the viewer asks for them: their addresses often hold a key.
+/// never in it. Addons, API keys and channel lists only when the viewer asks for them, because their addresses often hold a key;
+/// those travel and are kept locked with a code that only the TV shows.
 struct HarborBackup: Codable {
     static let currentFormat = 1
 
@@ -20,6 +22,8 @@ struct HarborBackup: Codable {
     var people: [Person] = []
     /// Stored name → what UserDefaults holds for it, which is JSON itself.
     var values: [String: String] = [:]
+    /// The same for what can hold a key or a login, locked with the code.
+    var locked: Data? = nil
     /// Profile id → manga id → chapters read.
     var readChapters: [String: [String: [String]]]? = nil
 
@@ -51,18 +55,48 @@ struct HarborBackup: Codable {
         !never.contains { name.hasPrefix($0) } && (allowed || !sensitive.contains { name.hasPrefix($0) })
     }
 
+    // MARK: The code
+
+    /// Twelve letters and digits that are hard to mix up, as "K7QM-2XRD-9HTV".
+    static func newCode() -> String {
+        let signs = Array("23456789ABCDEFGHJKMNPQRSTVWXYZ")
+        let picked = (0..<12).map { _ in signs.randomElement()! }
+        return stride(from: 0, to: 12, by: 4).map { String(picked[$0..<($0 + 4)]) }.joined(separator: "-")
+    }
+
+    private static func lock(_ code: String) -> SymmetricKey {
+        let plain = code.uppercased().filter { $0.isLetter || $0.isNumber }
+        return HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: Data(plain.utf8)), salt: Data("harbor-tv-backup".utf8),
+                                      info: Data("1".utf8), outputByteCount: 32)
+    }
+
+    /// Opens the locked part into the rest. Throws when the code is not the one the file was made with.
+    mutating func unlock(_ code: String) throws {
+        guard let locked else { return }
+        guard let box = try? AES.GCM.SealedBox(combined: locked), let data = try? AES.GCM.open(box, using: Self.lock(code)),
+              let secret = try? JSONDecoder().decode([String: String].self, from: data) else {
+            throw Problem(errorDescription: "That is not the code this backup was made with.")
+        }
+        values.merge(secret) { _, new in new }
+        self.locked = nil
+    }
+
     // MARK: Making
 
     @MainActor
-    static func current(withKeys: Bool) -> HarborBackup {
+    static func current(code: String?) throws -> HarborBackup {
         let settings = AppSettings.shared
         var backup = HarborBackup()
         backup.people = settings.profiles.map { Person(id: $0.id, name: $0.name, colorIndex: $0.colorIndex, avatar: $0.avatar, isKid: $0.isKid) }
         let people = Set(settings.profiles.map(\.id))
+        var secret: [String: String] = [:]
         for (key, value) in UserDefaults.standard.dictionaryRepresentation() {
-            guard let (_, name) = split(key, people: people), mayLeave(name, sensitive: withKeys),
+            guard let (_, name) = split(key, people: people), mayLeave(name, sensitive: true),
                   let data = value as? Data, let text = String(data: data, encoding: .utf8) else { continue }
-            backup.values[key] = text
+            if mayLeave(name, sensitive: false) { backup.values[key] = text } else { secret[key] = text }
+        }
+        if let code, !secret.isEmpty {
+            backup.locked = try AES.GCM.seal(JSONEncoder().encode(secret), using: lock(code)).combined
         }
         var read: [String: [String: [String]]] = [:]
         for id in people { read[id] = DiskCache.data.load([String: [String]].self, "\(id)-manga-read") }
@@ -146,8 +180,8 @@ final class BackupDesk {
 
     /// Backups are only handed out and taken in while the viewer has the backup screen open on the TV.
     var isOpen = false { didSet { if !isOpen { waiting = nil } } }
-    /// Off each time the screen opens.
-    var withKeys = false
+    /// The code that locks addons, keys and channel lists into the next backup. Nil leaves them out, as each time the screen opens.
+    var code: String?
     /// A backup from the phone, until the viewer says yes on the TV.
     var waiting: HarborBackup?
 }

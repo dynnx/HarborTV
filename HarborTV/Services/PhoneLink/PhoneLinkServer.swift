@@ -249,7 +249,7 @@ final class PhoneLinkServer {
         case (.post, "/api/backup"):
             guard authorized(request) else { return Self.needsPairing }
             guard BackupDesk.shared.isOpen else { return .json(409, PhoneLinkResult.failure("Open Backup in Harbor's settings on your TV first.").json) }
-            guard let data = try? HarborBackup.current(withKeys: BackupDesk.shared.withKeys).encoded() else {
+            guard let data = try? HarborBackup.current(code: BackupDesk.shared.code).encoded() else {
                 return .json(500, PhoneLinkResult.failure("The backup could not be made.").json)
             }
             lastResult = .success("Backup sent to your phone")

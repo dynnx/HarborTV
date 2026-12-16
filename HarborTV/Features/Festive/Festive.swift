@@ -43,8 +43,9 @@ enum Festive {
     static var themeOn: Bool { isSeason && AppSettings.shared[.festiveTheme] }
     static var snowOn: Bool { isSeason && AppSettings.shared[.festiveSnow] }
     static var sleighOn: Bool { isSeason && AppSettings.shared[.festiveSleigh] }
+    /// Kid profiles get the family shelves of Christmas, and no Spooktober.
     static var homeOn: Bool { isSeason && AppSettings.shared[.festiveHome] }
-    static var spooktoberOn: Bool { isSpooktober && AppSettings.shared[.spooktoberHome] }
+    static var spooktoberOn: Bool { isSpooktober && !ParentalGate.isActive && AppSettings.shared[.spooktoberHome] }
 
     /// The countdown's two lines.
     static func greeting(_ today: Date = today) -> (title: String, line: String) {
@@ -90,13 +91,25 @@ struct SeasonCollection: Decodable {
     var advent: [String]?
     var afterChristmas: [String]?
 
-    static let christmas = load("christmas")
+    private static let everyone = load("christmas")
+    private static let forKids = everyone.keeping(["family", "animated"])
+    static var christmas: SeasonCollection { ParentalGate.isActive ? forKids : everyone }
     static let spooktober = load("spooktober")
 
     private static func load(_ name: String) -> SeasonCollection {
         guard let url = Bundle.main.url(forResource: name, withExtension: "json"), let data = try? Data(contentsOf: url),
               let found = try? JSONDecoder().decode(SeasonCollection.self, from: data) else { return SeasonCollection(rows: [], home: []) }
         return found
+    }
+
+    /// Only these shelves, with Home, the doors and the days after Christmas drawn from them too.
+    private func keeping(_ ids: Set<String>) -> SeasonCollection {
+        let rows = rows.filter { ids.contains($0.id) }
+        let known = rows.flatMap(\.items).map(\.imdb)
+        var doors = (advent ?? []).filter(known.contains)
+        doors += known.filter { !doors.contains($0) }
+        return SeasonCollection(rows: rows, home: home.filter(known.contains), advent: advent.map { Array(doors.prefix($0.count)) },
+                                afterChristmas: afterChristmas.map { Array(known.suffix($0.count)) })
     }
 
     func items(_ ids: [String]) -> [MediaItem] {

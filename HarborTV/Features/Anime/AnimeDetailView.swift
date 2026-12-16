@@ -7,11 +7,12 @@ struct AnimeDetailView: View {
 
     @State private var model = AnimeDetailModel()
     @State private var listsItem: MediaItem?
+    @State private var showsReviews = false
     @FocusState private var focus: Action?
     @Environment(\.navigate) private var navigate
     @Environment(\.theme) private var theme
 
-    private enum Action: Hashable { case primary, library, watched, trailer }
+    private enum Action: Hashable { case primary, library, watched, trailer, reviews }
 
     init(item: MediaItem) {
         self.item = item
@@ -195,6 +196,20 @@ struct AnimeDetailView: View {
                 } label: { Label("Trailer", systemImage: "play.rectangle") }
                     .buttonStyle(HarborButtonStyle(.ghost))
                     .focused($focus, equals: .trailer)
+            }
+
+            if !ParentalGate.isActive {
+                Button { showsReviews = true } label: { Label("Reviews", systemImage: "text.quote") }
+                    .buttonStyle(HarborButtonStyle(.ghost))
+                    .focused($focus, equals: .reviews)
+                    .fullScreenCover(isPresented: $showsReviews) {
+                        DetailReviewsSheet(title: detail.titles.display, source: "AniList") {
+                            guard let id = await AnimeListTarget(item: playItem, episode: nil)?.anilistID() else { return [] }
+                            return try await TitleReviews.anilist(id)
+                        }
+                        .environment(\.theme, theme)
+                        .presentationBackground(.clear)
+                    }
             }
         }
         .focusSection()

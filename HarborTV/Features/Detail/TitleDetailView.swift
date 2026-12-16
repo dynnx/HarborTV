@@ -57,6 +57,17 @@ struct TitleDetailView: View {
 
     @ViewBuilder
     private func rows(_ detail: TitleDetail) -> some View {
+        let reviews = model.item.imdbID != nil && !ParentalGate.isActive, grid = model.ratedEpisodeCount > 3
+        if reviews || grid {
+            HStack(spacing: 18) {
+                if grid { Button { sheet = .ratingGrid } label: { Label("Episode ratings", systemImage: "square.grid.3x3.fill") } }
+                if reviews { Button { sheet = .reviews } label: { Label("Reviews", systemImage: "text.quote") } }
+            }
+            .buttonStyle(HarborButtonStyle(.secondary))
+            .padding(.horizontal, Metrics.gutter)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusSection()
+        }
         let providers = detail.watchProviders.filter { $0.link != nil || StreamingServiceCatalog.service(forProviderID: $0.id) != nil }
         if !providers.isEmpty {
             TitleDetailWatchOnRow(title: model.item.title, providers: providers, present: { sheet = $0 })
@@ -110,6 +121,10 @@ struct TitleDetailView: View {
         case .facts:
             DetailFactsSheet(title: model.item.title,
                              rows: model.detail.map { DetailFacts.rows(for: $0, seasons: model.seasons.filter { !$0.isSpecials }.count) } ?? [])
+        case .reviews:
+            DetailReviewsSheet(title: model.item.title, source: "Trakt") { [item = model.item] in try await TitleReviews.trakt(for: item) }
+        case .ratingGrid:
+            DetailRatingGrid(model: model) { self.sheet = .episode($0) }
         case .lists:
             DetailListsSheet(item: model.item)
         case .gallery(let urls, let index, let fit):

@@ -131,7 +131,8 @@ struct SettingsAdvancedSection: View {
 @MainActor
 enum SettingsReset {
     /// Stored names that hold sign-ins, keys, addons and servers rather than preferences.
-    private static let keptPrefixes = ["stremio.", "trakt.session", "simkl.session", "mediaServer.", "keys.", "debrid.", "addons.",
+    private static let keptPrefixes = ["stremio.", "trakt.session", "simkl.session", "anilist.session", "anilist.clientId",
+                                       "mal.session", "mal.clientId", "letterboxd.", "parental.", "kids.", "appearance.customThemes", "mediaServer.", "keys.", "debrid.", "addons.",
                                        "streams.remoteServerUrl", "iptv.", "live.", "manga.", "sports.",
                                        "subling.local.", "subling.sync."]
 

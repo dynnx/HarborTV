@@ -165,6 +165,19 @@ enum AnimeAniList {
         return rowItems(media)
     }
 
+    // MARK: Reviews
+
+    /// The raw reviews of a title, best rated first. Nil when AniList did not answer.
+    static func reviews(_ anilistID: Int) async -> [JSONValue]? {
+        let query = """
+        query ($id: Int) { Media(id: $id) { reviews(sort: RATING_DESC, perPage: 25) { nodes {
+          id body(asHtml: false) score rating createdAt user { name }
+        } } } }
+        """
+        let data = await cached("reviews:\(anilistID)", query, ["id": .number(Double(anilistID))])
+        return data?["Media"]?["reviews"]?["nodes"]?.array
+    }
+
     // MARK: Characters
 
     static func characters(_ anilistID: Int) async -> [AnimeCharacter] {

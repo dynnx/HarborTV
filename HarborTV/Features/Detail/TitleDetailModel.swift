@@ -70,6 +70,8 @@ final class TitleDetailModel {
         episodeRatings["\(episode.season):\(episode.number)"] ?? episode.rating
     }
 
+    var ratedEpisodeCount: Int { episodeRatings.count }
+
     // MARK: Loading
 
     /// Call from the page's `.task`. Loading runs in a task the model owns, so pushing the stream picker
