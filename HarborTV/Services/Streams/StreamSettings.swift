@@ -37,7 +37,7 @@ struct StreamCustomFilter: Codable, Hashable, Identifiable, Sendable {
         if !resolution.isEmpty && !resolution.contains(facts.resolution) { return false }
         if !source.isEmpty && !source.contains(facts.source) { return false }
         if !codec.isEmpty && !codec.contains(facts.videoCodec) { return false }
-        if !audio.isEmpty && !audio.contains(facts.audio.codec) { return false }
+        if !audio.isEmpty && !audio.contains(facts.audio.codec) && facts.audio.carrier.map(audio.contains) != true { return false }
         if requireHDR && facts.hdr == nil { return false }
         if cachedOnly && !facts.cached.values.contains(true) { return false }
         if let minSeeders, minSeeders > 0, (facts.seeders ?? -1) < minSeeders { return false }
@@ -135,6 +135,10 @@ extension SettingKey where Value == Bool {
     static let streamTorrentsDisabled = SettingKey("streams.torrentsDisabled", default: false)
     /// Hide streams that do not start instantly (torrents no debrid service holds).
     static let streamCachedOnly = SettingKey("streams.cachedOnly", default: false)
+    /// Leave out films recorded or copied in a cinema (CAM, telesync, telecine, screener).
+    static let streamHideCinemaRecordings = SettingKey("streams.hideCinemaRecordings", default: true)
+    /// HDR counts in a stream's favour when Harbor ranks by quality.
+    static let streamPreferHDR = SettingKey("streams.preferHDR", default: true)
 }
 
 extension SettingKey where Value == Int {
@@ -145,6 +149,8 @@ extension SettingKey where Value == Int {
 extension SettingKey where Value == Double {
     /// Connection speed budget; 0 = no limit. Streams whose bitrate exceeds it are scored down.
     static let streamBandwidthMbps = SettingKey("streams.bandwidthMbps", default: 0.0)
+    /// Largest file listed, in GB; 0 = no limit.
+    static let streamMaxSizeGB = SettingKey("streams.maxSizeGB", default: 0.0)
 }
 
 extension SettingKey where Value == [StreamPriorityEntry] {
@@ -180,6 +186,10 @@ struct StreamPreferences: Sendable {
     var maxResolution: StreamResolution?
     /// Only streams that start instantly (direct links and debrid-cached torrents).
     var cachedOnly = false
+    var hideCinemaRecordings = true
+    var preferHDR = true
+    /// Bytes; nil = no limit.
+    var maxSize: Int64?
     var seasonPacks: StreamSeasonPackMode = .allow
     var priority: [StreamPriorityEntry] = []
     var addonTimeout: TimeInterval = 30
@@ -211,6 +221,10 @@ struct StreamPreferences: Sendable {
         // A ceiling below the floor would hide everything; the floor wins.
         if let low = p.minResolution, let high = p.maxResolution, low.rank > high.rank { p.maxResolution = nil }
         p.cachedOnly = settings[.streamCachedOnly]
+        p.hideCinemaRecordings = settings[.streamHideCinemaRecordings]
+        p.preferHDR = settings[.streamPreferHDR]
+        let largest = settings[.streamMaxSizeGB]
+        p.maxSize = largest > 0 ? Int64(largest * 1_073_741_824) : nil
         p.seasonPacks = settings[.streamSeasonPacks]
         p.priority = settings[.streamPriority]
         p.addonTimeout = TimeInterval(max(8, min(120, settings[.streamAddonTimeoutSec])))

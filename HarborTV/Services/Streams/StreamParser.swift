@@ -120,6 +120,8 @@ enum StreamParser {
 
 enum StreamParserAudio {
     private static let codecs: [(StreamRx, StreamAudioCodec)] = [
+        // First: "TrueHD Atmos" is Atmos, and TrueHD is only what carries it.
+        (.i(#"\bAtmos\b"#), .atmos),
         (.i(#"\bTrueHD\b"#), .trueHD),
         (.i(#"\bDTS-HD\.?MA\b|\bDTS\.?HD\.?MA\b"#), .dtsHDMA),
         (.i(#"\bDTS\b"#), .dts),
@@ -128,14 +130,15 @@ enum StreamParserAudio {
         (.i(#"\bAAC\b"#), .aac),
         (.i(#"\bFLAC\b"#), .flac),
         (.i(#"\bOpus\b"#), .opus),
-        (.i(#"\bAtmos\b"#), .atmos),
     ]
     private static let channels = StreamRx(#"\b(7\.1|5\.1|6\.1|2\.1|2\.0)\b"#)
     private static let bitDepth = StreamRx.i(#"\b(8|10|12)\s*bit\b"#)
 
     static func parse(_ text: String, _ ptt: StreamTitleFacts) -> StreamAudioInfo {
         var info = StreamAudioInfo()
-        info.codec = codecs.first { $0.0.test(text) }?.1 ?? .other
+        let named = codecs.filter { $0.0.test(text) }.map(\.1)
+        info.codec = named.first ?? .other
+        if info.codec == .atmos { info.carrier = named.first { $0 == .trueHD || $0 == .ddPlus } }
         if let label = channels.first(text)?[1] {
             info.channels = speakers(label)
         } else if let value = ptt.channels {
@@ -227,8 +230,8 @@ enum StreamFilenameLine {
 
 enum StreamParserMetadata {
     private static let containerRx = StreamRx.i(#"\.(mkv|mp4|m4v|avi|webm|mov|ts|wmv)\b"#)
-    // Accepts thousands separators ("1,024 MB", European "1.234,56 GB") and comma decimals ("2,91Gb").
-    private static let sizePattern = #"((?<!\d)\d{1,3}(?:\.\d{3})+,\d{1,2}|(?<!\d)\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+|,\d{1,2})?)\s*(GB|MB|TB|GiB|MiB|TiB)\b"#
+    // Accepts thousands separators ("1,024 MB", European "1.234,56 GB", non-breaking spaces) and comma decimals ("2,91Gb").
+    private static let sizePattern = #"((?<!\d)\d{1,3}(?:[\x{00a0}\x{202f}]\d{3})+(?:[.,]\d{1,2})?|(?<!\d)\d{1,3}(?:\.\d{3})+,\d{1,2}|(?<!\d)\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+|,\d{1,2})?)\s*(GB|MB|TB|GiB|MiB|TiB)\b"#
     private static let sizeRx = StreamRx.i(sizePattern)
     // The addon's own size field ("💾 1.07 GB") beats a rounded size inside the release name.
     private static let markedSizeRx = StreamRx.i("💾\\s*" + sizePattern)
@@ -272,7 +275,9 @@ enum StreamParserMetadata {
         return nil
     }
 
-    private static func sizeNumber(_ raw: String) -> Double? {
+    private static func sizeNumber(_ text: String) -> Double? {
+        let raw = text.filter { $0 != "\u{00a0}" && $0 != "\u{202f}" }
+        if raw.count != text.count { return Double(raw.replacingOccurrences(of: ",", with: ".")) }
         if raw.contains("."), let comma = raw.firstIndex(of: ","), let dot = raw.firstIndex(of: "."), comma > dot {
             return Double(raw.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: "."))
         }

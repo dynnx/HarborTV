@@ -37,11 +37,11 @@ extension PlayerSession {
         if active != activeSkip {
             activeSkip = active
             skipPromptArmed = active != nil
-            skipArmedUntil = now.addingTimeInterval(8)
+            skipArmedUntil = now.addingTimeInterval(skipButtonTime)
             if let active, position > 0, !autoSkipped.contains(active), wantsAutoSkip(active.kind) {
                 autoSkipped.insert(active)
                 show(notice: active.playerLabel.replacingOccurrences(of: "Skip", with: "Skipped"))
-                skipActiveSegment()
+                skipActiveSegment(byItself: true)
             }
         } else if skipPromptArmed, now >= skipArmedUntil {
             skipPromptArmed = false
@@ -61,19 +61,21 @@ extension PlayerSession {
     func armSkipPrompt() {
         guard activeSkip != nil else { return }
         skipPromptArmed = true
-        skipArmedUntil = Date().addingTimeInterval(8)
+        skipArmedUntil = Date().addingTimeInterval(skipButtonTime)
     }
 
-    func skipActiveSegment() {
+    private var skipButtonTime: Double { Double(max(3, AppSettings.shared[.playerSkipButtonSeconds])) }
+
+    func skipActiveSegment(byItself: Bool = false) {
         guard let segment = activeSkip, let engine else { return }
         let duration = state.duration
         activeSkip = nil
         skipPromptArmed = false
         if (segment.kind == .outro || segment.kind == .preview), duration > 0, segment.end >= duration - PlayerSession.outroEndTolerance {
             // Credits that run to the end: skipping them means the next episode, or the end of the film.
-            if let next = nextRequest, sleepOption != .endOfItem {
+            if let next = nextRequest, sleepOption != .endOfItem, !(byItself && asksStillWatching) {
                 report(forceFinished: true)
-                replace(with: next)
+                if byItself { advanceAutomatically(to: next) } else { replace(with: next) }
             } else {
                 engine.seek(to: max(0, duration - 1), exact: false)
             }
@@ -123,7 +125,8 @@ extension PlayerSession {
         }
         guard !upNextCancelled else { return }
         let autoplay = AppSettings.shared[.playerAutoplayNext]
-        let card = PlayerUpNext(request: next, secondsLeft: autoplay ? max(0, Int(remaining.rounded(.up))) : nil)
+        let asks = autoplay && asksStillWatching
+        let card = PlayerUpNext(request: next, secondsLeft: autoplay && !asks ? max(0, Int(remaining.rounded(.up))) : nil, asksStillWatching: asks)
         if card != upNext { upNext = card }
     }
 

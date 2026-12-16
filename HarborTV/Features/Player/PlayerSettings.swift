@@ -24,11 +24,23 @@ extension SettingKey where Value == Bool {
     /// Move on to the next stream by itself when one fails to load.
     static let playerAutoNextStream = SettingKey("player.autoNextStream", default: true)
     static let playerShowClock = SettingKey("player.showClock", default: true)
+    /// Lift the subtitles while the controls are on screen.
+    static let playerSubtitlesAboveControls = SettingKey("player.subtitlesAboveControls", default: true)
+    /// Offer a Skip button during intros, recaps and credits.
+    static let playerShowSkipButton = SettingKey("player.showSkipButton", default: true)
 }
 
 extension SettingKey where Value == Int {
     /// Seconds a left or right press seeks.
     static let playerSeekStep = SettingKey("player.seekStep", default: 10)
+    /// The same for a left press; 0 uses `playerSeekStep`.
+    static let playerSeekBackStep = SettingKey("player.seekBackStep", default: 0)
+    /// How long the Skip button stays.
+    static let playerSkipButtonSeconds = SettingKey("player.skipButtonSeconds", default: 8)
+    /// Ask whether anybody is still watching after this many episodes without a touch of the remote. 0 never asks.
+    static let playerStillWatchingAfter = SettingKey("player.stillWatchingAfter", default: 0)
+    /// The viewer's own sleep timer, in minutes.
+    static let playerSleepCustomMinutes = SettingKey("player.sleepCustomMinutes", default: 20)
     /// Percent of a title that counts as watched.
     static let playerWatchedThreshold = SettingKey("player.watchedThreshold", default: 85)
     static let playerAnimeWatchedThreshold = SettingKey("player.animeWatchedThreshold", default: 85)
@@ -42,10 +54,16 @@ extension SettingKey where Value == Double {
     static let playerDefaultSpeed = SettingKey("player.defaultSpeed", default: 1.0)
     /// Speed while Play/Pause is held down. 0 turns the gesture off.
     static let playerHoldSpeed = SettingKey("player.holdSpeed", default: 2.0)
+    /// Seconds one press moves the subtitles in the player.
+    static let playerSubtitleDelayStep = SettingKey("player.subtitleDelayStep", default: 0.1)
 }
 
 extension SettingKey where Value == PlayerHDRMode {
     static let playerHDRMode = SettingKey("player.hdrMode", default: PlayerHDRMode.auto)
+}
+
+extension SettingKey where Value == PlayerToneMapping {
+    static let playerToneMapping = SettingKey("player.toneMapping", default: PlayerToneMapping.auto)
 }
 
 extension SettingKey where Value == PlayerBufferSize {
@@ -78,20 +96,32 @@ extension SettingKey where Value == [PlayerShowPrefs] {
 }
 
 enum PlayerSettingsOptions {
-    static let seekSteps = [5, 10, 15, 30]
+    static let seekSteps = [5, 10, 15, 30, 60]
     static let watchedThresholds = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]
     static let nextEpisodeLeads = [-1, 0, 15, 30, 45, 60, 90]
+    /// Waits for a stream that has not started yet; 0 is off.
     static let stallWaits = [0, 10, 20, 30, 45, 60]
-    static let speeds: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+    /// 0 is off.
+    static let stallSwitchWaits = [0, 10, 15, 20, 30, 45, 60]
+    static let skipButtonTimes = [5, 8, 10, 15, 30]
+    static let stillWatchingCounts = [0, 2, 3, 4, 5]
+    static let subtitleDelaySteps: [Double] = [0.05, 0.1, 0.25, 0.5, 1]
+    static let speeds: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
     static let subtitleSizes: [Double] = [20, 24, 28, 32, 36, 40, 48, 56]
     /// 0 is off.
-    static let holdSpeeds: [Double] = [0, 1.5, 2, 3]
+    static let holdSpeeds: [Double] = [0, 1.5, 2, 2.5, 3]
     static let subtitleColors: [(hex: String, name: String)] = [
         ("#FFFFFF", "White"), ("#FFE94A", "Yellow"), ("#7CF2FF", "Cyan"), ("#8CFF8C", "Green"), ("#C8C8C8", "Grey"),
     ]
     static let subtitleBorderSizes: [Double] = [0, 1, 2, 3, 4]
     /// Percent of the picture height between the subtitles and the bottom edge.
     static let subtitleMargins: [Double] = [2, 5, 8, 10, 12, 14, 18, 25, 35, 50]
+
+    static func seekStep(_ direction: Int) -> Double {
+        let settings = AppSettings.shared
+        let back = settings[.playerSeekBackStep]
+        return Double(direction < 0 && back > 0 ? back : settings[.playerSeekStep])
+    }
 
     /// Seconds before the end that count as the closing stretch (skip-pill-container.tsx `nextEpisodeLead`).
     static func nextEpisodeLead(setting: Int, duration: Double) -> Double {

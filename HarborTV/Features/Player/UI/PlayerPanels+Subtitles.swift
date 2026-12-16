@@ -13,7 +13,7 @@ struct PlayerSubtitlePanel: View {
         let embedded = state.subtitleTracks.filter { !$0.isExternal }
         let activeOffer = session.activeSubtitleOfferURL
         let off = state.subtitleID == nil && session.loadingSubtitleURL == nil
-        let toSubling = controls.cameFromSubling
+        let toSubling = controls.cameFrom == .subling
 
         PlayerPanelRow(symbol: PlayerPanelKind.subling.symbol, title: "Subling", detail: "Translations, word look-up and subtitles made from the sound",
                        value: controls.subling.isOn ? "On" : "Off", preferred: toSubling, scope: scope) { controls.open(.subling) }
@@ -30,6 +30,7 @@ struct PlayerSubtitlePanel: View {
 
         // A second track needs a first one and something else to show beside it.
         let secondID = state.secondarySubtitleID
+        let placement = AppSettings.shared[.playerSecondSubtitlePlacement]
         let seconds = state.subtitleTracks.filter { $0.id != state.subtitleID }
         if secondID != nil || (state.subtitleID != nil && !seconds.isEmpty) {
             PlayerPanelHeader(title: "Second subtitle")
@@ -40,13 +41,17 @@ struct PlayerSubtitlePanel: View {
                     session.selectSecondarySubtitle(track)
                 }
             }
-            PlayerPanelNote(text: "The second subtitle is shown along the top of the picture.")
+            PlayerPanelRow(title: "Where it sits", value: placement.label, scope: scope) {
+                session.setSecondSubtitlePlacement(placement == .top ? .above : .top)
+            }
         }
 
         PlayerPanelHeader(title: "Adjust")
+        let delayStep = AppSettings.shared[.playerSubtitleDelayStep]
         PlayerStepperRow(title: "Delay", value: PlayerTimeFormat.signedSeconds(session.subtitleDelay),
                          onReset: session.subtitleDelay == 0 ? nil : { session.resetSubtitleDelay() },
-                         onMinus: { session.adjustSubtitleDelay(by: -0.1) }, onPlus: { session.adjustSubtitleDelay(by: 0.1) })
+                         onMinus: { session.adjustSubtitleDelay(by: -delayStep) }, onPlus: { session.adjustSubtitleDelay(by: delayStep) })
+        PlayerPanelRow(title: "Delay step", detail: "How far one press moves them", value: String(format: "%g s", delayStep), scope: scope) { cycleDelayStep() }
         PlayerStepperRow(title: "Size", value: String(format: "%.0f%%", session.subtitleStyle.fontSize / 32 * 100),
                          onMinus: { session.stepSubtitleSize(-1) }, onPlus: { session.stepSubtitleSize(1) })
         PlayerPanelRow(title: "Style", value: presetName, scope: scope) { cyclePreset() }
@@ -112,6 +117,12 @@ struct PlayerSubtitlePanel: View {
         let current = presets.firstIndex { $0.name == presetName } ?? -1
         let next = presets[(current + 1) % presets.count]
         session.updateSubtitleStyle { next.apply(&$0) }
+    }
+
+    private func cycleDelayStep() {
+        let steps = PlayerSettingsOptions.subtitleDelaySteps
+        let index = steps.firstIndex { abs($0 - AppSettings.shared[.playerSubtitleDelayStep]) < 0.001 } ?? 0
+        AppSettings.shared[.playerSubtitleDelayStep] = steps[(index + 1) % steps.count]
     }
 
     private func cycleOverride() {

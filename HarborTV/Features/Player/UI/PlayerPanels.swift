@@ -55,7 +55,8 @@ struct PlayerPanelHost: View {
         case .streams: PlayerStreamsPanel(session: session, scope: scope)
         case .episodes: PlayerEpisodesPanel(session: session, scope: scope)
         case .channels: PlayerChannelsPanel(session: session, scope: scope)
-        case .video: PlayerVideoPanel(session: session, scope: scope)
+        case .video: PlayerVideoPanel(controls: controls, scope: scope)
+        case .picture: PlayerPicturePanel(session: session, scope: scope)
         case .info: PlayerInfoPanel(session: session, scope: scope)
         case .sleep: PlayerSleepPanel(session: session, scope: scope)
         case .record: EmptyView()
@@ -156,6 +157,7 @@ struct PlayerAudioPanel: View {
                 session.selectAudio(track)
             }
         }
+        PlayerSoundRows(session: session, scope: scope)
     }
 }
 
@@ -172,6 +174,8 @@ struct PlayerSpeedPanel: View {
                 session.setSpeed(speed)
             }
         }
+        PlayerStepperRow(title: "Fine tune", value: String(format: "%g×", session.speed),
+                         onMinus: { session.nudgeSpeed(-1) }, onPlus: { session.nudgeSpeed(1) })
         if session.isSeekable {
             PlayerPanelHeader(title: "A/B loop")
             PlayerPanelRow(symbol: "a.circle", title: "Set loop start (A)", detail: "Marks where playback is now",
@@ -241,14 +245,19 @@ struct PlayerChannelsPanel: View {
 // MARK: - Video
 
 struct PlayerVideoPanel: View {
-    let session: PlayerSession
+    let controls: PlayerControls
     let scope: Namespace.ID
 
+    private var session: PlayerSession { controls.session }
+
     var body: some View {
+        let toPicture = controls.cameFrom == .picture
         PlayerPiPRows(session: session, scope: scope)
+        PlayerPanelRow(symbol: PlayerPanelKind.picture.symbol, title: "Picture", detail: "Brightness, color, sharpness and smart picture",
+                       value: session.pictureSummary, preferred: toPicture, scope: scope) { controls.open(.picture) }
         PlayerPanelHeader(title: "Picture size")
         ForEach(PlayerAspectMode.allCases) { mode in
-            PlayerPanelRow(title: mode.label, checked: session.aspect == mode, preferred: session.aspect == mode, scope: scope) {
+            PlayerPanelRow(title: mode.label, checked: session.aspect == mode, preferred: session.aspect == mode && !toPicture, scope: scope) {
                 session.setAspect(mode)
             }
         }
@@ -269,37 +278,6 @@ struct PlayerVideoPanel: View {
         switch mode {
         case .auto: return PlayerDisplay.supportsHDR ? "This display supports HDR: HDR video is passed through" : "This display is SDR: HDR video is tone mapped"
         case .sdr: return "Always convert HDR video to SDR"
-        }
-    }
-}
-
-// MARK: - Sleep
-
-struct PlayerSleepPanel: View {
-    let session: PlayerSession
-    let scope: Namespace.ID
-
-    var body: some View {
-        ForEach(PlayerSleepOption.choices, id: \.self) { option in
-            if option != .endOfItem || !session.isLive {
-                // Every row sits in a timeline so the running one can count down without changing identity (and losing focus).
-                TimelineView(.periodic(from: .now, by: 10)) { context in
-                    let current = session.sleepOption == option
-                    PlayerPanelRow(title: option.label, value: current ? remaining(option, at: context.date) : nil,
-                                   checked: current, preferred: current, scope: scope) {
-                        session.setSleep(option)
-                    }
-                }
-            }
-        }
-        PlayerPanelNote(text: "Playback pauses when the timer runs out. The player stays open.")
-    }
-
-    private func remaining(_ option: PlayerSleepOption, at date: Date) -> String? {
-        switch option {
-        case .off: return nil
-        case .minutes: return session.sleepRemainingLabel(at: date)
-        case .endOfItem: return "Pauses at the end"
         }
     }
 }

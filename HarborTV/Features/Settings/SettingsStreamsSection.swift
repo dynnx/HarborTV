@@ -38,6 +38,8 @@ enum SettingsStreamLabels {
     static let countdowns = [0, 1, 2, 3, 5, 10]
 
     static let timeouts = [15, 30, 45, 60, 90]
+    /// GB, 0 for no limit.
+    static let sizes: [Double] = [0, 2, 4, 8, 15, 25, 40, 60, 80, 100]
     static let bandwidths: [Double] = [0, 5, 10, 15, 25, 40, 60, 100, 250]
 }
 
@@ -51,6 +53,10 @@ struct SettingsStreamsSection: View {
     }
     private var bandwidthOptions: [Double] {
         Array(Set(SettingsStreamLabels.bandwidths + [max(0, settings[.streamBandwidthMbps])])).sorted()
+    }
+
+    private var sizeOptions: [Double] {
+        Array(Set(SettingsStreamLabels.sizes + [max(0, settings[.streamMaxSizeGB])])).sorted()
     }
 
     private var countdownOptions: [Int] {
@@ -86,6 +92,9 @@ struct SettingsStreamsSection: View {
             PickerRow(symbol: "line.3.horizontal.decrease.circle", title: "Wrong-title filter",
                       detail: "Strict drops results whose title, year or episode does not match. Balanced only drops fakes and trailers.",
                       options: StreamFilterLevel.allCases, selection: settings.binding(.streamFilterLevel), label: SettingsStreamLabels.filter)
+            ToggleRow(symbol: "film.stack", title: "Hide cinema recordings",
+                      detail: "Leaves out films that were filmed or copied in a cinema",
+                      isOn: settings.binding(.streamHideCinemaRecordings))
             PickerRow(symbol: "arrow.up.arrow.down", title: "Order",
                       detail: "By addon keeps each addon's own order. Best first ranks every result by quality.",
                       options: [StreamSortMode.addon, .harbor], selection: settings.binding(.streamSort), label: SettingsStreamLabels.sort)
@@ -96,6 +105,8 @@ struct SettingsStreamsSection: View {
                       isOn: settings.binding(.streamRequirePreferredLanguage))
             ToggleRow(symbol: "nosign", title: "Never play torrents", isOn: settings.binding(.streamTorrentsDisabled))
 
+            SettingsNote("Everything a rule leaves out is listed at the end of a title's streams, with the reason.")
+
             SettingsHeading("Quality")
             PickerRow(symbol: "arrow.down.to.line", title: "Minimum quality", detail: "Hides lower resolutions",
                       options: SettingsStreamLabels.minQualities,
@@ -103,6 +114,11 @@ struct SettingsStreamsSection: View {
             PickerRow(symbol: "arrow.up.to.line", title: "Maximum quality", detail: "Hides higher resolutions",
                       options: SettingsStreamLabels.maxQualities,
                       selection: qualityBinding(.streamMaxQuality, other: .streamMinQuality, isFloor: false)) { $0.isEmpty ? "No limit" : $0 }
+            PickerRow(symbol: "internaldrive", title: "Largest file", detail: "Hides bigger files. Season packs are not counted, because only one episode plays.",
+                      options: sizeOptions, selection: settings.binding(.streamMaxSizeGB)) { $0 <= 0 ? "Any size" : "\($0.formatted()) GB" }
+            ToggleRow(symbol: "sun.max", title: "Prefer HDR",
+                      detail: "Puts HDR above SDR of the same resolution. Counts when the order is Best first.",
+                      isOn: settings.binding(.streamPreferHDR))
             ToggleRow(symbol: "bolt.fill", title: "Cached and direct only",
                       detail: "Hides torrents that no debrid service has ready",
                       isOn: settings.binding(.streamCachedOnly))

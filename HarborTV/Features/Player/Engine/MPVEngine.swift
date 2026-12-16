@@ -33,6 +33,9 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
     /// Software-rendered frames for picture in picture (MPVEngine+FrameOutput.swift).
     let frameOutput = MPVFrameOutput()
 
+    /// What smart picture changed (MPVEngine+Picture.swift).
+    let pictureMemory = MPVPictureMemory()
+
     /// Runs `body` on the command queue with the live handle; dropped once shutdown has begun.
     func performOnCore(_ body: @escaping (OpaquePointer) -> Void) { core.perform(body) }
 
@@ -103,6 +106,8 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
         opt("audio-channels", config.stereoDownmix ? "stereo" : "auto")
         if config.audioPassthrough && !config.stereoDownmix { opt("audio-spdif", "ac3,eac3") }
         opt("audio-client-name", "Harbor")
+        // The Audio panel can make a quiet film louder.
+        opt("volume-max", "150")
         #if DEBUG
         if let ao = ProcessInfo.processInfo.environment["HARBOR_MPV_AO"] { opt("ao", ao) }
         // `HARBOR_SILENT=1`: for tests on a Mac that somebody is using.
@@ -122,7 +127,7 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
             opt("target-colorspace-hint", "yes")
         } else {
             opt("target-colorspace-hint", "no")
-            opt("tone-mapping", "spline")
+            opt("tone-mapping", config.toneMapping.mpvName)
             opt("gamut-mapping-mode", "perceptual")
             opt("hdr-compute-peak", "yes")
             opt("hdr-contrast-recovery", "0.30")
@@ -266,7 +271,7 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
     }
 
     func setSpeed(_ speed: Double) { setProperty("speed", String(format: "%.2f", Swift.min(4, Swift.max(0.25, speed)))) }
-    func setVolume(_ volume: Double) { setProperty("volume", String(format: "%.0f", Swift.min(130, Swift.max(0, volume)))) }
+    func setVolume(_ volume: Double) { setProperty("volume", String(format: "%.0f", Swift.min(150, Swift.max(0, volume)))) }
     func setMuted(_ muted: Bool) { setProperty("mute", muted ? "yes" : "no") }
 
     // MARK: Tracks

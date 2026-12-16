@@ -91,16 +91,12 @@ extension PlayerSession {
                 autoloadExternalSubtitle()
             }
         }
-        // A reload clears the second subtitle; put the viewer's choice back.
-        if let second = manualSecondarySubtitle?.find(in: tracks, kind: .sub) {
-            engine.selectSecondarySubtitle(second.id)
-        }
     }
 
     private func activate(_ track: PlayerTrack) {
         engine?.selectSubtitle(track.id)
         styledForSubtitleID = track.id
-        engine?.applySubtitleStyle(subtitleStyle, styledTrack: track.isStyledSubtitle)
+        engine?.applySubtitleStyle(drawnSubtitleStyle, styledTrack: track.isStyledSubtitle)
     }
 
     private func add(_ offer: SubtitleOffer) {
@@ -150,7 +146,7 @@ extension PlayerSession {
         guard state.subtitleID != styledForSubtitleID else { return }
         styledForSubtitleID = state.subtitleID
         let track = state.subtitleTracks.first { $0.id == state.subtitleID }
-        engine?.applySubtitleStyle(subtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
+        engine?.applySubtitleStyle(drawnSubtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
     }
 
     // MARK: Viewer choices
@@ -198,10 +194,13 @@ extension PlayerSession {
         }
     }
 
-    /// Shows a second subtitle track along the top of the picture; nil turns it off.
+    /// Shows a second subtitle track with the first one; nil turns it off. A reload clears it, and
+    /// `followSecondSubtitle` then puts the viewer's choice back.
     func selectSecondarySubtitle(_ track: PlayerTrack?) {
         engine?.selectSecondarySubtitle(track?.id)
-        manualSecondarySubtitle = track.flatMap { $0.isExternal ? nil : PlayerTrackKey($0) }
+        secondSubtitleSettled = true
+        pendingSecondSubtitleURL = nil
+        secondSubtitleChoice = track.map { $0.isExternal ? .language(PlayerLanguage.normalize($0.lang)) : .embedded(PlayerTrackKey($0)) } ?? .off
     }
 
     /// The offer whose subtitle is on screen now, if any.
@@ -224,7 +223,25 @@ extension PlayerSession {
         change(&subtitleStyle)
         AppSettings.shared[.playerSubtitleStyle] = subtitleStyle
         let track = state.subtitleTracks.first { $0.id == state.subtitleID }
-        engine?.applySubtitleStyle(subtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
+        engine?.applySubtitleStyle(drawnSubtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
+        applySecondSubtitlePlacement()
+    }
+
+    /// The style as drawn now: lifted while the controls cover the bottom of the picture.
+    var drawnSubtitleStyle: PlayerSubtitleStyle {
+        guard controlsCoverSubtitles, AppSettings.shared[.playerSubtitlesAboveControls] else { return subtitleStyle }
+        var lifted = subtitleStyle
+        lifted.marginY = max(lifted.marginY, 27)
+        return lifted
+    }
+
+    func setControlsUp(_ up: Bool) {
+        guard controlsCoverSubtitles != up else { return }
+        controlsCoverSubtitles = up
+        guard AppSettings.shared[.playerSubtitlesAboveControls], let engine else { return }
+        let track = state.subtitleTracks.first { $0.id == state.subtitleID }
+        engine.applySubtitleStyle(drawnSubtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
+        applySecondSubtitlePlacement()
     }
 
     /// One step up or down Harbor's subtitle size ladder.
@@ -241,6 +258,11 @@ extension PlayerSession {
         speed = value
         // While Play/Pause is held the boost owns the engine's speed; the new value applies on release.
         if boostSpeed == nil { engine?.setSpeed(value) }
+    }
+
+    /// One small step between the ready-made speeds.
+    func nudgeSpeed(_ direction: Int) {
+        setSpeed(min(3, max(0.25, ((speed + Double(direction) * 0.05) * 100).rounded() / 100)))
     }
 
     /// Hold-to-speed: plays at the `playerHoldSpeed` setting until `endSpeedBoost()`. False when there is
