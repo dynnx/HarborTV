@@ -131,6 +131,7 @@ final class PlayerSession {
     @ObservationIgnored var secondSubtitleChoice: PlayerSecondSubtitle?
     @ObservationIgnored var secondSubtitleSettled = false
     @ObservationIgnored var pendingSecondSubtitleURL: String?
+    @ObservationIgnored var controlsCoverSubtitles = false
     @ObservationIgnored var wantsExternalSubtitle = false
     @ObservationIgnored var fileLoaded = false
     @ObservationIgnored var styledForSubtitleID: Int?
@@ -197,12 +198,13 @@ final class PlayerSession {
         config.stereoDownmix = settings[.playerStereoDownmix]
         config.quality = settings[.playerVideoQuality]
         config.buffer = settings[.playerBufferSize]
+        config.toneMapping = settings[.playerToneMapping]
         engine.onEvent = { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
         }
         self.engine = engine
         engine.start(config)
-        engine.applySubtitleStyle(subtitleStyle, styledTrack: false)
+        engine.applySubtitleStyle(drawnSubtitleStyle, styledTrack: false)
         engine.setAspect(aspect)
         if deinterlace { engine.setDeinterlace(true) }
         if speed != 1 { engine.setSpeed(speed) }

@@ -33,7 +33,7 @@ extension PlayerSession {
         case .above:
             // Room for two lines of the first subtitle: a line is about 5.5 percent of the picture at normal size.
             let lines = 11 * subtitleStyle.fontSize / 32
-            engine.setSecondSubtitlePosition(max(0, 100 - subtitleStyle.marginY - lines))
+            engine.setSecondSubtitlePosition(max(0, 100 - drawnSubtitleStyle.marginY - lines))
         }
     }
 

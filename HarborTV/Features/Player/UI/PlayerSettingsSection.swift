@@ -77,6 +77,8 @@ struct PlayerSettingsSection: View {
                       options: PlayerSettingsOptions.subtitleBorderSizes, selection: style(\.borderSize)) { $0 <= 0 ? "None" : String(format: "%g", $0) }
             PickerRow(symbol: "arrow.up.and.down", title: "Subtitle position", detail: "How far above the bottom edge subtitles sit",
                       options: PlayerSettingsOptions.subtitleMargins, selection: style(\.marginY)) { String(format: "%g%% from the bottom", $0) }
+            ToggleRow(symbol: "arrow.up.to.line", title: "Move subtitles above the controls", detail: "Lifts them while the player's controls are on screen",
+                      isOn: settings.binding(.playerSubtitlesAboveControls))
             PickerRow(symbol: "wand.and.stars", title: "Styled (ASS) subtitles",
                       options: PlayerSubtitleStyle.ASSOverride.allCases, selection: style(\.assOverride)) { $0.label }
             PickerRow(symbol: "slider.horizontal.below.rectangle", title: "Subtitle delay step", detail: "How far one press moves the subtitles in the player",
@@ -92,6 +94,8 @@ struct PlayerSettingsSection: View {
             ToggleRow(symbol: "cpu", title: "Hardware decoding", detail: "Turn off only if a video shows artefacts", isOn: settings.binding(.playerHardwareDecoding))
             PickerRow(symbol: "sun.max", title: "HDR", detail: PlayerDisplay.supportsHDR ? "This display supports HDR" : "This display is showing SDR",
                       options: PlayerHDRMode.allCases, selection: settings.binding(.playerHDRMode)) { $0.label }
+            PickerRow(symbol: "circle.lefthalf.filled", title: "HDR on a normal screen", detail: "How bright highlights are fitted into SDR. Applies from the next video.",
+                      options: PlayerToneMapping.allCases, selection: settings.binding(.playerToneMapping)) { $0.label }
             ToggleRow(symbol: "tv", title: "Match frame rate and dynamic range",
                       detail: "Needs Match Content turned on in the Apple TV's Video and Audio settings", isOn: settings.binding(.playerMatchDisplay))
             PickerRow(symbol: "aspectratio", title: "Default picture fit", detail: "How video fills the screen when playback starts",

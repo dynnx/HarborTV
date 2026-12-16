@@ -24,6 +24,8 @@ extension SettingKey where Value == Bool {
     /// Move on to the next stream by itself when one fails to load.
     static let playerAutoNextStream = SettingKey("player.autoNextStream", default: true)
     static let playerShowClock = SettingKey("player.showClock", default: true)
+    /// Lift the subtitles while the controls are on screen.
+    static let playerSubtitlesAboveControls = SettingKey("player.subtitlesAboveControls", default: true)
     /// Offer a Skip button during intros, recaps and credits.
     static let playerShowSkipButton = SettingKey("player.showSkipButton", default: true)
 }
@@ -58,6 +60,10 @@ extension SettingKey where Value == Double {
 
 extension SettingKey where Value == PlayerHDRMode {
     static let playerHDRMode = SettingKey("player.hdrMode", default: PlayerHDRMode.auto)
+}
+
+extension SettingKey where Value == PlayerToneMapping {
+    static let playerToneMapping = SettingKey("player.toneMapping", default: PlayerToneMapping.auto)
 }
 
 extension SettingKey where Value == PlayerBufferSize {

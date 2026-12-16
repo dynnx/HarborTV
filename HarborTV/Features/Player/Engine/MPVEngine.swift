@@ -127,7 +127,7 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
             opt("target-colorspace-hint", "yes")
         } else {
             opt("target-colorspace-hint", "no")
-            opt("tone-mapping", "spline")
+            opt("tone-mapping", config.toneMapping.mpvName)
             opt("gamut-mapping-mode", "perceptual")
             opt("hdr-compute-peak", "yes")
             opt("hdr-contrast-recovery", "0.30")

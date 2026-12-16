@@ -96,6 +96,31 @@ enum PlayerHDRMode: String, Codable, CaseIterable, Identifiable {
     var label: String { self == .auto ? "Automatic" : "Tone map to SDR" }
 }
 
+/// How HDR highlights are fitted into a screen that shows SDR (the desktop's tone-mapping curves).
+enum PlayerToneMapping: String, Codable, CaseIterable, Identifiable {
+    case auto, bt2390, bt2446a, hable, mobius, reinhard, clip
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .auto: return "Automatic"
+        case .bt2390: return "Reference"
+        case .bt2446a: return "Broadcast"
+        case .hable: return "Filmic"
+        case .mobius: return "Balanced"
+        case .reinhard: return "Soft"
+        case .clip: return "Cut off highlights"
+        }
+    }
+    var mpvName: String {
+        switch self {
+        case .auto: return "spline"
+        case .bt2390: return "bt.2390"
+        case .bt2446a: return "bt.2446a"
+        default: return rawValue
+        }
+    }
+}
+
 enum PlayerVideoQuality: String, Codable, CaseIterable, Identifiable {
     case balanced, performance, quality
     var id: String { rawValue }
@@ -223,6 +248,7 @@ struct PlayerEngineConfig {
     var hardwareDecoding = true
     /// Pass HDR through to the display instead of tone mapping it.
     var hdrOutput = false
+    var toneMapping: PlayerToneMapping = .auto
     var audioPassthrough = false
     var stereoDownmix = false
     var quality: PlayerVideoQuality = .balanced

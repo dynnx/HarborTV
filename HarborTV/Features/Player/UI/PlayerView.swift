@@ -123,6 +123,9 @@ struct PlayerScreen: View {
         #endif
         // The controls stay longer on a paused picture; start over with the right time.
         .onChange(of: session.state.paused) { controls.noteActivity() }
+        .onChange(of: controls.mode, initial: true) { _, mode in
+            session.setControlsUp(mode == .transport || mode == .menu)
+        }
         .onChange(of: session.phase) { _, phase in
             // The error screen takes over the remote; a panel left open underneath would fight it for focus.
             if case .failed = phase { controls.dismissPanels() }

@@ -96,7 +96,7 @@ extension PlayerSession {
     private func activate(_ track: PlayerTrack) {
         engine?.selectSubtitle(track.id)
         styledForSubtitleID = track.id
-        engine?.applySubtitleStyle(subtitleStyle, styledTrack: track.isStyledSubtitle)
+        engine?.applySubtitleStyle(drawnSubtitleStyle, styledTrack: track.isStyledSubtitle)
     }
 
     private func add(_ offer: SubtitleOffer) {
@@ -146,7 +146,7 @@ extension PlayerSession {
         guard state.subtitleID != styledForSubtitleID else { return }
         styledForSubtitleID = state.subtitleID
         let track = state.subtitleTracks.first { $0.id == state.subtitleID }
-        engine?.applySubtitleStyle(subtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
+        engine?.applySubtitleStyle(drawnSubtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
     }
 
     // MARK: Viewer choices
@@ -223,7 +223,24 @@ extension PlayerSession {
         change(&subtitleStyle)
         AppSettings.shared[.playerSubtitleStyle] = subtitleStyle
         let track = state.subtitleTracks.first { $0.id == state.subtitleID }
-        engine?.applySubtitleStyle(subtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
+        engine?.applySubtitleStyle(drawnSubtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
+        applySecondSubtitlePlacement()
+    }
+
+    /// The style as drawn now: lifted while the controls cover the bottom of the picture.
+    var drawnSubtitleStyle: PlayerSubtitleStyle {
+        guard controlsCoverSubtitles, AppSettings.shared[.playerSubtitlesAboveControls] else { return subtitleStyle }
+        var lifted = subtitleStyle
+        lifted.marginY = max(lifted.marginY, 27)
+        return lifted
+    }
+
+    func setControlsUp(_ up: Bool) {
+        guard controlsCoverSubtitles != up else { return }
+        controlsCoverSubtitles = up
+        guard AppSettings.shared[.playerSubtitlesAboveControls], let engine else { return }
+        let track = state.subtitleTracks.first { $0.id == state.subtitleID }
+        engine.applySubtitleStyle(drawnSubtitleStyle, styledTrack: track?.isStyledSubtitle ?? false)
         applySecondSubtitlePlacement()
     }
 
