@@ -150,6 +150,16 @@ final class AppSettings {
         if activeProfileID == id { switchProfile(to: profiles[0].id) }
     }
 
+    /// Takes in the profiles of a backup whose values were just written: the same ids are updated, new ones added.
+    func adopt(_ incoming: [Profile]) {
+        for profile in incoming {
+            if let index = profiles.firstIndex(where: { $0.id == profile.id }) { profiles[index] = profile } else { profiles.append(profile) }
+        }
+        persistProfiles()
+        lock.lock(); cache.removeAll(); lock.unlock()
+        revision &+= 1
+    }
+
     private func persistProfiles() {
         if let data = try? JSONEncoder().encode(profiles) { defaults.set(data, forKey: "harbor.profiles") }
     }

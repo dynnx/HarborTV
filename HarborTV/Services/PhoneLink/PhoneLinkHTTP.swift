@@ -89,6 +89,8 @@ struct PhoneLinkHTTPResponse: Sendable {
 enum PhoneLinkHTTPParser {
     static let maxHeaderBytes = 8 * 1024
     static let maxBodyBytes = 64 * 1024
+    /// Routes that take more than that.
+    static let largeBodies = ["/api/restore": 2 * 1024 * 1024]
     static let maxTargetBytes = 2048
     static let maxHeaderCount = 64
 
@@ -155,7 +157,7 @@ enum PhoneLinkHTTPParser {
             guard !raw.isEmpty, raw.utf8.count <= 12, raw.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }), let n = Int(raw) else {
                 return .failure(.text(400, "Malformed Content-Length."))
             }
-            if n > maxBodyBytes { return .failure(.text(413, "Request body is too large.")) }
+            if n > largeBodies[splitTarget(target).0] ?? maxBodyBytes { return .failure(.text(413, "Request body is too large.")) }
             length = n
         } else if method == .post {
             return .failure(.text(411, "POST needs a Content-Length."))

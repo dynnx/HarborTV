@@ -39,6 +39,11 @@ struct SettingsAdvancedSection: View {
             if let note { SettingsOutcomeLine(outcome: note) }
             SettingsNote("Apple TV may empty these caches on its own when storage runs low. Nothing in them is the only copy of anything.")
 
+            SettingsHeading("Backup")
+            SettingsLinkRow(symbol: "externaldrive", title: "Backup and restore", detail: "Keep a copy of your settings, lists and profiles on your phone", value: "") {
+                Route(id: "settings-backup") { SettingsBackupScreen() }
+            }
+
             SettingsHeading("Setup")
             SettingsActionRow(symbol: "sparkles", title: "Replay the welcome setup", detail: "Walk through sign-in, keys and theme again") {
                 replaying = true
@@ -106,7 +111,8 @@ struct SettingsAdvancedSection: View {
         Task {
             await Task.detached(priority: .utility) {
                 DiskCache.http.removeAll()
-                DiskCache.data.removeAll()
+                // These two can be the only copy: read manga chapters, and the library of someone who is not signed in.
+                DiskCache.data.removeAll { $0.hasSuffix("-manga-read") || $0.hasSuffix("-stremio-library.json") }
             }.value
             sizes = await SettingsCacheSizes.measure()
             note = .ok("Data cache cleared.")

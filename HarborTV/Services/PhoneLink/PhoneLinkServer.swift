@@ -246,6 +246,19 @@ final class PhoneLinkServer {
         case (.get, "/api/state"):
             guard authorized(request) else { return Self.needsPairing }
             return .json(stateJSON())
+        case (.post, "/api/backup"):
+            guard authorized(request) else { return Self.needsPairing }
+            guard BackupDesk.shared.isOpen else { return .json(409, PhoneLinkResult.failure("Open Backup in Harbor's settings on your TV first.").json) }
+            guard let data = try? HarborBackup.current(withKeys: BackupDesk.shared.withKeys).encoded() else {
+                return .json(500, PhoneLinkResult.failure("The backup could not be made.").json)
+            }
+            lastResult = .success("Backup sent to your phone")
+            return PhoneLinkHTTPResponse(status: 200, contentType: "application/json; charset=utf-8", body: data)
+        case (.post, "/api/restore"):
+            guard authorized(request) else { return Self.needsPairing }
+            let result = restore(request.body)
+            lastResult = result
+            return .json(result.json)
         case (.post, "/api/install"), (.post, "/api/manga"), (.post, "/api/text"), (.post, "/api/key"), (.post, "/api/playlist"):
             guard authorized(request) else { return Self.needsPairing }
             guard (request.header("content-type") ?? "").lowercased().hasPrefix("application/json") else {
@@ -259,7 +272,8 @@ final class PhoneLinkServer {
             guard run == generation else { return .text(503, "Harbor is not listening.") }
             lastResult = result
             return .json(result.json)
-        case (_, "/"), (_, "/api/pair"), (_, "/api/state"), (_, "/api/install"), (_, "/api/manga"), (_, "/api/text"), (_, "/api/key"), (_, "/api/playlist"):
+        case (_, "/"), (_, "/api/pair"), (_, "/api/state"), (_, "/api/install"), (_, "/api/manga"), (_, "/api/text"), (_, "/api/key"), (_, "/api/playlist"),
+             (_, "/api/backup"), (_, "/api/restore"):
             var response = PhoneLinkHTTPResponse.text(405, "Method not allowed.")
             response.extraHeaders = [("Allow", request.path == "/" || request.path == "/api/state" ? "GET" : "POST")]
             return response
@@ -307,11 +321,20 @@ final class PhoneLinkServer {
     }
 
     private func stateJSON() -> [String: Any] {
-        var out: [String: Any] = ["ok": true]
+        var out: [String: Any] = ["ok": true, "backup": BackupDesk.shared.isOpen]
         if let pendingText {
             out["text"] = ["id": pendingText.id, "prompt": pendingText.prompt, "secure": pendingText.isSecure]
         }
         return out
+    }
+
+    /// Holds a backup from the phone until the viewer confirms it on the TV.
+    private func restore(_ body: Data) -> PhoneLinkResult {
+        guard BackupDesk.shared.isOpen else { return .failure("Open Backup in Harbor's settings on your TV first.") }
+        do {
+            BackupDesk.shared.waiting = try HarborBackup.decode(body)
+            return .success("Now confirm it on your TV.")
+        } catch { return .failure(error.localizedDescription) }
     }
 
     private func perform(_ path: String, _ body: [String: Any]) async -> PhoneLinkResult {

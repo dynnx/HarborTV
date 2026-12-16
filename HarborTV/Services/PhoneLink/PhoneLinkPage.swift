@@ -92,6 +92,14 @@ h3{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
     <span id="link" class="pill on"><span class="dot"></span><span id="linktext">Connected to TV</span></span>
   </header>
 
+  <section id="s-backup" class="hidden">
+    <h2>Backup</h2>
+    <p>Keep a copy of your Apple TV's settings on this phone, or put one back.</p>
+    <div class="actions"><button type="button" id="backup-save">Save a backup</button><button type="button" id="backup-load" class="quiet">Restore one</button></div>
+    <input id="backup-file" class="hidden" type="file" accept=".json,application/json" aria-label="Backup file">
+    <div id="backup-msg" class="msg" role="status"></div>
+  </section>
+
   <section id="s-install">
     <h2>Install an addon</h2>
     <p>Paste an addon's install link and it is added on your TV.</p>
@@ -234,6 +242,7 @@ $("code").addEventListener("input", function(){
 });
 
 function applyState(data){
+  if (data.ok) $("s-backup").classList.toggle("hidden", !data.backup), $("s-backup").classList.toggle("wanted", !!data.backup);
   var want = data.text || null;
   var changed = (want && want.id) !== (pending && pending.id);
   pending = want;
@@ -357,6 +366,40 @@ playlistForm.addEventListener("submit", function(e){
   send(form, "/api/playlist", body, "Adding to your TV…").then(function(data){
     if (data.ok) { form.reset(); form.elements.kind.value = all.kind; }
   });
+});
+
+$("backup-save").addEventListener("click", function(){
+  var button = this, msg = $("backup-msg");
+  button.disabled = true;
+  report(msg, "busy", {message: "Asking your TV…"});
+  api("/api/backup", {}).then(function(data){
+    if (data.status === 401) { showPair("Enter the code on your TV to reconnect."); return; }
+    if (data.status !== 200) { report(msg, "bad", data); return; }
+    delete data.status;
+    var link = document.createElement("a"), address = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: "application/json"}));
+    link.href = address;
+    link.download = "Harbor-Apple-TV-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function(){ URL.revokeObjectURL(address); }, 60000);
+    report(msg, "ok", {message: "Saved to your phone's downloads."});
+  }).catch(function(){ report(msg, "bad", {message: "Can't reach the TV. Is this phone on the same Wi-Fi?"}); })
+    .then(function(){ button.disabled = false; });
+});
+$("backup-load").addEventListener("click", function(){ $("backup-file").click(); });
+$("backup-file").addEventListener("change", function(){
+  var file = this.files && this.files[0], msg = $("backup-msg");
+  this.value = "";
+  if (!file) return;
+  if (file.size > 2000000) { report(msg, "bad", {message: "That file is too big to be a Harbor backup."}); return; }
+  file.text().then(function(text){ return JSON.parse(text); }).then(function(backup){
+    report(msg, "busy", {message: "Sending to your TV…"});
+    return api("/api/restore", backup).then(function(data){
+      if (data.status === 401) { showPair("Enter the code on your TV to reconnect."); return; }
+      report(msg, data.ok ? "ok" : "bad", data);
+    }, function(){ report(msg, "bad", {message: "Can't reach the TV. Is this phone on the same Wi-Fi?"}); });
+  }, function(){ report(msg, "bad", {message: "That file is not a Harbor backup."}); });
 });
 
 (function buildKeys(){
