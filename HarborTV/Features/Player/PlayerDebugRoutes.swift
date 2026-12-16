@@ -27,6 +27,43 @@ enum PlayerDebugRoutes {
         }
     }
 
+    /// `HARBOR_PLAYER_DO=<seconds>:<what>=<value>,…`: one step after the other, each after its own wait.
+    static func drive(_ controls: PlayerControls) async {
+        let session = controls.session
+        for step in (value("HARBOR_PLAYER_DO") ?? "").split(separator: ",") {
+            let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let wait = Double(parts[0]) else { return }
+            guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return }
+            let pair = parts[1].split(separator: "=", maxSplits: 1).map(String.init)
+            let what = pair[0], to = pair.count > 1 ? pair[1] : ""
+            let number = Double(to) ?? 0
+            switch what {
+            case "panel": if let panel = PlayerPanelKind(rawValue: to) { controls.open(panel) }
+            case "back": controls.back()
+            case "hide": controls.hide()
+            case "look": if let look = PlayerPictureLook.all.first(where: { $0.id == to }) { session.setPicture(look.picture) }
+            case "smart": session.setSmartPicture(PlayerSmartPicture(rawValue: to) ?? .off)
+            case "subtitle": session.selectSubtitle(session.state.subtitleTracks.first { $0.id == Int(number) })
+            case "second": session.selectSecondarySubtitle(session.state.subtitleTracks.first { $0.id == Int(number) })
+            case "placement": session.setSecondSubtitlePlacement(PlayerSecondSubtitlePlacement(rawValue: to) ?? .top)
+            case "sound": session.setSoundProfile(PlayerSoundProfile(rawValue: to) ?? .flat)
+            case "volume": session.stepVolume(Int(number))
+            case "mute": session.setMuted(number > 0)
+            case "speed": session.setSpeed(number)
+            case "sleep": session.setSleep(number > 0 ? .minutes(Int(number)) : .endOfItem)
+            case "pause": session.setPaused(number > 0)
+            case "seek": session.seek(to: number)
+            case "stats": session.showStats = number > 0
+            default:
+                guard let dial = PlayerPictureDial(rawValue: what) else { print("[Debug] unknown step \(what)"); continue }
+                var picture = session.picture
+                picture[keyPath: dial.keyPath] = number
+                session.setPicture(picture)
+            }
+            print("[Debug] \(parts[1]) at \(session.state.position)")
+        }
+    }
+
     private static func after(_ seconds: Double, _ work: @escaping @MainActor () -> Void) {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))

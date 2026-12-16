@@ -75,7 +75,7 @@ struct PlayerScreen: View {
     var body: some View {
         ZStack {
             PlayerSurface(videoLayer: session.engine?.videoLayer, acceptsInput: controls.surfaceHasFocus, onBack: controls.back,
-                          onPlayPause: controls.playPauseFromMenu, onActivity: controls.noteActivity) { command in
+                          onPlayPause: controls.playPauseFromMenu, onActivity: controls.remoteTouched) { command in
                 controls.handle(command)
             }
             .ignoresSafeArea()
@@ -118,6 +118,9 @@ struct PlayerScreen: View {
         }
         .animation(.easeOut(duration: 0.22), value: controls.mode)
         .animation(.easeOut(duration: 0.22), value: session.phase)
+        #if DEBUG
+        .task { await PlayerDebugRoutes.drive(controls) }
+        #endif
         // The controls stay longer on a paused picture; start over with the right time.
         .onChange(of: session.state.paused) { controls.noteActivity() }
         .onChange(of: session.phase) { _, phase in
@@ -292,6 +295,7 @@ enum PlayerStats {
         lines.append(("Dropped", "\(state.droppedFrames) output · \(state.decoderDroppedFrames) decoder"))
         let speed = state.cacheSpeed > 0 ? " · " + PlayerTimeFormat.bitrate(state.cacheSpeed * 8) : ""
         lines.append(("Cache", String(format: "%.0f s", state.cacheDuration) + speed))
+        if session.smartPicture != .off { lines.append(("Smart picture", session.smartPictureLevel == .off ? "Resting" : session.smartPictureLevel.label)) }
         if !compact { lines.append(("Output", PlayerAudioSession.outputDescription)) }
         return lines
     }

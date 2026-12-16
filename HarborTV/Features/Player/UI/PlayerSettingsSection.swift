@@ -14,8 +14,13 @@ struct PlayerSettingsSection: View {
                       options: PlayerSettingsOptions.nextEpisodeLeads, selection: settings.binding(.playerNextEpisodeLead)) { value in
                 value < 0 ? "Automatic" : (value == 0 ? "Off" : "\(value) s before the end")
             }
+            PickerRow(symbol: "person.fill.questionmark", title: "Ask if you are still watching",
+                      detail: "After this many episodes in a row without touching the remote",
+                      options: PlayerSettingsOptions.stillWatchingCounts, selection: settings.binding(.playerStillWatchingAfter)) { $0 == 0 ? "Never" : "\($0) episodes" }
             PickerRow(symbol: "goforward.10", title: "Seek step", detail: "Seconds a left or right press skips",
                       options: PlayerSettingsOptions.seekSteps, selection: settings.binding(.playerSeekStep)) { "\($0) s" }
+            PickerRow(symbol: "gobackward", title: "Seek step back", detail: "If a left press should skip a different distance",
+                      options: [0] + PlayerSettingsOptions.seekSteps, selection: settings.binding(.playerSeekBackStep)) { $0 == 0 ? "Same" : "\($0) s" }
             ToggleRow(symbol: "photo.on.rectangle", title: "Seek previews",
                       detail: "Shows a thumbnail of the picture while you scrub. Opens a second, small connection to the stream.",
                       isOn: settings.binding(.playerSeekPreviews))
@@ -34,10 +39,18 @@ struct PlayerSettingsSection: View {
                       detail: "A stream that cannot be opened is replaced by the next best one", isOn: settings.binding(.playerAutoNextStream))
             PickerRow(symbol: "hourglass", title: "Give up on a slow stream after", detail: "How long a stream may take to start before the next one is tried",
                       options: PlayerSettingsOptions.stallWaits, selection: settings.binding(.playerStallWait)) { $0 == 0 ? "Only when it fails" : "\($0) s" }
+            PickerRow(symbol: "arrow.left.arrow.right", title: "Switch when a stream gets stuck after",
+                      detail: "When the video you are watching stops loading, another source takes over at the same spot",
+                      options: PlayerSettingsOptions.stallSwitchWaits, selection: settings.binding(.playerStallSwitchWait)) { $0 == 0 ? "Never" : "\($0) s" }
             PickerRow(symbol: "internaldrive", title: "Buffer size", detail: "How much video is kept in memory ahead of the playhead",
                       options: PlayerBufferSize.allCases, selection: settings.binding(.playerBufferSize)) { $0.label }
 
             header("Skipping")
+            ToggleRow(symbol: "forward.end.alt", title: "Show the Skip button", detail: "During intros, recaps and credits", isOn: settings.binding(.playerShowSkipButton))
+            if settings[.playerShowSkipButton] {
+                PickerRow(symbol: "timer", title: "Skip button stays for",
+                          options: PlayerSettingsOptions.skipButtonTimes, selection: settings.binding(.playerSkipButtonSeconds)) { "\($0) s" }
+            }
             ToggleRow(symbol: "forward.frame", title: "Skip intros automatically", isOn: settings.binding(.playerAutoSkipIntro))
             ToggleRow(symbol: "forward.frame", title: "Skip recaps automatically", isOn: settings.binding(.playerAutoSkipRecap))
             ToggleRow(symbol: "forward.frame", title: "Skip credits automatically", isOn: settings.binding(.playerAutoSkipCredits))
@@ -66,6 +79,14 @@ struct PlayerSettingsSection: View {
                       options: PlayerSettingsOptions.subtitleMargins, selection: style(\.marginY)) { String(format: "%g%% from the bottom", $0) }
             PickerRow(symbol: "wand.and.stars", title: "Styled (ASS) subtitles",
                       options: PlayerSubtitleStyle.ASSOverride.allCases, selection: style(\.assOverride)) { $0.label }
+            PickerRow(symbol: "slider.horizontal.below.rectangle", title: "Subtitle delay step", detail: "How far one press moves the subtitles in the player",
+                      options: PlayerSettingsOptions.subtitleDelaySteps, selection: settings.binding(.playerSubtitleDelayStep)) { String(format: "%g s", $0) }
+            PickerRow(symbol: "text.line.first.and.arrowtriangle.forward", title: "Second subtitle", detail: "Shows another language along with the first one",
+                      options: [""] + SettingsLocaleData.languages.map(\.id), selection: settings.binding(.playerSecondSubtitleLanguage)) { code in
+                code.isEmpty ? "Off" : PlayerLanguage.name(code)
+            }
+            PickerRow(symbol: "rectangle.topthird.inset.filled", title: "Second subtitle sits",
+                      options: PlayerSecondSubtitlePlacement.allCases, selection: settings.binding(.playerSecondSubtitlePlacement)) { $0.label }
 
             header("Video")
             ToggleRow(symbol: "cpu", title: "Hardware decoding", detail: "Turn off only if a video shows artefacts", isOn: settings.binding(.playerHardwareDecoding))
@@ -77,8 +98,15 @@ struct PlayerSettingsSection: View {
                       options: PlayerAspectMode.allCases, selection: settings.binding(.playerAspectMode)) { $0.label }
             PickerRow(symbol: "sparkles.tv", title: "Scaling quality", detail: "Performance helps older Apple TVs with 4K video",
                       options: PlayerVideoQuality.allCases, selection: settings.binding(.playerVideoQuality)) { $0.label }
+            PickerRow(symbol: "wand.and.stars.inverse", title: "Smart picture", detail: "Sharper, smoother video. It rests for live TV and turns itself down if a video stutters.",
+                      options: PlayerSmartPicture.allCases, selection: settings.binding(.playerSmartPicture)) { $0.label }
+            PickerRow(symbol: "slider.horizontal.3", title: "Picture look", detail: "Fine tune it in the player, under Video",
+                      options: ["custom"] + PlayerPictureLook.all.map(\.id), selection: look) { id in
+                PlayerPictureLook.all.first { $0.id == id }?.name ?? "Custom"
+            }
 
             header("Audio")
+            PickerRow(symbol: "waveform", title: "Sound", options: PlayerSoundProfile.allCases, selection: settings.binding(.playerSoundProfile)) { $0.label }
             ToggleRow(symbol: "hifispeaker.2", title: "Dolby passthrough",
                       detail: "Send Dolby Digital to the receiver undecoded when the output accepts it", isOn: settings.binding(.playerAudioPassthrough))
             ToggleRow(symbol: "speaker.wave.2", title: "Downmix to stereo", detail: "For TVs and headphones without surround sound",
@@ -97,6 +125,14 @@ struct PlayerSettingsSection: View {
                 var style = AppSettings.shared[.playerSubtitleStyle]
                 style[keyPath: keyPath] = value
                 AppSettings.shared[.playerSubtitleStyle] = style
+            })
+    }
+
+    private var look: Binding<String> {
+        Binding(
+            get: { PlayerPictureLook.all.first { $0.picture == AppSettings.shared[.playerPicture] }?.id ?? "custom" },
+            set: { id in
+                if let look = PlayerPictureLook.all.first(where: { $0.id == id }) { AppSettings.shared[.playerPicture] = look.picture }
             })
     }
 

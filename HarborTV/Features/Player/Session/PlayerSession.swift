@@ -15,6 +15,8 @@ struct PlayerUpNext: Equatable {
     var request: PlaybackRequest
     /// Seconds until it plays by itself; nil when autoplay is off or was cancelled.
     var secondsLeft: Int?
+    /// Many episodes went by without a touch of the remote: the card asks and waits.
+    var asksStillWatching = false
 }
 
 enum PlayerSleepOption: Hashable {
@@ -22,15 +24,11 @@ enum PlayerSleepOption: Hashable {
     case minutes(Int)
     /// Stop when this episode or film ends instead of playing the next one.
     case endOfItem
+    /// Play one more episode, then stop.
+    case endOfNextItem
 
-    static let choices: [PlayerSleepOption] = [.off, .minutes(15), .minutes(30), .minutes(45), .minutes(60), .minutes(90), .endOfItem]
-    var label: String {
-        switch self {
-        case .off: return "Off"
-        case .minutes(let minutes): return "\(minutes) minutes"
-        case .endOfItem: return "End of episode"
-        }
-    }
+    static let minuteChoices = [15, 30, 45, 60, 90, 120, 180, 240, 360]
+    static let customMinutes = 5...1440
 }
 
 /// One playback: owns the engine for a `PlaybackRequest` and everything that happens around it
@@ -73,6 +71,19 @@ final class PlayerSession {
     var sleepOption: PlayerSleepOption = .off
     var sleepDeadline: Date?
     var showStats = false
+    var muted = false
+    var audioDelay = 0.0
+    var soundProfile: PlayerSoundProfile
+    /// Picture dials and smart picture (PlayerSession+Picture.swift).
+    var picture: PlayerPicture
+    var smartPicture: PlayerSmartPicture
+    @ObservationIgnored var appliedPicture: PlayerPictureOrders?
+    @ObservationIgnored var pictureGuard = PlayerPictureGuard()
+    /// Episodes that started by themselves since the viewer last touched the remote.
+    var autoAdvances = 0
+    // Switching away from a source that stopped sending (PlayerSession+Stall.swift)
+    @ObservationIgnored var stallSwitching = false
+    @ObservationIgnored var stallGaveUp = false
     /// Start and end of the repeated stretch, in seconds. mpv loops once both are set.
     var abLoopA: Double?
     var abLoopB: Double?
@@ -116,7 +127,10 @@ final class PlayerSession {
     // Track state (PlayerSession+Tracks.swift)
     @ObservationIgnored var manualAudio: PlayerTrackKey?
     @ObservationIgnored var manualSubtitle: PlayerSubtitleChoice?
-    @ObservationIgnored var manualSecondarySubtitle: PlayerTrackKey?
+    /// The second subtitle (PlayerSession+SecondSubtitle.swift); nil follows the setting.
+    @ObservationIgnored var secondSubtitleChoice: PlayerSecondSubtitle?
+    @ObservationIgnored var secondSubtitleSettled = false
+    @ObservationIgnored var pendingSecondSubtitleURL: String?
     @ObservationIgnored var wantsExternalSubtitle = false
     @ObservationIgnored var fileLoaded = false
     @ObservationIgnored var styledForSubtitleID: Int?
@@ -136,6 +150,10 @@ final class PlayerSession {
         aspect = settings[.playerAspectMode]
         hdrMode = settings[.playerHDRMode]
         speed = request.kind == .video ? settings[.playerDefaultSpeed] : 1
+        soundProfile = settings[.playerSoundProfile]
+        picture = settings[.playerPicture]
+        smartPicture = settings[.playerSmartPicture]
+        takeCarry()
     }
 
     var state: PlayerEngineState { engine?.state ?? placeholderState }
@@ -188,6 +206,10 @@ final class PlayerSession {
         engine.setAspect(aspect)
         if deinterlace { engine.setDeinterlace(true) }
         if speed != 1 { engine.setSpeed(speed) }
+        applySecondSubtitlePlacement()
+        applySound()
+        appliedPicture = nil
+        refreshPicture()
         if subtitleDelay != 0 { engine.setSubtitleDelay(subtitleDelay) }
         if abLoopA != nil || abLoopB != nil { engine.setABLoop(a: abLoopA, b: abLoopB) }
 
@@ -214,6 +236,9 @@ final class PlayerSession {
         phase = .opening
         hasStarted = false
         fileLoaded = false
+        secondSubtitleSettled = false
+        pendingSecondSubtitleURL = nil
+        stallGaveUp = false
         endHandled = false
         bufferingSince = nil
         openedAt = Date()
@@ -239,6 +264,7 @@ final class PlayerSession {
         guard !stopped else { return }
         report()
         stopped = true
+        saveCarry(reason)
         if announcedStart {
             PlayerHooks.playbackStopped(request, state.position, state.duration)
         }
@@ -400,11 +426,13 @@ final class PlayerSession {
                         recover("The stream stopped sending data.")
                         return
                     }
+                    switchAfterStallIfNeeded(since: since, now: now)
                 } else {
                     bufferingSince = now
                 }
             } else {
                 bufferingSince = nil
+                stallGaveUp = false
             }
             if !isLive {
                 if state.eofReached, !endHandled {
@@ -420,6 +448,8 @@ final class PlayerSession {
                 report()
             }
             followSubtitleTrack(state)
+            followSecondSubtitle(state)
+            followPicture(state, now: now)
             matchDisplay(state)
             if request.kind == .video {
                 loadSkipSegmentsIfNeeded(state)
@@ -612,10 +642,11 @@ final class PlayerSession {
             if self.upNextCancelled {
                 // The viewer dismissed the card: the episode ends here.
                 self.close()
-            } else if AppSettings.shared[.playerAutoplayNext] {
-                self.replace(with: next)
+            } else if AppSettings.shared[.playerAutoplayNext], !self.asksStillWatching {
+                self.advanceAutomatically(to: next)
             } else {
-                self.upNext = PlayerUpNext(request: next, secondsLeft: nil)
+                self.upNext = PlayerUpNext(request: next, secondsLeft: nil,
+                                           asksStillWatching: AppSettings.shared[.playerAutoplayNext] && self.asksStillWatching)
             }
         }
     }

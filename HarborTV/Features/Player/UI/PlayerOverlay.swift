@@ -277,7 +277,7 @@ struct PlayerPrompts: View {
             } else if let upNext = session.upNext {
                 PlayerUpNextCard(upNext: upNext)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
-            } else if let segment = session.activeSkip, session.skipPromptArmed || controls.mode == .transport {
+            } else if AppSettings.shared[.playerShowSkipButton], let segment = session.activeSkip, session.skipPromptArmed || controls.mode == .transport {
                 skipButton(segment)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
@@ -317,7 +317,7 @@ private struct PlayerUpNextCard: View {
                 .frame(width: 280, height: 158)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 8) {
-                Text("UP NEXT").font(.harborTiny).foregroundStyle(theme.accent)
+                Text(upNext.asksStillWatching ? "STILL WATCHING?" : "UP NEXT").font(.harborTiny).foregroundStyle(theme.accent)
                 Text(request.episode.map { $0.title.isEmpty ? $0.code : $0.title } ?? request.title)
                     .font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(2)
                 if let episode = request.episode {

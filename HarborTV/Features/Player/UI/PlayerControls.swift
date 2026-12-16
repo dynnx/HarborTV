@@ -4,10 +4,19 @@ import SwiftUI
 import UIKit
 
 enum PlayerPanelKind: String, Identifiable, Hashable {
-    case audio, subtitles, subling, speed, streams, episodes, channels, video, info, sleep
+    case audio, subtitles, subling, speed, streams, episodes, channels, video, picture, info, sleep
     /// Not a panel: the menu row's Record button for live channels (PlayerSession+Recording.swift).
     case record
     var id: String { rawValue }
+
+    /// The panel this one is opened from, for those without a button of their own.
+    var parent: PlayerPanelKind? {
+        switch self {
+        case .subling: return .subtitles
+        case .picture: return .video
+        default: return nil
+        }
+    }
 
     var title: String {
         switch self {
@@ -19,6 +28,7 @@ enum PlayerPanelKind: String, Identifiable, Hashable {
         case .episodes: return "Episodes"
         case .channels: return "Channels"
         case .video: return "Video"
+        case .picture: return "Picture"
         case .info: return "Info"
         case .sleep: return "Sleep Timer"
         case .record: return "Record"
@@ -35,6 +45,7 @@ enum PlayerPanelKind: String, Identifiable, Hashable {
         case .episodes: return "list.and.film"
         case .channels: return "tv"
         case .video: return "aspectratio"
+        case .picture: return "slider.horizontal.3"
         case .info: return "info.circle"
         case .sleep: return "moon.zzz"
         case .record: return "record.circle"
@@ -71,8 +82,8 @@ final class PlayerControls {
     @ObservationIgnored private var holding = false
     @ObservationIgnored private var speedHoldBoosting = false
     @ObservationIgnored private var lastSeek: (target: Double, at: Date)?
-    /// Back from Subling's options: the Subtitles panel puts focus on the row that led there.
-    @ObservationIgnored private(set) var cameFromSubling = false
+    /// Back from a panel inside a panel: the outer one puts focus on the row that led there.
+    @ObservationIgnored private(set) var cameFrom: PlayerPanelKind?
 
     init(session: PlayerSession) {
         self.session = session
@@ -123,9 +134,9 @@ final class PlayerControls {
     }
 
     func open(_ panel: PlayerPanelKind) {
-        // Subling's options are reached from the Subtitles panel, so that is the button to come back to.
-        menuFocus = panel == .subling ? .subtitles : panel
-        cameFromSubling = false
+        menuFocus = panel.parent ?? panel
+        cameFrom = nil
+        session.viewerIsHere()
         scheduleHide()
         if panel == .record {
             // An action: the menu row stays up and its button turns into "Stop recording".
@@ -144,12 +155,13 @@ final class PlayerControls {
     func back() {
         if case .failed = session.phase { return session.close() }
         switch mode {
-        case .panel(.subling):
-            cameFromSubling = true
-            mode = .panel(.subtitles)
-            scheduleHide()
-        case .panel:
-            mode = .menu
+        case .panel(let panel):
+            if let parent = panel.parent {
+                cameFrom = panel
+                mode = .panel(parent)
+            } else {
+                mode = .menu
+            }
             scheduleHide()
         case .menu:
             mode = .transport
@@ -214,12 +226,20 @@ final class PlayerControls {
         if hideDelay != nil { scheduleHide() }
     }
 
+    /// A press or swipe the SwiftUI layers had first.
+    func remoteTouched() {
+        session.viewerIsHere()
+        noteActivity()
+    }
+
     /// How long the current layer stays without a touch of the remote; nil when it does not leave by itself.
     private var hideDelay: Duration? {
         switch mode {
         // Paused, or with a scrub waiting for its click, there is more to look at.
         case .transport: return .seconds(session.state.paused || scrubTarget != nil ? 10 : 4)
         case .menu: return .seconds(session.state.paused ? 10 : 6)
+        // Adjusting the picture means looking at it for a while.
+        case .panel(.picture): return .seconds(45)
         case .panel: return .seconds(15)
         case .hidden, .words, .wordCard: return nil
         }
@@ -250,6 +270,7 @@ final class PlayerControls {
 
     func handle(_ command: PlayerRemoteCommand) {
         let session = session
+        session.viewerIsHere()
         if mode == .words {
             handleWords(command)
             return
@@ -260,7 +281,7 @@ final class PlayerControls {
                 commitScrub(target)
             } else if session.upNext != nil {
                 session.playNextNow()
-            } else if session.skipPromptArmed, session.activeSkip != nil {
+            } else if session.skipPromptArmed, session.activeSkip != nil, AppSettings.shared[.playerShowSkipButton] {
                 session.skipActiveSegment()
             } else if session.isLive, mode == .hidden {
                 // Live TV: the first click only brings up the channel banner; Up and Down are busy zapping.
@@ -299,7 +320,7 @@ final class PlayerControls {
         case .step(let direction):
             showTransport()
             guard session.isSeekable else { return }
-            let step = Double(AppSettings.shared[.playerSeekStep])
+            let step = PlayerSettingsOptions.seekStep(direction)
             if let target = scrubTarget {
                 scrubTarget = clamp(target + Double(direction) * step)
             } else {
@@ -314,7 +335,7 @@ final class PlayerControls {
             showTransport()
             guard session.isSeekable else { return }
             holding = true
-            let step = Double(AppSettings.shared[.playerSeekStep])
+            let step = PlayerSettingsOptions.seekStep(direction)
             // Accelerate the longer the button is held.
             let multiplier: Double = tick < 6 ? 1 : (tick < 14 ? 2 : (tick < 28 ? 4 : 8))
             let base = scrubTarget ?? session.state.position
@@ -403,6 +424,8 @@ enum PlayerTimeFormat {
     }
 
     static func signedSeconds(_ seconds: Double) -> String {
-        abs(seconds) < 0.0005 ? "0 s" : String(format: "%+.1f s", seconds)
+        if abs(seconds) < 0.0005 { return "0 s" }
+        let tenths = seconds * 10
+        return String(format: abs(tenths - tenths.rounded()) < 0.001 ? "%+.1f s" : "%+.2f s", seconds)
     }
 }
