@@ -225,6 +225,7 @@
 		6F6BD224B7072E85CFDA106A /* LiveSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDD3E5CC6C33584B424C43EA /* LiveSuggestions.swift */; };
 		6FA6E46F2910350595EBB7F4 /* MetadataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 847D6D8220FBF7E93680E8DA /* MetadataService.swift */; };
 		6FDAC2951C6AAFEA43559987 /* XtreamClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC7D2290A46186B0286AFA6A /* XtreamClient.swift */; };
+		70647B21314EA87BE372851D /* SportsRacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = E03385BA4D95ED05FC111888 /* SportsRacing.swift */; };
 		708B8BEBA7E41E0F12F2248E /* PlayerEngineTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310D774552A5AD598AE9D830 /* PlayerEngineTypes.swift */; };
 		7123197778684F2A31D33EF8 /* IPTVTopNetworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C335981625024AF7676F5B3E /* IPTVTopNetworks.swift */; };
 		712C9AA06CE80C861C7497A7 /* SportsLeagueCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B81443966AB276E3890747A7 /* SportsLeagueCatalog.swift */; };
@@ -466,6 +467,7 @@
 		F8B184F2E95EAFBEC2B9BC0E /* MangaExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = 165A15208445767DEE934E8C /* MangaExtras.swift */; };
 		F8E9F0D449B1D24F9B9BA6D3 /* SettingsRoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41F9895D671B56FCECCA7730 /* SettingsRoomView.swift */; };
 		F90F14D9793B2A6AC8E96D8E /* AwardsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4C0ED1A407FB4B89398E392 /* AwardsCatalog.swift */; };
+		F9F2E84B925BE4D72CC49964 /* SportsRacingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8E20864068F18ADDA136634 /* SportsRacingViews.swift */; };
 		FA1274B9374136A8AB7F5587 /* StreamParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 613EACA4F6BE8A241167B621 /* StreamParser.swift */; };
 		FA48687BE73C98DF7105C7F2 /* AniListLibrarySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08AE8E2D6152891E82AA2B43 /* AniListLibrarySection.swift */; };
 		FA5300E4774F26C6310169BB /* SportsMeetings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A89655BCA926A4912B50246 /* SportsMeetings.swift */; };
@@ -907,6 +909,7 @@
 		DFC98CAF56B12E6266D5673A /* AddonsBrowsePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddonsBrowsePane.swift; sourceTree = "<group>"; };
 		DFE6AE79CB091E57E7A47267 /* IPTVNetworking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPTVNetworking.swift; sourceTree = "<group>"; };
 		E01D0B802106656B6C25AFFA /* IPTVCatchup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPTVCatchup.swift; sourceTree = "<group>"; };
+		E03385BA4D95ED05FC111888 /* SportsRacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsRacing.swift; sourceTree = "<group>"; };
 		E056EF00570AEC0DB9F7CCCF /* StreamCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamCollector.swift; sourceTree = "<group>"; };
 		E0D6F0F39FE8865EFFEA0FCC /* PlayEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayEngine.swift; sourceTree = "<group>"; };
 		E1B1346F76F330125B1CD0FA /* PlayerSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSession.swift; sourceTree = "<group>"; };
@@ -948,6 +951,7 @@
 		F6854682A76839CFEFC01587 /* SportsHotEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsHotEvents.swift; sourceTree = "<group>"; };
 		F7502A9A255DAC5E16BFC6FF /* PlayerLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerLanguage.swift; sourceTree = "<group>"; };
 		F75395756EEA46C98B9CEA53 /* LiveMultiviewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMultiviewModel.swift; sourceTree = "<group>"; };
+		F8E20864068F18ADDA136634 /* SportsRacingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsRacingViews.swift; sourceTree = "<group>"; };
 		F966C158C5F814852CD86571 /* PhoneLinkHTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkHTTP.swift; sourceTree = "<group>"; };
 		F98E2AC91568F9C5EBD6CF54 /* KitsuClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitsuClient.swift; sourceTree = "<group>"; };
 		FA55EC863EA080E72E458A9A /* SportsRoomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsRoomView.swift; sourceTree = "<group>"; };
@@ -1023,6 +1027,7 @@
 				32350E29E48C188F9F6DE9D7 /* SportsMatchExtraViews.swift */,
 				78D65C0BE09BFDF897B9E413 /* SportsMatchSections.swift */,
 				69E795FD6BF245203EE979D1 /* SportsPictures.swift */,
+				F8E20864068F18ADDA136634 /* SportsRacingViews.swift */,
 				FA55EC863EA080E72E458A9A /* SportsRoomView.swift */,
 				C20F84A289121A780A6AF928 /* SportsSetupView.swift */,
 				439C50F6EFFBA9F0C7C2008E /* SportsStandingsView.swift */,
@@ -1112,6 +1117,7 @@
 				F597A929FB626ACF750B2E21 /* SportsModels.swift */,
 				D9D8F73A7FE2F26E43F0E7CF /* SportsNetworks.swift */,
 				BA57D3A3B4E6CF56E96FBEE5 /* SportsProfiles.swift */,
+				E03385BA4D95ED05FC111888 /* SportsRacing.swift */,
 				0F1E1E60E7B238887AA1FF22 /* SportsScheduleFeeds.swift */,
 				C521278A67783709AE62D2DF /* SportsSettings.swift */,
 				7ECC75C8BB17F260D69BFED0 /* SportsSkating.swift */,
@@ -2397,6 +2403,8 @@
 				834C9860372F35C03A63D257 /* SportsNetworks.swift in Sources */,
 				F37AF6A3B1D201BB77484904 /* SportsPictures.swift in Sources */,
 				59C7F7688776E2D81A15C66D /* SportsProfiles.swift in Sources */,
+				70647B21314EA87BE372851D /* SportsRacing.swift in Sources */,
+				F9F2E84B925BE4D72CC49964 /* SportsRacingViews.swift in Sources */,
 				A3EF7DC2FF5BA208503A4A07 /* SportsRoomView.swift in Sources */,
 				438B4B6FBD8D26343F3F4044 /* SportsScheduleFeeds.swift in Sources */,
 				9D366083226F2F244ED92909 /* SportsSettings.swift in Sources */,

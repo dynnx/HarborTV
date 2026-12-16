@@ -100,6 +100,7 @@ struct SportsStandingsView: View {
     let highlightTeamIDs: [String]
 
     @State private var state: Loadable<SportsStandingsTable?> = .idle
+    @State private var racing: SportsRacingSeason?
     @State private var favorites = SportsFavoritesStore.shared
     @Environment(\.theme) private var theme
 
@@ -110,7 +111,7 @@ struct SportsStandingsView: View {
 
     /// Followed leagues that keep a table, plus the one this screen was opened for.
     private var leagues: [SportsLeague] {
-        var out = favorites.leagues.filter { !SportsLeagueCatalog.fieldGroups.contains($0.group) && $0.group != "combat" && $0.group != "tennis" }
+        var out = favorites.leagues.filter { SportsRacing.has($0.tag) || !SportsLeagueCatalog.fieldGroups.contains($0.group) && $0.group != "combat" && $0.group != "tennis" }
         if let current = SportsLeagueCatalog.league(tag: leagueTag), !out.contains(current) { out.insert(current, at: 0) }
         return out
     }
@@ -160,15 +161,22 @@ struct SportsStandingsView: View {
                     SportsStandingsGroupView(table: table, group: group, highlight: Set(highlightTeamIDs), showsTitle: table.groups.count > 1)
                         .padding(.horizontal, Metrics.gutter)
                 }
-            } else {
+            } else if racing == nil {
                 StatusView(symbol: "list.number", title: "No standings published",
                            message: "This competition has no table right now.")
             }
+            if let racing { SportsRacingSeasonView(leagueTag: leagueTag, season: racing) }
         }
     }
 
     private func load() async {
         state = .loading
+        racing = nil
+        if SportsRacing.has(leagueTag), let season = await SportsRacing.season(leagueTag) {
+            guard !Task.isCancelled else { return }
+            racing = season
+            if let table = season.table { state = .loaded(table); return }
+        }
         do {
             let table = try await SportsESPNClient.shared.standings(leagueTag: leagueTag)
             if !Task.isCancelled { state = .loaded(table) }
