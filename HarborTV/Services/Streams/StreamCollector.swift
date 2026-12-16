@@ -222,6 +222,10 @@ struct StreamCollector: Sendable {
                 pending += 1
                 let request = context
                 group.addTask { .names(await filmNames(request)) }
+            } else if !context.isAnime, context.trust.strict, !context.trust.disabled {
+                pending += 1
+                let item = context.item
+                group.addTask { .names(await StreamOtherNames.names(for: item)) }
             }
 
             for await event in group {
@@ -269,6 +273,8 @@ struct StreamCollector: Sendable {
                     if cached.isEmpty && pending > 0 { continue }
                 case .names(let names):
                     pending -= 1
+                    // Nothing new to check against: the list stays as it is.
+                    if names.isEmpty && pending > 0 { continue }
                     context.trust.expectedTitles = names
                 }
                 emit(snapshot(complete: pending == 0))

@@ -67,6 +67,8 @@ final class StreamPickerModel {
     private(set) var shouldDismiss = false
     /// The trust level the list was widened to from an empty state, if any.
     private(set) var widenedTo: StreamFilterLevel?
+    /// Cinema recordings were let in from an empty state.
+    private(set) var showsRecordings = false
 
     @ObservationIgnored private var resolveTask: Task<Void, Never>?
     @ObservationIgnored private var autoTask: Task<Void, Never>?
@@ -107,14 +109,18 @@ final class StreamPickerModel {
     }
 
     /// Asks the addons again, optionally with a looser trust filter (upstream's "Search wider" / "Show everything").
-    func refresh(filterLevel: StreamFilterLevel? = nil) {
+    /// "Show everything" lets cinema recordings in as well.
+    func refresh(filterLevel: StreamFilterLevel? = nil, recordings: Bool = false) {
         var preferences: StreamPreferences?
-        if let filterLevel {
+        let recordings = recordings || filterLevel == .off
+        if filterLevel != nil || recordings {
             var widened = StreamPreferences.current()
-            widened.filterLevel = filterLevel
+            if let filterLevel { widened.filterLevel = filterLevel }
+            if recordings { widened.hideCinemaRecordings = false }
             preferences = widened
         }
         widenedTo = filterLevel
+        showsRecordings = recordings
         failure = nil
         failedIDs = []
         feed = PlayStreamCache.shared.feed(for: item, episode: episode, fresh: true, preferences: preferences)
@@ -122,7 +128,7 @@ final class StreamPickerModel {
 
     func toggleSort() {
         AppSettings.shared[.streamSort] = sortMode == .harbor ? .addon : .harbor
-        refresh(filterLevel: widenedTo)
+        refresh(filterLevel: widenedTo, recordings: showsRecordings)
     }
 
     // MARK: Derived state
@@ -199,7 +205,8 @@ final class StreamPickerModel {
         else if shown != total { parts.append("\(shown) of \(total) sources") }
         else { parts.append(total == 1 ? "1 source" : "\(total) sources") }
         if pending > 0 { parts.append(pending == 1 ? "1 addon loading" : "\(pending) addons loading") }
-        if collection.hiddenByPreferences > 0 { parts.append("\(collection.hiddenByPreferences) hidden by your preferences") }
+        let hidden = collection.rejected.count + collection.hiddenByPreferences
+        if hidden > 0 { parts.append("\(hidden) hidden") }
         return parts.joined(separator: " · ")
     }
 

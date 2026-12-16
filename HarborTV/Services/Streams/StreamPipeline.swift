@@ -47,7 +47,7 @@ struct StreamRequestContext: Sendable {
             activeDebrids: preferences.activeDebrids, preferredLanguages: preferences.preferredLanguages,
             releaseDate: item.releaseDate, isSeries: series, runtimeMinutes: episode?.runtimeMinutes ?? item.runtimeMinutes,
             respectAddonOrder: preferences.sort == .addon || anyRanked, preferredReleaseGroup: preferredReleaseGroup,
-            bandwidthMbps: preferences.bandwidthMbps, preferAddonID: origin, now: now)
+            bandwidthMbps: preferences.bandwidthMbps, preferHDR: preferences.preferHDR, preferAddonID: origin, now: now)
         priorityActive = !preferences.priority.isEmpty && streamAddons.count >= 2
     }
 
@@ -110,8 +110,16 @@ enum StreamPipeline {
         rejected = trustRejected + rejected
 
         let active = context.score.activeDebrids
+        // Counted before cinema recordings are left out: when most uploads are recordings, a "web release" is a fake.
         let corpus = StreamScoring.corpusStats(keep, context.score)
-        var ranked = keep.map { candidate -> RankedStream in
+        func leaveOut(_ reason: String, _ matches: (ParsedStreamFacts) -> Bool) {
+            rejected += keep.filter { matches($0.facts) }.map { ($0, reason) }
+            keep.removeAll { matches($0.facts) }
+        }
+        if context.preferences.hideCinemaRecordings {
+            leaveOut("cam-hidden") { $0.source.isTheater || $0.source == .scr }
+        }
+        func rank(_ candidate: StreamCandidate) -> RankedStream {
             let scored = StreamScoring.score(candidate, context.score, corpus)
             return RankedStream(
                 id: candidate.key, offer: candidate.offer, facts: candidate.facts, score: scored.score, reasons: scored.reasons,
@@ -122,6 +130,7 @@ enum StreamPipeline {
                 isCached: StreamMarkers.isCached(candidate.offer, candidate.facts, activeDebrids: active),
                 playability: playability(candidate.offer, seeders: candidate.facts.seeders, context.preferences))
         }
+        var ranked = keep.map(rank)
 
         ranked = stableSorted(ranked) { a, b in
             if context.score.respectAddonOrder {
@@ -144,10 +153,7 @@ enum StreamPipeline {
             }
         }
 
-        let total = ranked.count
-        let visible = applyPreferences(ranked, context, fellBack: &collection.preferenceFellBack)
-        collection.hiddenByPreferences = total - visible.count
-        var streams = visible
+        var streams = applyPreferences(ranked, context, hidden: &collection.hidden, fellBack: &collection.preferenceFellBack)
 
         // "Prefer single episodes": a season pack loses the pick to a single episode that is as ready to play.
         if context.preferences.seasonPacks == .preferEpisodes, context.episode != nil, let pick = primary, pick.facts.seasonPack {
@@ -168,7 +174,7 @@ enum StreamPipeline {
         for stream in streams where stream.isCached && collection.byTier[stream.tier] == nil { collection.byTier[stream.tier] = stream }
         for stream in streams where collection.byTier[stream.tier] == nil { collection.byTier[stream.tier] = stream }
         collection.rejected = rejected.map {
-            StreamRejection(offer: $0.0.offer, facts: $0.0.facts, addonName: $0.0.addon.name, reason: $0.1)
+            StreamRejection(key: $0.0.key, offer: $0.0.offer, facts: $0.0.facts, addonName: $0.0.addon.name, reason: $0.1, stream: rank($0.0))
         }
         return collection
     }
@@ -240,50 +246,49 @@ enum StreamPipeline {
     }
 
     /// Each preference narrows the list only when something survives it; the picker is never emptied by a setting.
-    private static func applyPreferences(_ ranked: [RankedStream], _ context: StreamRequestContext, fellBack: inout Bool) -> [RankedStream] {
+    private static func applyPreferences(_ ranked: [RankedStream], _ context: StreamRequestContext, hidden: inout [StreamRejection],
+                                         fellBack: inout Bool) -> [RankedStream] {
         let p = context.preferences
         var all = ranked
+        var out: [StreamRejection] = []
+        func narrow(_ reason: String, _ passes: (RankedStream) -> Bool) -> Bool {
+            let matching = all.filter(passes)
+            guard !matching.isEmpty else { return false }
+            if matching.count != all.count {
+                out += all.filter { !passes($0) }.map {
+                    StreamRejection(key: $0.id, offer: $0.offer, facts: $0.facts, addonName: $0.addon.name, reason: reason, stream: $0)
+                }
+                all = matching
+            }
+            return true
+        }
         switch p.mode {
         case .p2p:
-            let p2p = all.filter { StreamMarkers.isP2P($0.offer, $0.facts) }
-            if !p2p.isEmpty { all = p2p }
+            _ = narrow("kind-hidden") { StreamMarkers.isP2P($0.offer, $0.facts) }
         case .addons:
-            let hosted = all.filter { !StreamMarkers.isP2P($0.offer, $0.facts) }
-            if hosted.contains(where: hasDirectMediaEvidence) { all = hosted }
+            if all.contains(where: { !StreamMarkers.isP2P($0.offer, $0.facts) && hasDirectMediaEvidence($0) }) {
+                _ = narrow("kind-hidden") { !StreamMarkers.isP2P($0.offer, $0.facts) }
+            }
         case .both:
             break
         }
         if p.requirePreferredLanguage && !p.preferredLanguages.isEmpty {
-            let matching = all.filter { matchesLanguages($0.facts, p.preferredLanguages) }
-            if !matching.isEmpty { all = matching }
+            _ = narrow("other-language") { matchesLanguages($0.facts, p.preferredLanguages) }
         }
-        if let floor = p.minResolution {
-            let matching = all.filter { $0.facts.resolution.rank >= floor.rank }
-            if !matching.isEmpty { all = matching }
-        }
-        if let ceiling = p.maxResolution {
-            let matching = all.filter { $0.facts.resolution.rank <= ceiling.rank }
-            if !matching.isEmpty { all = matching }
-        }
-        if p.cachedOnly {
-            let matching = all.filter(\.isCached)
-            if !matching.isEmpty { all = matching }
-        }
+        if let floor = p.minResolution { _ = narrow("under-quality-floor") { $0.facts.resolution.rank >= floor.rank } }
+        if let ceiling = p.maxResolution { _ = narrow("over-quality-cap") { $0.facts.resolution.rank <= ceiling.rank } }
+        // A season pack's size is the whole season's, which says nothing about the one episode that plays.
+        if let largest = p.maxSize { _ = narrow("over-size-limit") { $0.facts.seasonPack || ($0.facts.size ?? 0) <= largest } }
+        if p.cachedOnly { _ = narrow("not-cached", \.isCached) }
         if context.episode != nil {
             switch p.seasonPacks {
-            case .allow:
-                break
-            case .preferEpisodes:
-                all = singleEpisodesFirst(all, byAddon: context.priorityActive || context.score.respectAddonOrder)
-            case .hide:
-                let matching = all.filter { !$0.facts.seasonPack }
-                if !matching.isEmpty { all = matching }
+            case .allow: break
+            case .preferEpisodes: all = singleEpisodesFirst(all, byAddon: context.priorityActive || context.score.respectAddonOrder)
+            case .hide: _ = narrow("season-pack-hidden") { !$0.facts.seasonPack }
             }
         }
-        if let filter = p.activeFilter {
-            let matching = all.filter { filter.matches($0.facts) }
-            if !matching.isEmpty { all = matching } else { fellBack = true }
-        }
+        if let filter = p.activeFilter, !narrow("custom-filter", { filter.matches($0.facts) }) { fellBack = true }
+        hidden = out
         return all
     }
 

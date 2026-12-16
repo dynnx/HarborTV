@@ -199,14 +199,51 @@ struct StreamPickerView: View {
             StatusView(symbol: "line.3.horizontal.decrease.circle", title: "No sources match these filters",
                        actionTitle: "Clear filters") { model.clearFilters() }
         }
+        if !collection.streams.isEmpty || !model.copies.isEmpty { hiddenRows }
+    }
+
+    /// What the rules and the settings left out, at the end of the list.
+    @ViewBuilder
+    private var hiddenRows: some View {
+        let fakes = model.collection.hiddenAsFake.count
+        let settings = model.collection.hiddenBySettings.count
+        if fakes + settings > 0 {
+            VStack(spacing: 12) {
+                if fakes > 0 {
+                    hiddenRow("eye.slash", "\(fakes) hidden as fake or mismatched", "See what they are and why they are not in the list")
+                }
+                if settings > 0 {
+                    hiddenRow("slider.horizontal.3", "\(settings) hidden by your settings", "Quality, size, language and the other rules you set")
+                }
+            }
+            .padding(.top, 24)
+        }
+    }
+
+    private func hiddenRow(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        Button(action: openHidden) {
+            ListRowLabel(symbol: symbol, title: title, detail: detail, showsChevron: true)
+        }
+        .buttonStyle(ListRowButtonStyle())
+    }
+
+    private func openHidden() {
+        navigate(Route(id: "streams-hidden:\(model.item.id):\(model.episode?.id ?? "")") { [model] in StreamHiddenView(model: model) })
     }
 
     /// Upstream's empty ladder: retry, then widen the trust filter step by step.
     private var emptyState: some View {
-        let dropped = model.collection.rejected.count
+        let dropped = model.collection.hiddenAsFake.count
+        let recordings = model.collection.cinemaRecordings
         let failed = model.collection.failedAddons
+        var title = "No sources found"
         var message = "Harbor asked \(model.collection.addons.count == 1 ? "1 addon" : "\(model.collection.addons.count) addons") and got nothing back."
-        if dropped > 0 {
+        if recordings > 0 {
+            title = "Only cinema recordings so far"
+            message = recordings == 1 ? "1 source was filmed or copied in a cinema, and you chose to hide those."
+                : "\(recordings) sources were filmed or copied in a cinema, and you chose to hide those."
+        } else if dropped > 0 {
+            title = "Strict filters dropped everything"
             message = dropped == 1 ? "Harbor dropped 1 suspicious or mismatched result." : "Harbor dropped \(dropped) suspicious or mismatched results."
         } else if !failed.isEmpty {
             message = "\(failed.map(\.name).joined(separator: ", ")) did not answer. Try again in a moment."
@@ -215,10 +252,13 @@ struct StreamPickerView: View {
         }
         return VStack(spacing: 20) {
             Image(systemName: "magnifyingglass").font(.system(size: 64, weight: .light)).foregroundStyle(theme.inkSubtle)
-            Text(dropped > 0 ? "Strict filters dropped everything" : "No sources found").font(.harborRowTitle).foregroundStyle(theme.ink)
+            Text(title).font(.harborRowTitle).foregroundStyle(theme.ink)
             Text(message).font(.harborBody).foregroundStyle(theme.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 820)
             HStack(spacing: 20) {
-                if dropped > 0, model.filterLevel == .strict {
+                if recordings > 0 {
+                    Button("Show them") { model.refresh(filterLevel: model.widenedTo, recordings: true) }.buttonStyle(HarborButtonStyle(.primary))
+                        .focused($focus, equals: .emptyAction)
+                } else if dropped > 0, model.filterLevel == .strict {
                     Button("Search wider") { model.refresh(filterLevel: .balanced) }.buttonStyle(HarborButtonStyle(.primary))
                         .focused($focus, equals: .emptyAction)
                     Button("Show everything") { model.refresh(filterLevel: .off) }.buttonStyle(HarborButtonStyle(.secondary))
@@ -231,6 +271,9 @@ struct StreamPickerView: View {
                     if !DebridAccounts.shared.hasAny {
                         Button("Set up a debrid service") { navigate(.settings("debrid")) }.buttonStyle(HarborButtonStyle(.secondary))
                     }
+                }
+                if dropped + recordings > 0 {
+                    Button("See what was hidden", action: openHidden).buttonStyle(HarborButtonStyle(.secondary))
                 }
             }
             .padding(.top, 8)

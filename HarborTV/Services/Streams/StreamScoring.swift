@@ -12,6 +12,8 @@ struct StreamScoreOptions: Sendable {
     /// Normalised release group of the previous episode's stream, for continuity.
     var preferredReleaseGroup: String?
     var bandwidthMbps: Double?
+    /// HDR counts in a stream's favour.
+    var preferHDR = true
     /// Manifest id of the addon whose catalog listed the title.
     var preferAddonID: String?
     var now = Date()
@@ -95,7 +97,7 @@ enum StreamScoring {
         case .p480: add("480p", 2)
         case .sd: break
         }
-        if let hdr = s.hdr { add(hdr.rawValue, hdr.isDolbyVision ? 6 : 5) }
+        if o.preferHDR, let hdr = s.hdr { add(hdr.rawValue, hdr.isDolbyVision ? 6 : 5) }
         if s.videoCodec == .hevc { add("HEVC", 1) }
         if s.videoCodec == .av1 { add("AV1", 1) }
         switch s.audio.codec {
@@ -166,7 +168,7 @@ enum StreamScoring {
         if priorityBoost > 0 { add("addon-priority-\(c.addon.priority)", priorityBoost) }
 
         let playability = playabilityPenalty(s)
-        if playability < 0 { add("webview2-unfriendly", playability) }
+        if playability < 0 { add("harder-to-play", playability) }
         let bitrate = bitratePenalty(s, o, cached: cached)
         if bitrate.delta < 0 { add(bitrate.signal, bitrate.delta) }
 
@@ -188,13 +190,11 @@ enum StreamScoring {
         return (score, reasons)
     }
 
-    // harbor-core applies this to every shell; the amounts are small enough to act only as a tie-breaker.
+    // A tie-breaker. harbor-core also marks DTS, TrueHD and MKV down for browsers; this player decodes all of them.
     private static func playabilityPenalty(_ s: ParsedStreamFacts) -> Double {
         var penalty = 0.0
-        if s.audio.codec == .dts || s.audio.codec == .dtsHDMA { penalty -= 6 }
-        if s.audio.codec == .trueHD { penalty -= 4 }
-        if s.container == .mkv && (s.audio.codec == .dts || s.audio.codec == .trueHD) { penalty -= 3 }
         if s.container == .avi || s.container == .wmv { penalty -= 8 }
+        // No Apple TV decodes AV1 in hardware.
         if s.videoCodec == .av1 { penalty -= 2 }
         return penalty
     }

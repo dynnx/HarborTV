@@ -80,6 +80,8 @@ struct StreamAudioInfo: Codable, Hashable, Sendable {
     /// Speaker count: 2, 6 (5.1), 7 (6.1), 8 (7.1).
     var channels: Int = 2
     var bitDepth: Int?
+    /// The format Atmos travels in (TrueHD or Dolby Digital Plus), when the text names it.
+    var carrier: StreamAudioCodec?
 
     var channelLayout: String? {
         switch channels {
@@ -200,11 +202,18 @@ struct RankedStream: Identifiable, Hashable, Sendable {
 }
 
 struct StreamRejection: Hashable, Sendable {
+    var key: String
     var offer: StreamOffer
     var facts: ParsedStreamFacts
     var addonName: String
-    /// Upstream's reason code, e.g. "title-mismatch", "episode-mismatch:3-vs-4", "trailer-or-extra".
+    /// Upstream's reason code, e.g. "title-mismatch", "episode-mismatch:3-vs-4", "trailer-or-extra", or one for a
+    /// setting of the user's ("cam-hidden"). StreamHidden.swift puts them into words.
     var reason: String
+    /// The stream as it would have been listed, for the viewer who wants to play it anyway.
+    var stream: RankedStream?
+
+    static func == (a: StreamRejection, b: StreamRejection) -> Bool { a.key == b.key && a.reason == b.reason }
+    func hash(into hasher: inout Hasher) { hasher.combine(key) }
 }
 
 struct StreamAddonStatus: Identifiable, Hashable, Sendable {
@@ -244,8 +253,9 @@ struct StreamCollection: Sendable {
     var byTier: [StreamTier: RankedStream] = [:]
     /// Streams the trust stage dropped, with the reason.
     var rejected: [StreamRejection] = []
-    /// Trusted streams hidden by the user's preferences (transport mode, language, custom filter).
-    var hiddenByPreferences = 0
+    /// Trusted streams left out by the user's preferences (transport mode, language, custom filter).
+    var hidden: [StreamRejection] = []
+    var hiddenByPreferences: Int { hidden.count }
     /// A preference matched nothing and was ignored so the list is not empty.
     var preferenceFellBack = false
     var addons: [StreamAddonStatus] = []

@@ -74,6 +74,7 @@
 		244A1DD649FD0CE00D8B308B /* PlaybackCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9ABDEC7571E6722E8F7FD44 /* PlaybackCoordinator.swift */; };
 		2476A283068557349A1564F5 /* PinEntryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC2D2816E728ADD2F090221 /* PinEntryView.swift */; };
 		26027A6CA954F51FA2FEBAD1 /* StremioAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F9332E1BB14D823E32B3215 /* StremioAPI.swift */; };
+		2678CF57A11C397FC6D2F954 /* StreamHiddenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 328C0132D2B3A92ED978D891 /* StreamHiddenView.swift */; };
 		269F8A071B16E63AA5D48C81 /* AnimeCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AAD61C4DDE66B1CF3E36169 /* AnimeCards.swift */; };
 		278FE0BC18591F7DC463544E /* DebridAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04A0437ADC9AA2CF33D3FAFC /* DebridAccounts.swift */; };
 		27B6D8851D7B40D1A00FB17A /* MangaTitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9BA4820ADC1ABEFA058D25F /* MangaTitleView.swift */; };
@@ -209,6 +210,7 @@
 		74358DBF11E2F5C68B0C131E /* SportsEsportsHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47C7BB26FF14170C79D1DA3 /* SportsEsportsHub.swift */; };
 		749A0AADFF21501A5DA9DDAE /* RemoteManga.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC1F759EE7C43B3370920014 /* RemoteManga.swift */; };
 		74BC3B1BEF18E5D6418332C3 /* StreamAnimeFilename.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3AD7E92BFE5F9B2FA56B39E /* StreamAnimeFilename.swift */; };
+		7515FB27C99065048ACF9443 /* StreamHidden.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82484B2397FDB6A4DBFA7063 /* StreamHidden.swift */; };
 		753838326EF80AC55B227E81 /* AnimeRail.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA442A53D0B212FD5026A7F2 /* AnimeRail.swift */; };
 		754D1A3F32E4FAAC95281812 /* SportsJSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = A403B5F11485599685A69E6E /* SportsJSON.swift */; };
 		757C53997F260B93C1A75BF7 /* Hero.swift in Sources */ = {isa = PBXBuildFile; fileRef = 323FA14E76346456C2589DA6 /* Hero.swift */; };
@@ -343,6 +345,7 @@
 		DB0AD2DFEDAABF49E215B16F /* ArtworkService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A33E7844918715A5DD1F8EC7 /* ArtworkService.swift */; };
 		DB2494026604E4208DDD79E2 /* LiveChannelDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 303B0B3E2494298F09E8AE22 /* LiveChannelDetailView.swift */; };
 		DC81D6072E82557967E3DAA1 /* SettingsProfilesSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58388006CA872A1EF0AEA8EA /* SettingsProfilesSection.swift */; };
+		DD287006B1AE47866566EF16 /* PlayerDebugRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EDC8E6CE2E760FC5025A189 /* PlayerDebugRoutes.swift */; };
 		DD2873A1298C336492C0C44A /* LiveRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB415BF23CAD7CE14ADCB7E /* LiveRecorder.swift */; };
 		DD73B9B100E4C85DC0875F4F /* SportsEsports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99D0B758928D6CB27F086EF2 /* SportsEsports.swift */; };
 		DE29298D82BFD3463E3B328D /* AnimeLibraryBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA98CA4D662ACF267F09F2EB /* AnimeLibraryBridge.swift */; };
@@ -510,6 +513,7 @@
 		323FA14E76346456C2589DA6 /* Hero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hero.swift; sourceTree = "<group>"; };
 		324E39CFD87202F5BFCA5786 /* MadeListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MadeListener.swift; sourceTree = "<group>"; };
 		3280FA92C3495E6FC040CB43 /* BackCatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackCatcher.swift; sourceTree = "<group>"; };
+		328C0132D2B3A92ED978D891 /* StreamHiddenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamHiddenView.swift; sourceTree = "<group>"; };
 		32ADDD841FC2DAF874CCB7BA /* StreamCacheFlags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamCacheFlags.swift; sourceTree = "<group>"; };
 		34243C9CA31D22C47B9A2383 /* IPTVVod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPTVVod.swift; sourceTree = "<group>"; };
 		3474705D1154A6B2F0F6A48A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -644,6 +648,7 @@
 		80EC3C6EFB9CE9BD30BAD2C9 /* VideoMediaSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoMediaSession.swift; sourceTree = "<group>"; };
 		81C0A3478678DE01AF7C605E /* MetadataSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataSupport.swift; sourceTree = "<group>"; };
 		82474DDB99BFF7C087354D96 /* MangaCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaCatalog.swift; sourceTree = "<group>"; };
+		82484B2397FDB6A4DBFA7063 /* StreamHidden.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamHidden.swift; sourceTree = "<group>"; };
 		827C92BE6219C7BF162613FF /* RemoteServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteServer.swift; sourceTree = "<group>"; };
 		845488E443819A72259570A6 /* MangaSuwayomiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaSuwayomiClient.swift; sourceTree = "<group>"; };
 		847D6D8220FBF7E93680E8DA /* MetadataService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataService.swift; sourceTree = "<group>"; };
@@ -671,6 +676,7 @@
 		8D55B7B4BE9E43ABB922066F /* PlayerSeekPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSeekPreview.swift; sourceTree = "<group>"; };
 		8D6778905A0158D948262120 /* AniListService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AniListService.swift; sourceTree = "<group>"; };
 		8E0CCDEBD6F32A46D8286C40 /* PhoneTextField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneTextField.swift; sourceTree = "<group>"; };
+		8EDC8E6CE2E760FC5025A189 /* PlayerDebugRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerDebugRoutes.swift; sourceTree = "<group>"; };
 		90313719EB9786DD7FD3B699 /* PlayerPiP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerPiP.swift; sourceTree = "<group>"; };
 		905386C92995E197567D3B13 /* HomeHeroView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeHeroView.swift; sourceTree = "<group>"; };
 		907ED7D49BC43C7C2C0F4DC5 /* SportsManageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsManageView.swift; sourceTree = "<group>"; };
@@ -940,6 +946,7 @@
 				E0D6F0F39FE8865EFFEA0FCC /* PlayEngine.swift */,
 				452B4F6DB26A85CA9CB787C9 /* PlaySettings.swift */,
 				0AF1235315F2ED6AA41FA156 /* PlayStreamFeed.swift */,
+				328C0132D2B3A92ED978D891 /* StreamHiddenView.swift */,
 				4F12EE00CB36F033F2F6C551 /* StreamPickerModel.swift */,
 				402DFA2105FA0F15C7EDD004 /* StreamPickerRows.swift */,
 				3E4A0331A5123044E16D86FA /* StreamPickerView.swift */,
@@ -1282,6 +1289,7 @@
 				32ADDD841FC2DAF874CCB7BA /* StreamCacheFlags.swift */,
 				E056EF00570AEC0DB9F7CCCF /* StreamCollector.swift */,
 				BA891CEDBD3B454DD37D5B02 /* StreamEpisodeFile.swift */,
+				82484B2397FDB6A4DBFA7063 /* StreamHidden.swift */,
 				4978A943CFBCE796274568FC /* StreamModels.swift */,
 				255E54CA8FB7CB7BFAF06462 /* StreamOfferDecoding.swift */,
 				613EACA4F6BE8A241167B621 /* StreamParser.swift */,
@@ -1492,6 +1500,7 @@
 		D09910EE6C58045553C0BD53 /* Player */ = {
 			isa = PBXGroup;
 			children = (
+				8EDC8E6CE2E760FC5025A189 /* PlayerDebugRoutes.swift */,
 				985F956C93DF5510ED6C8639 /* PlayerSettings.swift */,
 				D628F567D73841D4A16AD35A /* Engine */,
 				1BC9BCDF2718EBEFCF0F4848 /* Session */,
@@ -2058,6 +2067,7 @@
 				2F9283C8116BBF285768DB1A /* PlayerAudioSession.swift in Sources */,
 				49F723999AD5E2FD0CD627D8 /* PlayerContracts.swift in Sources */,
 				3C886175914376C65157D612 /* PlayerControls.swift in Sources */,
+				DD287006B1AE47866566EF16 /* PlayerDebugRoutes.swift in Sources */,
 				CFFA0A74253BAFC04D6492CD /* PlayerDisplay.swift in Sources */,
 				708B8BEBA7E41E0F12F2248E /* PlayerEngineTypes.swift in Sources */,
 				5CFCF9085AA283054D26A766 /* PlayerLanguage.swift in Sources */,
@@ -2162,6 +2172,8 @@
 				96056338395D45044BB1844F /* StreamCacheFlags.swift in Sources */,
 				1716E86D8D4E559D0A4A631F /* StreamCollector.swift in Sources */,
 				E1E4CEFA7AC036D512C8E000 /* StreamEpisodeFile.swift in Sources */,
+				7515FB27C99065048ACF9443 /* StreamHidden.swift in Sources */,
+				2678CF57A11C397FC6D2F954 /* StreamHiddenView.swift in Sources */,
 				779A84FC794A3A5891E9D682 /* StreamModels.swift in Sources */,
 				EED89885B6EFD2351F1639F1 /* StreamOfferDecoding.swift in Sources */,
 				FA1274B9374136A8AB7F5587 /* StreamParser.swift in Sources */,

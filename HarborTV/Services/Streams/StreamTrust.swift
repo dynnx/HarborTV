@@ -22,8 +22,8 @@ struct StreamTrustOptions: Sendable {
     var strict = true
     var disabled = false
     var isAnime = false
-    /// Other names the title is released under (romaji, English, abbreviations). A film may match any of them;
-    /// for an anime series, empty skips the title check.
+    /// Other names the title is released under (romaji, English, original, abbreviations). A release may match any
+    /// of them; for an anime series, empty skips the title check.
     var expectedTitles: [String] = []
     var now = Date()
 }
@@ -144,8 +144,8 @@ enum StreamTrust {
             && s.source == .other && s.resolution == .sd {
             return "cinema-bare-untagged"
         }
-        if strict && isMovie, let expected = o.expectedTitle, !s.parsedTitle.isEmpty,
-           !([expected] + o.expectedTitles).contains(where: {
+        if strict && isMovie, !titlesToCheck(o).isEmpty, !s.parsedTitle.isEmpty,
+           !titlesToCheck(o).contains(where: {
                titleMatches(expected: $0, parsed: s.parsedTitle, parsedYear: s.year, expectedYear: o.expectedYear, now: o.now)
            }) {
             return "title-mismatch"
@@ -171,8 +171,10 @@ enum StreamTrust {
                 return "episode-stub-too-small-for-\(s.resolution.rawValue)"
             }
         }
-        if strict && isSeries && !o.isAnime, let expected = o.expectedTitle, !s.parsedTitle.isEmpty,
-           !titleMatches(expected: expected, parsed: s.parsedTitle, parsedYear: s.year, expectedYear: o.expectedYear, now: o.now) {
+        if strict && isSeries && !o.isAnime, !titlesToCheck(o).isEmpty, !s.parsedTitle.isEmpty,
+           !titlesToCheck(o).contains(where: {
+               titleMatches(expected: $0, parsed: s.parsedTitle, parsedYear: s.year, expectedYear: o.expectedYear, now: o.now)
+           }) {
             return "title-mismatch"
         }
         if strict && isSeries && o.isAnime && !o.expectedTitles.isEmpty && !s.parsedTitle.isEmpty,
@@ -268,6 +270,17 @@ enum StreamTrust {
     /// Names that can be compared with a release name. One without Latin words ("千と千尋の神隠し") has no tokens
     /// and would match every release.
     static func comparableTitles(_ names: [String]) -> [String] { names.filter { !tokenize($0).isEmpty } }
+
+    /// The names a release may carry. One written without any Latin letter cannot be compared, so it steps aside
+    /// as soon as another name is known. Short ones ("Up") stay, although they match everything.
+    private static func titlesToCheck(_ o: StreamTrustOptions) -> [String] {
+        let all = [o.expectedTitle].compactMap { $0 } + o.expectedTitles
+        let readable = all.filter { $0.unicodeScalars.contains { $0.isASCII && CharacterSet.alphanumerics.contains($0) } }
+        return o.expectedTitles.isEmpty || readable.isEmpty ? all : readable
+    }
+
+    /// How many words of a name count when it is compared with a release.
+    static func usableWords(_ name: String) -> Int { Set(tokenize(name)).count }
 
     private static func tokenize(_ text: String) -> [String] {
         let folded = String(String.UnicodeScalarView(
