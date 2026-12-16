@@ -246,6 +246,9 @@ final class IPTVStore {
             stats.removeAll { $0.id.hasPrefix(prefix) }
             AppSettings.shared[.iptvChannelStats] = stats
         }
+        IPTVEPGStore.shared.clearMatches(playlistID: id)
+        LiveReminders.shared.forget(playlistID: id)
+        LiveRecordingScheduler.shared.forget(playlistID: id)
         if activePlaylistID == id { setActivePlaylist(nil) }
         if removed.kind == .epg { refreshGuides(force: true) } else { rebuild() }
     }
@@ -257,6 +260,29 @@ final class IPTVStore {
         AppSettings.shared[.iptvActivePlaylist] = id ?? ""
         if let id, data[id] == nil, let playlist = playlist(id: id), playlist.kind != .epg { beginLoad(id, force: false) }
         rebuild()
+    }
+
+    /// Moves a playlist up (-1) or down (+1). The order decides which of two playlists with the same channel shows it.
+    func movePlaylist(_ id: String, by offset: Int) {
+        guard let from = playlists.firstIndex(where: { $0.id == id }), playlists.indices.contains(from + offset) else { return }
+        playlists.swapAt(from, from + offset)
+        persistPlaylists()
+        rebuild()
+    }
+
+    /// Deletes the saved channel lists and guides and downloads them again. Playlists and everything the viewer
+    /// picked stay.
+    func clearCaches() {
+        let sources = self.sources
+        for playlist in sources { dropCaches(playlist.id) }
+        rebuild()
+        for playlist in sources where playlist.enabled { beginLoad(playlist.id, force: true, forceGuide: true) }
+    }
+
+    /// Bytes the saved channel lists and guides take.
+    func cacheSize() async -> Int64 {
+        let keys = sources.flatMap { [IPTVDiskFormat.channelsKey($0.id), IPTVDiskFormat.epgKey($0.id), IPTVGuideDirectory.key($0.id)] }
+        return await Task.detached(priority: .utility) { keys.reduce(Int64(0)) { $0 + Int64(DiskCache.data.read($1)?.count ?? 0) } }.value
     }
 
     private func persistPlaylists() { AppSettings.shared[.iptvPlaylists] = playlists }
@@ -386,6 +412,9 @@ final class IPTVStore {
     private var guideOnlyURLs: [String] {
         playlists.filter { $0.kind == .epg && $0.enabled }.compactMap { ($0.epgURL ?? $0.url).nilIfEmpty }
     }
+
+    /// Loads one playlist's guide again now.
+    func reloadGuide(of playlistID: String) { refreshGuide(playlistID, force: true) }
 
     private func refreshGuide(_ id: String, force: Bool = false) {
         guard let playlist = playlist(id: id), playlist.enabled, let loaded = data[id] else { return }
@@ -545,6 +574,26 @@ final class IPTVStore {
     func toggleGroupPinned(_ group: String) {
         hiddenGroups.removeAll { $0 == group }
         if let index = pinnedGroups.firstIndex(of: group) { pinnedGroups.remove(at: index) } else { pinnedGroups.append(group) }
+        persistGroups()
+    }
+
+    /// Moves a pinned group up (-1) or down (+1).
+    func movePinnedGroup(_ group: String, by offset: Int) {
+        guard let from = pinnedGroups.firstIndex(of: group), pinnedGroups.indices.contains(from + offset) else { return }
+        pinnedGroups.swapAt(from, from + offset)
+        persistGroups()
+    }
+
+    /// Hides every group but the pinned ones, for picking a few out of a long list.
+    func hideAllGroups() {
+        let pinned = Set(pinnedGroups)
+        var seen = Set(hiddenGroups)
+        hiddenGroups += lineup.groups.map(\.name).filter { !pinned.contains($0) && seen.insert($0).inserted }
+        persistGroups()
+    }
+
+    func showAllGroups() {
+        hiddenGroups = []
         persistGroups()
     }
 

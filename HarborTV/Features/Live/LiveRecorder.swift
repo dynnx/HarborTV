@@ -7,7 +7,8 @@ import Observation
 /// extension, and overwrites the file whenever a demuxer starts recording to it. A reconnect opens a new
 /// demuxer, so each one gets its own file ("part 2", "part 3"…) instead of wiping what was recorded.
 ///
-/// Recording runs only while the player is open. tvOS gives an app no permanent storage: the files live in
+/// A recording started here follows the player. One with an end ("This show") goes on without it when the viewer
+/// leaves the channel, see `LiveRecordingScheduler`. tvOS gives an app no permanent storage: the files live in
 /// Caches, which the system may empty when the Apple TV runs low on space. The list of recordings is kept
 /// in UserDefaults and entries whose file has gone are dropped on the next `refresh()`.
 @Observable
@@ -25,8 +26,17 @@ final class LiveRecorder {
         /// Seconds; 0 when unknown (a recording cut short by the app being closed).
         var duration: Double
         var bytes: Int64
+        /// What the viewer called it.
+        var name: String?
+        /// Never deleted to make room.
+        var kept: Bool?
+        /// 2 and up for what follows an interruption.
+        var part: Int?
+        /// The "every time" recording that made it.
+        var ruleID: String?
 
         var id: String { fileName }
+        var displayTitle: String { name ?? programme ?? title }
         var url: URL { LiveRecorder.directory.appendingPathComponent(fileName) }
     }
 
@@ -37,6 +47,14 @@ final class LiveRecorder {
     private(set) var isRecording = false
     /// Seconds since the current recording started.
     private(set) var elapsed = 0.0
+    /// When the current recording ends by itself; nil when the viewer stops it.
+    private(set) var until: Date?
+    /// The channel being recorded through the player.
+    private(set) var channel: IPTVChannel?
+    /// Bytes of the current recording so far.
+    private(set) var currentBytes: Int64 = 0
+    var currentTitle: String { programme ?? title }
+    var currentURL: URL? { segment.map { Self.directory.appendingPathComponent($0.fileName) } }
 
     // MARK: Internals
 
@@ -46,18 +64,22 @@ final class LiveRecorder {
     }
 
     @ObservationIgnored private weak var session: PlayerSession?
+    /// Whatever the player has open, recorded or not.
+    @ObservationIgnored private weak var openSession: PlayerSession?
+    @ObservationIgnored private var ruleID: String?
     @ObservationIgnored private var sessionStart = Date()
     @ObservationIgnored private var title = "Recording"
     @ObservationIgnored private var programme: String?
     @ObservationIgnored private var baseName = ""
     @ObservationIgnored private var part = 1
-    @ObservationIgnored private var segment: Segment?
+    private var segment: Segment?
     @ObservationIgnored private var savedParts = 0
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var ticks = 0
 
-    /// MPEG-TS survives being cut off at any point, which is how every live recording ends.
-    private static let fileExtension = "ts"
+    /// MPEG-TS survives being cut off at any point, which is how every live recording ends; MKV holds more kinds of sound
+    /// and picture.
+    private static var fileExtension: String { AppSettings.shared[.liveRecordingFormat].rawValue }
     private static let indexKey = "live.recordings.index"
     /// Refuse to start below this much free space, and stop when it gets this low (the iOS app's numbers).
     private static let minimumFreeToStart: Int64 = 300 << 20
@@ -110,32 +132,66 @@ final class LiveRecorder {
     func toggle(_ session: PlayerSession) {
         if isRecording(session) {
             session.show(notice: stop() ? "Recording saved" : "Nothing was recorded")
-        } else if let problem = start(session) {
-            session.show(notice: problem)
-        } else {
-            session.show(notice: "Recording started")
+            return
         }
+        if let problem = obstacle(session) {
+            session.show(notice: problem)
+            return
+        }
+        let channel = LivePlaybackCoordinator.channel(for: session.request)
+        LiveChoiceDialog.show(title: "Record \(session.request.title)", message: "Harbor has to stay open. A recording with an end goes on when you leave the channel.",
+                              choices: LiveRecordingChoice.all(for: channel, openEnded: true).map { choice in
+            (choice.title, { [weak self, weak session] in
+                guard let self, let session else { return }
+                if let problem = self.start(session, until: choice.until, programme: choice.programme) {
+                    session.show(notice: problem)
+                } else {
+                    session.show(notice: choice.until.map { "Recording until \(LiveFormat.time($0))" } ?? "Recording started")
+                }
+            })
+        })
+    }
+
+    /// Records a planned show through the player when its channel is what is playing.
+    func record(_ plan: LivePlannedRecording) -> Bool {
+        guard let session = openSession, session.isLive, session.phase == .playing,
+              LivePlaybackCoordinator.channel(for: session.request)?.id == plan.show.channel.id else { return false }
+        if isRecording(session) {
+            // Already being recorded by hand: make sure it lasts long enough.
+            if let until, until < plan.finish { self.until = plan.finish }
+            return true
+        }
+        guard start(session, until: plan.finish, programme: plan.programme, ruleID: plan.ruleID) == nil else { return false }
+        session.show(notice: "Recording \(plan.show.title)")
+        return true
+    }
+
+    private func obstacle(_ session: PlayerSession) -> String? {
+        guard session.isLive else { return "Only live channels can be recorded." }
+        guard session.engine != nil, session.phase == .playing else { return "Wait for the channel to start, then try again." }
+        return storageProblem(toStart: true)
     }
 
     /// Starts recording what `session` is playing. Returns why it could not, or nil when it started.
-    func start(_ session: PlayerSession) -> String? {
+    func start(_ session: PlayerSession, until: Date? = nil, programme chosen: String? = nil, ruleID: String? = nil) -> String? {
         if isRecording { stop() }
         guard session.isLive else { return "Only live channels can be recorded." }
         guard let engine = session.engine, session.phase == .playing else {
             return "Wait for the channel to start, then try again."
         }
-        if let free = Self.freeSpace, free < Self.minimumFreeToStart {
-            return "Not enough free storage to record."
-        }
+        if let problem = storageProblem(toStart: true) { return problem }
         // The system may have emptied Caches, folder included.
         try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
 
         self.session = session
         sessionStart = Date()
         title = session.request.title.nilIfEmpty ?? "Recording"
-        programme = LivePlaybackCoordinator.channel(for: session.request)
-            .flatMap { IPTVEPGStore.shared.now(for: $0)?.title.nilIfEmpty }
-        baseName = Self.fileBase(title: title, date: sessionStart)
+        channel = LivePlaybackCoordinator.channel(for: session.request)
+        programme = chosen ?? channel.flatMap { IPTVEPGStore.shared.now(for: $0)?.title.nilIfEmpty }
+        self.until = until
+        self.ruleID = ruleID
+        currentBytes = 0
+        baseName = Self.fileBase(title: [title, programme].compactMap { $0 }.joined(separator: " "), date: sessionStart)
         part = 1
         savedParts = 0
         elapsed = 0
@@ -156,8 +212,18 @@ final class LiveRecorder {
 
     /// The player is closing or moving to another channel; shutting its engine down closes the file.
     private func sessionClosed(_ session: PlayerSession) {
+        if openSession === session { openSession = nil }
         guard isRecording(session) else { return }
+        let rest = until, channel = self.channel, programme = self.programme, part = self.part
         finish()
+        // "This show" means the whole show, also when the viewer goes elsewhere.
+        guard let rest, let channel, rest.timeIntervalSinceNow > 20 else { return }
+        if let problem = LiveRecordingScheduler.shared.recordNow(channel, programme: programme, until: rest, part: part + 1) {
+            InAppBanners.shared.show(InAppBanner(id: "live-recording-handover", symbol: "exclamationmark.triangle.fill", title: "Recording stopped", message: problem))
+        } else {
+            InAppBanners.shared.show(InAppBanner(id: "live-recording-handover", symbol: "record.circle.fill", title: "Still recording \(programme ?? channel.name)",
+                                                 message: "Until \(LiveFormat.time(rest)), as long as Harbor is open."))
+        }
     }
 
     @discardableResult
@@ -167,6 +233,8 @@ final class LiveRecorder {
         closeSegment()
         isRecording = false
         session = nil
+        channel = nil
+        until = nil
         elapsed = 0
         return savedParts > 0
     }
@@ -184,22 +252,54 @@ final class LiveRecorder {
     private func closeSegment() {
         guard let segment else { return }
         self.segment = nil
-        let url = Self.directory.appendingPathComponent(segment.fileName)
+        if file(segment.fileName, title: title, programme: programme, startedAt: segment.startedAt, part: part, ruleID: ruleID) > 0 { savedParts += 1 }
+    }
+
+    /// Puts a finished file in the list, or deletes it when it holds nothing. Returns the bytes kept.
+    @discardableResult
+    func file(_ fileName: String, title: String, programme: String?, startedAt: Date, part: Int, ruleID: String?) -> Int64 {
+        let url = Self.directory.appendingPathComponent(fileName)
         let bytes = Self.fileSize(url)
         guard bytes >= Self.minimumUsefulBytes else {
             try? FileManager.default.removeItem(at: url)
-            return
+            return 0
         }
-        savedParts += 1
-        recordings.insert(Recording(fileName: segment.fileName, title: title, programme: programme,
-                                    startedAt: segment.startedAt, duration: Date().timeIntervalSince(segment.startedAt),
-                                    bytes: bytes), at: 0)
+        recordings.removeAll { $0.fileName == fileName }
+        recordings.insert(Recording(fileName: fileName, title: title, programme: programme, startedAt: startedAt,
+                                    duration: Date().timeIntervalSince(startedAt), bytes: bytes, part: part > 1 ? part : nil, ruleID: ruleID), at: 0)
         saveIndex()
+        return bytes
     }
+
+    // MARK: Storage
+
+    /// Everything recordings take, the ones being made included.
+    private var usedBytes: Int64 { totalBytes + (isRecording ? currentBytes : 0) + LiveRecordingScheduler.shared.jobs.reduce(0) { $0 + $1.unfiledBytes } }
+
+    /// Why nothing more can be recorded, after making room within the viewer's limit: the oldest recordings go first,
+    /// never the ones marked to keep.
+    func storageProblem(toStart: Bool = false) -> String? {
+        if let free = Self.freeSpace, free < (toStart ? Self.minimumFreeToStart : Self.minimumFreeToContinue) {
+            return toStart ? "Not enough free storage to record." : "Storage is almost full."
+        }
+        let limit = Int64(AppSettings.shared[.liveRecordingLimitGB]) * 1_000_000_000
+        guard limit > 0 else { return nil }
+        while usedBytes >= limit {
+            guard let oldest = recordings.filter({ $0.kept != true && $0.url != playing }).min(by: { $0.startedAt < $1.startedAt }) else {
+                return "Recordings have reached your limit of \(AppSettings.shared[.liveRecordingLimitGB]) GB."
+            }
+            delete(oldest)
+        }
+        return nil
+    }
+
+    /// The recording open in the player.
+    private var playing: URL? { PlayerPresenter.shared.current?.url }
 
     /// The stream is being reopened (a reconnect, a retry, coming back from the background): continue in a
     /// new file, named before the new demuxer exists, so mpv cannot overwrite this one.
     private func sessionWillOpen(_ session: PlayerSession) {
+        openSession = session
         guard isRecording(session), let segment, let engine = session.engine else { return }
         // Nothing written yet: reusing the same file loses nothing.
         guard Self.fileSize(Self.directory.appendingPathComponent(segment.fileName)) > 0 else { return }
@@ -229,6 +329,12 @@ final class LiveRecorder {
         }
         ticks += 1
         elapsed = Date().timeIntervalSince(sessionStart)
+        if let segment { currentBytes = Self.fileSize(Self.directory.appendingPathComponent(segment.fileName)) }
+        if let until, Date() >= until {
+            let saved = stop()
+            session.show(notice: saved ? "Recording finished" : "Nothing was recorded")
+            return
+        }
 
         if case .failed = session.phase {
             stop()
@@ -243,9 +349,9 @@ final class LiveRecorder {
             session.show(notice: "This channel can't be recorded.")
             return
         }
-        if ticks % 5 == 0, let free = Self.freeSpace, free < Self.minimumFreeToContinue {
+        if ticks % 5 == 0, let problem = storageProblem() {
             stop()
-            session.show(notice: "Recording stopped: storage is almost full.")
+            session.show(notice: "Recording stopped. \(problem)")
         }
     }
 
@@ -257,9 +363,23 @@ final class LiveRecorder {
         saveIndex()
     }
 
+    /// Deletes every finished recording that is not marked to keep.
     func deleteAll() {
-        for recording in recordings { try? FileManager.default.removeItem(at: recording.url) }
-        recordings.removeAll()
+        for recording in recordings where recording.kept != true { try? FileManager.default.removeItem(at: recording.url) }
+        recordings.removeAll { $0.kept != true }
+        saveIndex()
+    }
+
+    /// An empty name brings the programme's back.
+    func rename(_ recording: Recording, to name: String) {
+        guard let index = recordings.firstIndex(where: { $0.id == recording.id }) else { return }
+        recordings[index].name = name.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        saveIndex()
+    }
+
+    func toggleKept(_ recording: Recording) {
+        guard let index = recordings.firstIndex(where: { $0.id == recording.id }) else { return }
+        recordings[index].kept = recordings[index].kept == true ? nil : true
         saveIndex()
     }
 
@@ -269,9 +389,9 @@ final class LiveRecorder {
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.fileSizeKey, .creationDateKey]
         let files = (try? fm.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: keys)) ?? []
-        let active = segment?.fileName
+        let active = LiveRecordingScheduler.shared.activeFiles.union([segment?.fileName].compactMap { $0 })
         var onDisk: [String: (bytes: Int64, created: Date)] = [:]
-        for file in files where file.lastPathComponent != active {
+        for file in files where !active.contains(file.lastPathComponent) {
             let values = try? file.resourceValues(forKeys: Set(keys))
             onDisk[file.lastPathComponent] = (Int64(values?.fileSize ?? 0), values?.creationDate ?? Date())
         }
@@ -303,13 +423,13 @@ final class LiveRecorder {
 
     // MARK: Helpers
 
-    private static func fileSize(_ url: URL) -> Int64 {
+    static func fileSize(_ url: URL) -> Int64 {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         return (attributes?[.size] as? NSNumber)?.int64Value ?? 0
     }
 
     /// "BBC One 2026-12-12 21.05.33": safe on every file system and still readable.
-    private static func fileBase(title: String, date: Date) -> String {
+    static func fileBase(title: String, date: Date) -> String {
         let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t").union(.controlCharacters)
         var name = title.components(separatedBy: illegal).joined(separator: " ")
             .split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
@@ -318,7 +438,7 @@ final class LiveRecorder {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return "\(String(name.prefix(60))) \(formatter.string(from: date))"
+        return "\(String(name.prefix(80)).trimmingCharacters(in: .whitespaces)) \(formatter.string(from: date))"
     }
 
     /// Undoes `fileBase` well enough to title a file that lost its index entry.

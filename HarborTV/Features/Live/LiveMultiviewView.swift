@@ -68,67 +68,78 @@ struct LiveMultiviewView: View {
 
     private var toolbar: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 16) {
-                Text("Multiview").font(.harborRowTitle).foregroundStyle(.white)
+            HStack(spacing: 14) {
+                Text("Multiview").font(.harborRowTitle).foregroundStyle(.white).lineLimit(1).fixedSize()
                 ForEach(model.layouts, id: \.self) { count in
-                    Chip(title: count == 4 ? "2 × 2" : "\(count) tiles", symbol: count == 2 ? "rectangle.split.2x1" : (count == 3 ? "rectangle.split.3x1" : "rectangle.split.2x2"),
+                    Chip(title: "\(count)", symbol: count == 2 ? "rectangle.split.2x1" : (count == 3 ? "rectangle.split.3x1" : "rectangle.split.2x2"),
                          selected: model.layout == count) {
                         model.setLayout(count)
-                        if let current = focus, current >= count { focus = 0 }
                     }
+                    .accessibilityLabel("\(count) channels")
                 }
-                Spacer(minLength: 20)
-                Text("Select: full screen  ·  Play/Pause: change channel  ·  Hold: options")
-                    .font(.harborTiny).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                menu("rectangle.3.group", model.arrangement.label, LiveMultiviewArrangement.allCases, selected: model.arrangement,
+                     label: \.label) { model.setArrangement($0) }
+                if model.hasLargeTile {
+                    sizeButton("minus", "Make the large channel smaller", enabled: model.canShrinkLarge) { model.resizeLarge(-1) }
+                    sizeButton("plus", "Make the large channel larger", enabled: model.canGrowLarge) { model.resizeLarge(1) }
+                }
+                menu("sparkles.tv", model.quality.label, LiveMultiviewQuality.allCases, selected: model.quality, label: \.label) { model.setQuality($0) }
+                Button { model.toggleMute() } label: {
+                    Label(model.allMuted ? "Sound on" : "Mute all", systemImage: model.allMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                }
+                .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                Spacer(minLength: 10)
                 Button("Close") { dismiss() }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
             }
-            if model.hasOfflineTile {
-                Text("Most providers cap simultaneous streams per account (commonly one or two). If a tile goes offline while others play, close a stream and retry.")
-                    .font(.harborTiny).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
-            }
+            Text(hint).font(.harborTiny).foregroundStyle(.white.opacity(model.notice == nil ? 0.55 : 0.9)).lineLimit(2)
         }
-        .padding(.horizontal, 40)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 14)
         .focusSection()
+    }
+
+    private var hint: String {
+        if let notice = model.notice { return notice }
+        if model.hasOfflineTile {
+            return "Most providers allow only one or two streams at a time. If a channel goes offline while others play, remove one and try again."
+        }
+        return "Select: full screen  ·  Play/Pause: change channel  ·  Hold: more, such as making it the large one"
+    }
+
+    private func menu<Option: Hashable>(_ symbol: String, _ title: String, _ options: [Option], selected: Option,
+                                        label: KeyPath<Option, String>, pick: @escaping (Option) -> Void) -> some View {
+        Menu {
+            ForEach(options, id: \.self) { option in
+                Button { pick(option) } label: {
+                    if option == selected { Label(option[keyPath: label], systemImage: "checkmark") } else { Text(option[keyPath: label]) }
+                }
+            }
+        } label: {
+            Label(title, systemImage: symbol)
+        }
+        .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+    }
+
+    private func sizeButton(_ symbol: String, _ name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        // Not disabled at the end of the range: a button that turns off under the viewer's finger loses focus.
+        Button { if enabled { action() } } label: { Image(systemName: symbol) }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            .opacity(enabled ? 1 : 0.45)
+            .accessibilityLabel(name)
     }
 
     // MARK: Tiles
 
-    private func frames(count: Int, in size: CGSize) -> [CGRect] {
-        let gap: CGFloat = 10
-        let w = size.width, h = size.height
-        func fit(_ rect: CGRect) -> CGRect {
-            // Tiles keep 16:9 inside their cell so the focus ring hugs the picture.
-            let width = min(rect.width, rect.height * 16 / 9), height = width * 9 / 16
-            return CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
-        }
-        switch count {
-        case 2:
-            let half = (w - gap) / 2
-            return [fit(CGRect(x: 0, y: 0, width: half, height: h)), fit(CGRect(x: half + gap, y: 0, width: half, height: h))]
-        case 3:
-            // One large tile and two stacked beside it, as upstream's three-up.
-            let small = (h - gap) / 2
-            let side = min(small * 16 / 9, w * 0.34)
-            let main = w - side - gap
-            return [fit(CGRect(x: 0, y: 0, width: main, height: h)),
-                    fit(CGRect(x: main + gap, y: 0, width: side, height: small)),
-                    fit(CGRect(x: main + gap, y: small + gap, width: side, height: small))]
-        default:
-            let cw = (w - gap) / 2, ch = (h - gap) / 2
-            return [fit(CGRect(x: 0, y: 0, width: cw, height: ch)), fit(CGRect(x: cw + gap, y: 0, width: cw, height: ch)),
-                    fit(CGRect(x: 0, y: ch + gap, width: cw, height: ch)), fit(CGRect(x: cw + gap, y: ch + gap, width: cw, height: ch))]
-        }
-    }
-
     private func tiles(in size: CGSize) -> some View {
-        let rects = frames(count: model.layout, in: size)
+        let rects = LiveMultiviewGeometry.frames(count: model.layout, arrangement: model.arrangement, large: model.largeIndex,
+                                                 share: model.largeShare, in: size)
         return ZStack(alignment: .topLeading) {
             ForEach(model.activeTiles) { tile in
                 let zoomedHere = model.zoomed == tile.id
                 let hidden = model.zoomed != nil && !zoomedHere
                 let rect = zoomedHere ? CGRect(origin: .zero, size: size) : rects[min(tile.id, rects.count - 1)]
-                LiveMultiviewTileView(tile: tile, audible: model.audioIndex == tile.id, zoomed: zoomedHere,
+                LiveMultiviewTileView(tile: tile, audible: model.audioIndex == tile.id && !model.allMuted, zoomed: zoomedHere,
+                                      isLarge: model.hasLargeTile && model.largeIndex == tile.id,
                                       number: tile.channel.flatMap { store.number(for: $0) }) {
                     if tile.channel == nil { picking = tile.id } else if zoomedHere { model.unzoom() } else { model.zoom(tile.id) }
                 } onPick: {
@@ -137,6 +148,8 @@ struct LiveMultiviewView: View {
                     model.reload(tile.id)
                 } onRemove: {
                     model.clear(tile.id)
+                } onLarge: {
+                    model.makeLarge(tile.id)
                 }
                 .focused($focus, equals: tile.id)
                 .frame(width: rect.width, height: rect.height)
@@ -146,6 +159,8 @@ struct LiveMultiviewView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .animation(.easeOut(duration: 0.2), value: rects)
+        .onChange(of: size, initial: true) { _, size in if model.zoomed == nil { model.area = size } }
         .focusSection()
     }
 }
@@ -156,11 +171,13 @@ private struct LiveMultiviewTileView: View {
     let tile: LiveMultiviewTile
     let audible: Bool
     let zoomed: Bool
+    let isLarge: Bool
     let number: String?
     let action: () -> Void
     let onPick: () -> Void
     let onReload: () -> Void
     let onRemove: () -> Void
+    let onLarge: () -> Void
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -192,6 +209,9 @@ private struct LiveMultiviewTileView: View {
         .onPlayPauseCommand(perform: onPick)
         .contextMenu {
             Button(action: onPick) { Label(tile.channel == nil ? "Add a channel" : "Change channel", systemImage: "rectangle.2.swap") }
+            if !isLarge {
+                Button(action: onLarge) { Label("Make this the large one", systemImage: "rectangle.inset.filled") }
+            }
             if tile.channel != nil {
                 Button(action: onReload) { Label("Reload stream", systemImage: "arrow.clockwise") }
                 Button(role: .destructive, action: onRemove) { Label("Remove from tile", systemImage: "xmark") }

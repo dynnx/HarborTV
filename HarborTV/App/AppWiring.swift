@@ -117,6 +117,7 @@ enum AppWiring {
             Task { _ = try? await AddonStore.shared.install(manifestURL: manifest) }
         }
         PlayerDebugRoutes.run()
+        LiveDebug.install()
         // `HARBOR_OPEN_ROOM=<room id>` opens that room on launch.
         if let room = ProcessInfo.processInfo.environment["HARBOR_OPEN_ROOM"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {

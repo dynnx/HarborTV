@@ -24,6 +24,8 @@ enum LivePlaybackCoordinator {
         PlayerLiveHooks.previousChannel = { request in await step(from: request, offset: -1) }
         PlayerLiveHooks.channelList = { request in await channelList(for: request) }
         LiveRecorder.install()
+        LiveRecordingScheduler.shared.install()
+        LiveReminders.shared.install()
     }
 
     // MARK: Opening
@@ -34,6 +36,12 @@ enum LivePlaybackCoordinator {
         guard let request = request(for: channel, in: scope) else { return false }
         PlayerPresenter.shared.play(request)
         return true
+    }
+
+    /// Opens a channel from anywhere, also while something else plays.
+    static func open(_ channel: IPTVChannel) {
+        guard PlayerPresenter.shared.current != nil else { play(channel); return }
+        if let request = request(for: channel, in: .all) { PlayerPresenter.shared.replace(with: request) }
     }
 
     /// The live request for `channel`, remembered so the hooks can find their way back to it.

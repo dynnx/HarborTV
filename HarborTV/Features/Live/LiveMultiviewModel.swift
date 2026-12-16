@@ -25,6 +25,9 @@ final class LiveMultiviewTile: Identifiable {
     @ObservationIgnored var attempts = 0
     @ObservationIgnored var generation = 0
     @ObservationIgnored var loadedAt = Date.distantPast
+    /// Where the picture was when it last moved, for telling a frozen stream from a playing one.
+    @ObservationIgnored var lastPosition = -1.0
+    @ObservationIgnored var movedAt = Date.distantPast
     @ObservationIgnored var pending: Task<Void, Never>?
 
     init(id: Int) { self.id = id }
@@ -41,6 +44,7 @@ final class LiveMultiviewTile: Identifiable {
 ///   audio, and tone mapping instead of HDR output;
 /// - only the focused tile is audible; a tile shown full screen pauses the others, which rejoin live afterwards;
 /// - a failing stream is retried twice (2.5 s, then 6 s, as upstream) and then left offline;
+/// - a picture that has not moved for a while is opened again, and when memory runs low the last silent tile goes;
 /// - video output is dropped when the app goes to the background and every engine is shut down on close.
 @MainActor
 @Observable
@@ -52,6 +56,8 @@ final class LiveMultiviewModel {
     static let startSlotTimeout: Double = 8
     /// No picture after this long counts as a failed attempt.
     static let firstFrameTimeout: Double = 30
+    /// A playing tile whose picture has not moved for this long is opened again.
+    static let stallTimeout: Double = 12
 
     /// Tiles this device can run.
     static var maxTiles: Int {
@@ -63,7 +69,20 @@ final class LiveMultiviewModel {
     private(set) var layout = 2
     private(set) var audioIndex = 0
     private(set) var zoomed: Int?
+    private(set) var arrangement = LiveMultiviewArrangement.auto
+    private(set) var quality = LiveMultiviewQuality.best
+    /// The tile that is large in the layouts that have one, and its part of the width.
+    private(set) var largeIndex = 0
+    private(set) var largeShare = SettingKey<Double>.liveMultiviewLargeShare.defaultValue
+    /// No tile has sound.
+    private(set) var allMuted = false
+    /// Something the viewer should know, shown for a few seconds.
+    private(set) var notice: String?
+    /// The room the tiles have, told by the view.
+    var area = CGSize.zero
 
+    @ObservationIgnored private var watchdog: Task<Void, Never>?
+    @ObservationIgnored private var noticeTimer: Task<Void, Never>?
     @ObservationIgnored private var queue: [Int] = []
     @ObservationIgnored private var starting: Int?
     @ObservationIgnored private var slotTimer: Task<Void, Never>?
@@ -82,6 +101,11 @@ final class LiveMultiviewModel {
 
     var activeTiles: [LiveMultiviewTile] { Array(tiles.prefix(layout)) }
     var layouts: [Int] { [2, 3, 4].filter { $0 <= Self.maxTiles } }
+    var hasLargeTile: Bool { LiveMultiviewGeometry.hasLarge(arrangement, count: layout) }
+    private var shareRange: ClosedRange<Double> { LiveMultiviewGeometry.shareRange(count: layout, in: area) }
+    private var shownShare: Double { min(max(largeShare, shareRange.lowerBound), shareRange.upperBound) }
+    var canGrowLarge: Bool { hasLargeTile && shownShare < shareRange.upperBound - 0.001 }
+    var canShrinkLarge: Bool { hasLargeTile && shownShare > shareRange.lowerBound + 0.001 }
     var hasOfflineTile: Bool { activeTiles.contains { if case .offline = $0.status { return true } else { return false } } }
 
     /// Any tile showing a picture or on its way to one. Offline tiles do not count, so a dead wall can go to the screen saver.
@@ -94,9 +118,14 @@ final class LiveMultiviewModel {
     func open() {
         guard !opened, engineAvailable else { return }
         opened = true
-        layout = min(Self.maxTiles, max(2, AppSettings.shared[.liveMultiviewLayout]))
+        let settings = AppSettings.shared
+        layout = LiveMultiviewLineup.shownTiles
+        arrangement = settings[.liveMultiviewArrangement]
+        quality = settings[.liveMultiviewQuality]
+        largeShare = settings[.liveMultiviewLargeShare]
+        largeIndex = min(layout - 1, max(0, settings[.liveMultiviewLargeTile]))
         let store = IPTVStore.shared
-        for (index, id) in AppSettings.shared[.liveMultiviewChannels].prefix(Self.hardLimit).enumerated() {
+        for (index, id) in LiveMultiviewLineup.channelIDs.prefix(Self.hardLimit).enumerated() {
             if let channel = store.channel(id: id) {
                 tiles[index].channel = channel
                 tiles[index].status = .waiting
@@ -109,13 +138,26 @@ final class LiveMultiviewModel {
         observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.setSuspended(false) }
         })
+        observers.append(center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.shedTile() }
+        })
         for index in 0..<layout where tiles[index].channel != nil { enqueue(index) }
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                self?.reopenFrozenTiles()
+            }
+        }
     }
 
     func close() {
         guard opened else { return }
         opened = false
         persist()
+        LiveMultiviewLineup.multiviewClosed()
+        watchdog?.cancel()
+        noticeTimer?.cancel()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         slotTimer?.cancel()
@@ -127,7 +169,80 @@ final class LiveMultiviewModel {
 
     private func persist() {
         AppSettings.shared[.liveMultiviewLayout] = layout
-        AppSettings.shared[.liveMultiviewChannels] = tiles.map { $0.channel?.id ?? "" }
+        LiveMultiviewLineup.channelIDs = tiles.map { $0.channel?.id ?? "" }
+    }
+
+    // MARK: Look and sound
+
+    func setArrangement(_ value: LiveMultiviewArrangement) {
+        arrangement = value
+        AppSettings.shared[.liveMultiviewArrangement] = value
+    }
+
+    /// Makes `index` the large tile, switching to the layout with one when the current one has none.
+    func makeLarge(_ index: Int) {
+        guard index < layout else { return }
+        largeIndex = index
+        AppSettings.shared[.liveMultiviewLargeTile] = index
+        if !hasLargeTile { setArrangement(.focus) }
+    }
+
+    /// One step larger (+1) or smaller (-1).
+    func resizeLarge(_ direction: Int) {
+        largeShare = min(max(shownShare + Double(direction) * LiveMultiviewGeometry.shareStep, shareRange.lowerBound), shareRange.upperBound)
+        AppSettings.shared[.liveMultiviewLargeShare] = largeShare
+    }
+
+    /// Channels with several qualities are opened again in the new one.
+    func setQuality(_ value: LiveMultiviewQuality) {
+        guard value != quality else { return }
+        quality = value
+        AppSettings.shared[.liveMultiviewQuality] = value
+        for tile in activeTiles where tile.channel != nil && (zoomed == nil || zoomed == tile.id) {
+            tile.attempts = 0
+            tile.status = .waiting
+            enqueue(tile.id)
+        }
+    }
+
+    func toggleMute() {
+        allMuted.toggle()
+        applySound()
+    }
+
+    private func applySound() {
+        for tile in tiles { tile.engine?.setMuted(allMuted || tile.id != audioIndex) }
+    }
+
+    private func show(notice text: String) {
+        notice = text
+        noticeTimer?.cancel()
+        noticeTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.notice = nil }
+        }
+    }
+
+    /// Memory is running out: one picture fewer is better than the whole app being closed.
+    private func shedTile() {
+        guard zoomed == nil, let tile = activeTiles.last(where: { $0.engine != nil && $0.id != audioIndex }) else { return }
+        queue.removeAll { $0 == tile.id }
+        stop(tile, status: .offline("Stopped to free memory"))
+        show(notice: "The Apple TV is low on memory, so one channel was stopped.")
+    }
+
+    private func reopenFrozenTiles() {
+        guard opened, !suspended else { return }
+        let now = Date()
+        for tile in activeTiles where tile.status == .playing && (zoomed == nil || zoomed == tile.id) {
+            guard let position = tile.engine?.state.position else { continue }
+            if position != tile.lastPosition {
+                tile.lastPosition = position
+                tile.movedAt = now
+            } else if now.timeIntervalSince(tile.movedAt) > Self.stallTimeout {
+                failed(tile)
+            }
+        }
     }
 
     /// Metal work in the background gets the process killed, so every engine drops its video output first.
@@ -140,7 +255,10 @@ final class LiveMultiviewModel {
                 tile.engine?.setVideoSuspended(true)
             }
         } else {
-            for tile in tiles { tile.engine?.setVideoSuspended(false) }
+            for tile in tiles {
+                tile.engine?.setVideoSuspended(false)
+                tile.movedAt = Date()
+            }
             // A paused live stream is stale: rejoin at the live edge, one tile at a time.
             for index in 0..<layout where tiles[index].channel != nil && (zoomed == nil || zoomed == index) { enqueue(index) }
         }
@@ -158,6 +276,7 @@ final class LiveMultiviewModel {
             stop(tiles[index], status: tiles[index].channel == nil ? .empty : .waiting)
         }
         if audioIndex >= next { setAudio(0) }
+        if largeIndex >= next { largeIndex = 0 }
         for index in 0..<next where tiles[index].channel != nil && tiles[index].engine == nil { enqueue(index) }
         persist()
     }
@@ -193,7 +312,7 @@ final class LiveMultiviewModel {
     func setAudio(_ index: Int) {
         guard index < layout else { return }
         audioIndex = index
-        for tile in tiles { tile.engine?.setMuted(tile.id != index) }
+        applySound()
     }
 
     func zoom(_ index: Int) {
@@ -295,7 +414,8 @@ final class LiveMultiviewModel {
         }
         tile.status = .loading
         tile.loadedAt = Date()
-        tile.engine?.setMuted(tile.id != audioIndex)
+        tile.engine?.setMuted(allMuted || tile.id != audioIndex)
+        if let engine = tile.engine { LiveEngineOptions.setHLSBitrate(quality.hlsBitrate, on: engine) }
         tile.engine?.load(PlayerLoadOptions(url: url, headers: IPTVPlayback.headers(for: channel), startAt: nil, isLive: true))
         tile.engine?.setPaused(false)
         tile.pending = Task { [weak self, weak tile] in
@@ -313,6 +433,8 @@ final class LiveMultiviewModel {
             tile.pending?.cancel()
             tile.attempts = 0
             tile.status = .playing
+            tile.lastPosition = -1
+            tile.movedAt = Date()
             if starting == tile.id { releaseSlot() }
         case .ended(let reason, _):
             // Swapping channels ends the previous file with "stopped"; a late error from it is ignored too.

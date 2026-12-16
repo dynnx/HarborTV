@@ -36,6 +36,8 @@ final class XMLTVParser {
         var programmes: [String: [IPTVProgramme]]
         var channels: [String: IPTVEPGChannelMeta]
         var programmeCount: Int
+        /// Every channel the guide lists, also the ones no playlist channel matched, for matching one by hand.
+        var directory: [IPTVGuideChannel] = []
     }
 
     private let filter: Filter
@@ -44,6 +46,9 @@ final class XMLTVParser {
     private var channels: [String: IPTVEPGChannelMeta] = [:]
     private var wanted: [String: Bool] = [:]
     private var kept = 0
+    private let now = Date()
+    /// What is on now on the channels that are not kept, to tell them apart in the match list.
+    private var samples: [String: String] = [:]
     private var prolog: Data?
     private var sawProlog = false
     private let element = ElementReader()
@@ -71,7 +76,15 @@ final class XMLTVParser {
             programmes = programmes.filter { isWanted($0.key) }
         }
         let meta = channels.filter { programmes[$0.key] != nil }
-        return Output(programmes: programmes, channels: meta, programmeCount: programmes.values.reduce(0) { $0 + $1.count })
+        return Output(programmes: programmes, channels: meta, programmeCount: programmes.values.reduce(0) { $0 + $1.count },
+                      directory: directory())
+    }
+
+    private func directory() -> [IPTVGuideChannel] {
+        Set(channels.keys).union(samples.keys).union(programmes.keys).map { id in
+            IPTVGuideChannel(id: id, name: channels[id]?.displayName, sample: samples[id] ?? programmes[id]?.first { $0.isLive(at: now) }?.title)
+        }
+        .sorted { ($0.name ?? $0.id).localizedCaseInsensitiveCompare($1.name ?? $1.id) == .orderedAscending }
     }
 
     /// Parse a guide that is already in memory (gzip detected automatically).
@@ -170,7 +183,10 @@ final class XMLTVParser {
               let channel = Self.attribute("channel", in: tag), !channel.isEmpty else { return }
         // A guide that has declared no channels yet may declare them after its programmes: keep those provisionally
         // and settle in `finish`. Once declarations exist, an id is judged on what is known about it.
-        if filter.tvgIDs != nil, !channels.isEmpty, !isWanted(channel) { return }
+        if filter.tvgIDs != nil, !channels.isEmpty, !isWanted(channel) {
+            if samples[channel] == nil, start <= now, now < end { samples[channel] = element.read(block, prolog: prolog)?.title ?? "" }
+            return
+        }
         guard let fields = element.read(block, prolog: prolog) else { return }
         programmes[channel, default: []].append(IPTVProgramme(
             channelKey: channel, title: fields.title ?? "Untitled", summary: fields.summary, category: fields.category,

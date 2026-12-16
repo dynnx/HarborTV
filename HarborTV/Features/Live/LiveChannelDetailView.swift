@@ -11,11 +11,13 @@ struct LiveChannelDetailView: View {
     @State private var store = IPTVStore.shared
     @State private var guide = IPTVEPGStore.shared
     @State private var clock = LiveClock.shared
+    @State private var recordings = LiveRecordingScheduler.shared
     @State private var section: Section = .upcoming
-    @State private var expanded: String?
+    @State private var detail: LiveGuideSelection?
     @State private var notice: String?
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.navigate) private var navigate
     @FocusState private var watchFocused: Bool
 
     private static let upcomingSpan: TimeInterval = 24 * 60 * 60
@@ -56,6 +58,9 @@ struct LiveChannelDetailView: View {
         .liveClockActive()
         .defaultFocus($watchFocused, true)
         .onAppear { section = hasArchive ? initialSection : .upcoming }
+        .sheet(item: $detail) { selection in
+            LiveProgrammeSheet(selection: selection, scope: scope) { detail = nil }.environment(\.theme, theme)
+        }
     }
 
     private var header: some View {
@@ -89,15 +94,37 @@ struct LiveChannelDetailView: View {
                         Label(store.isPinned(channel) ? "Pinned" : "Pin", systemImage: store.isPinned(channel) ? "pin.fill" : "pin")
                     }
                     .buttonStyle(HarborButtonStyle(.secondary))
-                    if channel.group != nil {
-                        Button {
-                            store.toggleGroupHidden(channel.groupName)
-                            dismiss()
+                    if let job = recordings.job(for: channel) {
+                        Button { job.stop() } label: { Label("Stop recording", systemImage: "stop.circle.fill") }
+                            .buttonStyle(HarborButtonStyle(.destructive))
+                    } else {
+                        Menu {
+                            ForEach(LiveRecordingChoice.all(for: channel, openEnded: false, now: clock.now)) { choice in
+                                Button(choice.title) {
+                                    guard let until = choice.until else { return }
+                                    notice = LiveRecordingScheduler.shared.recordNow(channel, programme: choice.programme, until: until)
+                                }
+                            }
                         } label: {
-                            Label("Hide group", systemImage: "eye.slash")
+                            Label("Record", systemImage: "record.circle")
                         }
-                        .buttonStyle(HarborButtonStyle(.ghost))
+                        .buttonStyle(HarborButtonStyle(.secondary))
                     }
+                    Menu {
+                        Button { LiveMultiviewLineup.addTelling(channel) } label: { Label("Add to Multiview", systemImage: "rectangle.split.2x2") }
+                        Button { navigate(.liveGuideMatch(channel)) } label: { Label("Fix the guide", systemImage: "calendar.badge.exclamationmark") }
+                        if channel.group != nil {
+                            Button(role: .destructive) {
+                                store.toggleGroupHidden(channel.groupName)
+                                dismiss()
+                            } label: {
+                                Label("Hide group", systemImage: "eye.slash")
+                            }
+                        }
+                    } label: {
+                        Label("More", systemImage: "ellipsis")
+                    }
+                    .buttonStyle(HarborButtonStyle(.ghost))
                 }
                 .padding(.top, 6)
             }
@@ -128,7 +155,7 @@ struct LiveChannelDetailView: View {
                        message: section == .earlier
                            ? "Programmes appear here once they have aired and the provider's archive holds them."
                            : (guide.isLoading(channel.playlistID) ? "The guide is still loading."
-                              : "Add a guide address to this playlist in Sources, or a guide-only source, to see listings."))
+                              : "If the playlist has a guide, this channel may have another name in it: choose More, Fix the guide. Otherwise add a guide address in Sources."))
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(rows) { programme in
@@ -149,18 +176,19 @@ struct LiveChannelDetailView: View {
             } else if replayable {
                 if !LivePlaybackCoordinator.playCatchup(programme, on: channel) { notice = "The provider gave no replay address for that programme." }
             } else {
-                expanded = expanded == programme.id ? nil : programme.id
+                detail = LiveGuideSelection(channel: channel, programme: programme, cell: LiveGuideCell(start: programme.start, end: programme.end, programme: programme))
             }
         } label: {
-            LiveProgrammeRowLabel(programme: programme, live: live, replayable: replayable, expanded: expanded == programme.id || live,
-                                  now: clock.now)
+            LiveProgrammeRowLabel(programme: programme, channel: channel, live: live, replayable: replayable, expanded: live, now: clock.now)
         }
         .buttonStyle(ListRowButtonStyle(selected: live))
+        .contextMenu { if !replayable { LiveProgrammeActions(programme: programme, channel: channel) } }
     }
 }
 
 struct LiveProgrammeRowLabel: View {
     let programme: IPTVProgramme
+    let channel: IPTVChannel
     let live: Bool
     let replayable: Bool
     let expanded: Bool
@@ -184,6 +212,7 @@ struct LiveProgrammeRowLabel: View {
                             .background(theme.danger, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             .foregroundStyle(.white)
                     }
+                    if !replayable { LiveProgrammeMarks(programme: programme, channel: channel, tint: focused ? theme.canvas : nil) }
                 }
                 if let summary = programme.summary, !summary.isEmpty {
                     Text(summary).font(.harborCaption).foregroundStyle(quiet).lineLimit(expanded ? 5 : 1)

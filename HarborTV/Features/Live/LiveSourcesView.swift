@@ -162,6 +162,10 @@ private struct LiveSourceBlock: View {
                     Label("Edit", systemImage: "pencil")
                 }
                 .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                if store.playlists.count > 1, let place = store.playlists.firstIndex(where: { $0.id == playlist.id }) {
+                    arrow("chevron.up", "Move up", enabled: place > 0) { store.movePlaylist(playlist.id, by: -1) }
+                    arrow("chevron.down", "Move down", enabled: place < store.playlists.count - 1) { store.movePlaylist(playlist.id, by: 1) }
+                }
                 Button(role: .destructive, action: onDelete) {
                     Label("Delete", systemImage: "trash")
                 }
@@ -172,6 +176,13 @@ private struct LiveSourceBlock: View {
         .padding(28)
         .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .focusSection()
+    }
+
+    private func arrow(_ symbol: String, _ name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button { if enabled { action() } } label: { Image(systemName: symbol) }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            .opacity(enabled ? 1 : 0.4)
+            .accessibilityLabel(name)
     }
 
     @ViewBuilder

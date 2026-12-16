@@ -18,6 +18,8 @@ final class IPTVEPGStore {
     private(set) var indexes: [String: IPTVEPGIndex] = [:]
     private(set) var loading: Set<String> = []
     private(set) var errors: [String: String] = [:]
+    /// Guide channels picked by hand: playlist channel id → XMLTV channel id. They win over the automatic match.
+    private(set) var matches: [String: String] = AppSettings.shared[.iptvGuideMatches]
 
     @ObservationIgnored private var tvgCounts: [String: [String: Int]] = [:]
     @ObservationIgnored private var resolved: [String: [String: String?]] = [:]
@@ -35,7 +37,7 @@ final class IPTVEPGStore {
         let playlistID = channel.playlistID
         guard let index = indexes[playlistID] else { return nil }
         let key: String?
-        if let cached = resolved[playlistID]?[channel.id] { key = cached } else {
+        if let picked = matches[channel.id] { key = picked } else if let cached = resolved[playlistID]?[channel.id] { key = cached } else {
             key = index.key(for: channel, tvgCounts: tvgCounts[playlistID] ?? [:])
             resolved[playlistID, default: [:]][channel.id] = .some(key)
         }
@@ -141,8 +143,9 @@ final class IPTVEPGStore {
         errors[id] = nil
         defer { loading.remove(id) }
         let userAgent = playlist.userAgent
+        let picked = Set(matches.filter { $0.key.hasPrefix("\(id)::") }.values)
         let result = await Task.detached(priority: .utility) { () -> Result<IPTVEPGIndex, Error> in
-            let filter = Self.filter(for: channels)
+            let filter = Self.filter(for: channels, picked: picked)
             var lastError: Error = IPTVError("No EPG URL available for this playlist")
             for url in urls {
                 do {
@@ -150,6 +153,7 @@ final class IPTVEPGStore {
                     if output.programmeCount == 0 { lastError = IPTVError("EPG endpoint returned no programs"); continue }
                     let index = IPTVEPGIndex(programmes: output.programmes, channelMeta: output.channels, fetchedAt: Date(), signature: signature)
                     DiskCache.data.write(IPTVDiskFormat.epgKey(id), IPTVDiskFormat.encode(epg: index))
+                    IPTVGuideDirectory.save(output.directory, playlistID: id)
                     return .success(index)
                 } catch {
                     if IPTVNet.isCancellation(error) || Task.isCancelled { return .failure(CancellationError()) }
@@ -223,6 +227,34 @@ final class IPTVEPGStore {
         tvgCounts[playlistID] = nil
         resolved[playlistID] = nil
         DiskCache.data.remove(IPTVDiskFormat.epgKey(playlistID))
+        IPTVGuideDirectory.remove(playlistID)
+    }
+
+    // MARK: Matches by hand
+
+    /// Gives `channel` the listings of one guide channel; nil goes back to the automatic match. Returns whether the
+    /// guide has to be loaded again, because the listings of that guide channel were not kept the last time.
+    @discardableResult
+    func setMatch(_ guideID: String?, for channel: IPTVChannel) -> Bool {
+        matches[channel.id] = guideID
+        AppSettings.shared[.iptvGuideMatches] = matches
+        resolved[channel.playlistID]?[channel.id] = nil
+        guard let guideID else { return false }
+        return indexes[channel.playlistID]?.byChannel[guideID] == nil
+    }
+
+    /// Forgets the matches of one playlist, or all of them.
+    func clearMatches(playlistID: String? = nil) {
+        let kept = playlistID.map { id in matches.filter { !$0.key.hasPrefix("\(id)::") } } ?? [:]
+        guard kept.count != matches.count else { return }
+        matches = kept
+        AppSettings.shared[.iptvGuideMatches] = kept
+        resolved.removeAll()
+    }
+
+    /// The guide channel Harbor found for `channel` by itself.
+    func automaticMatch(for channel: IPTVChannel) -> String? {
+        indexes[channel.playlistID]?.key(for: channel, tvgCounts: tvgCounts[channel.playlistID] ?? [:])
     }
 
     /// Forget loaded guides without touching the disk copies (profile switch).
@@ -234,6 +266,7 @@ final class IPTVEPGStore {
         loading.removeAll()
         tvgCounts.removeAll()
         resolved.removeAll()
+        matches = AppSettings.shared[.iptvGuideMatches]
     }
 
     /// How many channels of the playlist share this channel's tvg-id (1 means the guide match is unambiguous).
@@ -254,8 +287,8 @@ final class IPTVEPGStore {
     }
 
     /// Keep only what these channels can show: their tvg-ids and names, in a window sized by their deepest archive.
-    nonisolated static func filter(for channels: [IPTVChannel], now: Date = Date()) -> XMLTVParser.Filter {
-        var ids = Set<String>(), names = Set<String>()
+    nonisolated static func filter(for channels: [IPTVChannel], picked: Set<String> = [], now: Date = Date()) -> XMLTVParser.Filter {
+        var ids = picked, names = Set<String>()
         var archiveDays = 0.0
         for channel in channels {
             if let id = channel.tvgID { ids.insert(id) }

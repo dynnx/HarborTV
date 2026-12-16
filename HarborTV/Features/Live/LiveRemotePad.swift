@@ -13,6 +13,8 @@ struct LiveRemotePad: UIViewRepresentable {
     var canMove: (LiveRemoteMove) -> Bool
     var move: (LiveRemoteMove) -> Void
     var onSelect: () -> Void
+    /// Select held for a moment.
+    var onHoldSelect: () -> Void
     var onPlayPause: () -> Void
     var onFocusChange: (Bool) -> Void
 
@@ -22,6 +24,7 @@ struct LiveRemotePad: UIViewRepresentable {
         view.canMove = canMove
         view.move = move
         view.onSelect = onSelect
+        view.onHoldSelect = onHoldSelect
         view.onPlayPause = onPlayPause
         view.onFocusChange = onFocusChange
     }
@@ -31,6 +34,7 @@ struct LiveRemotePad: UIViewRepresentable {
         view.canMove = { _ in false }
         view.move = { _ in }
         view.onSelect = {}
+        view.onHoldSelect = {}
         view.onPlayPause = {}
         view.onFocusChange = { _ in }
     }
@@ -40,11 +44,14 @@ final class LiveRemotePadView: UIView {
     var canMove: (LiveRemoteMove) -> Bool = { _ in false }
     var move: (LiveRemoteMove) -> Void = { _ in }
     var onSelect: () -> Void = {}
+    var onHoldSelect: () -> Void = {}
     var onPlayPause: () -> Void = {}
     var onFocusChange: (Bool) -> Void = { _ in }
 
     private var handled: Set<UIPress.PressType> = []
     private var repeatTimer: Timer?
+    private var selectTimer: Timer?
+    private var selectHeld = false
     private var claimedInitialFocus = false
     private var panOrigin = CGPoint.zero
 
@@ -130,6 +137,7 @@ final class LiveRemotePadView: UIView {
                 startRepeating(direction)
             } else if press.type == .select || press.type == .playPause {
                 handled.insert(press.type)
+                if press.type == .select { beginSelectHold() }
             } else {
                 unhandled.insert(press)
             }
@@ -145,7 +153,7 @@ final class LiveRemotePadView: UIView {
                 continue
             }
             switch press.type {
-            case .select: onSelect()
+            case .select: endSelectHold(clicked: true)
             case .playPause: onPlayPause()
             default: stopRepeating()
             }
@@ -156,9 +164,27 @@ final class LiveRemotePadView: UIView {
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var unhandled: Set<UIPress> = []
         for press in presses {
+            if press.type == .select { endSelectHold(clicked: false) }
             if handled.remove(press.type) == nil { unhandled.insert(press) } else if Self.direction(of: press.type) != nil { stopRepeating() }
         }
         if !unhandled.isEmpty { super.pressesCancelled(unhandled, with: event) }
+    }
+
+    /// Select acts when it is let go, unless it was held long enough for the details.
+    private func beginSelectHold() {
+        selectTimer?.invalidate()
+        selectHeld = false
+        selectTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in
+            self?.selectHeld = true
+            self?.onHoldSelect()
+        }
+    }
+
+    private func endSelectHold(clicked: Bool) {
+        selectTimer?.invalidate()
+        selectTimer = nil
+        if clicked, !selectHeld { onSelect() }
+        selectHeld = false
     }
 
     /// Holding a direction keeps stepping, a little faster than the focus engine's own repeat.
