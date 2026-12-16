@@ -40,7 +40,9 @@ final class LibraryRoomModel {
 
     var sections: [LibraryRoomSection] {
         var out: [LibraryRoomSection] = [.continueWatching, .saved, .lists, .history, .watched]
-        if AniListLibrary.shared.isActive, !ParentalGate.isActive { out.append(.aniList) }
+        if AniListLibrary.shared.isActive, ParentalGate.allows(room: .anime), !ParentalGate.isActive { out.append(.aniList) }
+        if MALService.shared.isConnected, ParentalGate.allows(room: .anime), !ParentalGate.isActive { out.append(.myAnimeList) }
+        if !AppSettings.shared[.letterboxdName].isEmpty, !ParentalGate.isActive { out.append(.letterboxd) }
         if TraktService.shared.isConnected { out += [.traktWatchlist, .traktHistory, .traktRecommended] }
         if SimklService.shared.isConnected { out += [.simklWatchlist, .simklWatching] }
         out += MediaServerStore.shared.enabledConnections.map { .server($0.id) }
@@ -56,6 +58,8 @@ final class LibraryRoomModel {
         case .saved: return "Library"
         case .lists: return "Lists"
         case .aniList: return "AniList"
+        case .myAnimeList: return "MyAnimeList"
+        case .letterboxd: return "Letterboxd"
         case .history: return "History"
         case .watched: return "Watched"
         case .traktWatchlist: return "Trakt Watchlist"
@@ -115,7 +119,7 @@ final class LibraryRoomModel {
         case .simklWatchlist: out = listEntries(simklWatchlist.value, origin: .simklWatchlist)
         case .simklWatching: out = listEntries(simklWatching.value, origin: .simklWatching)
         case .traktHistory: out = traktHistory.value ?? []
-        case .lists, .aniList, .server: out = []
+        case .lists, .aniList, .myAnimeList, .letterboxd, .server: out = []
         }
         return arrange(out, in: section)
     }

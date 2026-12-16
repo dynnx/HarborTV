@@ -49,6 +49,9 @@ struct SettingsIntegrationsSection: View {
             SettingsHeading("MyAnimeList")
             SettingsMALPanel()
 
+            SettingsHeading("Letterboxd")
+            SettingsLetterboxdRow()
+
             SettingsHeading("Tracking")
             PickerRow(symbol: "checkmark.circle", title: "Count as watched at",
                       detail: "How far through a title must be before trackers and media servers mark it watched",

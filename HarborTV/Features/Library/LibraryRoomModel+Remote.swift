@@ -11,7 +11,7 @@ extension LibraryRoomModel {
             let servers = MediaServerStore.shared
             guard servers.hasServers else { serverResume = []; return }
             serverResume = await servers.continueWatching(limit: 20)
-        case .saved, .lists, .aniList, .history, .watched:
+        case .saved, .lists, .aniList, .myAnimeList, .letterboxd, .history, .watched:
             break
         case .traktWatchlist:
             guard force || Self.isIdle(traktWatchlist) else { return }

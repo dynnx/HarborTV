@@ -144,6 +144,10 @@ struct LibraryRoomView: View {
             LibraryListsSection(model: model)
         } else if section == .aniList {
             AniListLibrarySection(query: model.query)
+        } else if section == .myAnimeList {
+            MALLibrarySection(model: model)
+        } else if section == .letterboxd {
+            LetterboxdLibrarySection(model: model)
         } else if let state = remoteState(section), state.loading {
             RowSkeleton(title: model.title(for: section))
             RowSkeleton()
@@ -255,7 +259,7 @@ struct LibraryRoomView: View {
             case .simklWatching:
                 StatusView(symbol: "eye", title: "Nothing on your Simkl watching list",
                            message: "Shows you are in the middle of on Simkl are listed here.")
-            case .lists, .aniList, .server:
+            case .lists, .aniList, .myAnimeList, .letterboxd, .server:
                 EmptyView()
             }
         }

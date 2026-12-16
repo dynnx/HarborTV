@@ -7,6 +7,7 @@ enum LibraryRoomSection: Hashable, Identifiable {
     case lists
     /// The viewer's AniList anime and manga lists.
     case aniList
+    case myAnimeList, letterboxd
     case traktWatchlist, traktHistory, traktRecommended
     case simklWatchlist, simklWatching
     /// One connected media server, by connection id.
@@ -18,6 +19,8 @@ enum LibraryRoomSection: Hashable, Identifiable {
         case .saved: return "saved"
         case .lists: return "lists"
         case .aniList: return "anilist"
+        case .myAnimeList: return "myanimelist"
+        case .letterboxd: return "letterboxd"
         case .history: return "history"
         case .watched: return "watched"
         case .traktWatchlist: return "trakt-watchlist"
@@ -34,7 +37,8 @@ enum LibraryRoomSection: Hashable, Identifiable {
         case .continueWatching: return "play.circle"
         case .saved: return "bookmark"
         case .lists: return "list.star"
-        case .aniList: return "checklist"
+        case .aniList, .myAnimeList: return "checklist"
+        case .letterboxd: return "film.stack"
         case .history: return "clock.arrow.circlepath"
         case .watched: return "checkmark.circle"
         case .traktWatchlist, .simklWatchlist: return "list.bullet"
@@ -51,7 +55,7 @@ enum LibraryRoomSection: Hashable, Identifiable {
     var isGroupedByDay: Bool { self == .history || self == .traktHistory }
     var supportsFilter: Bool {
         switch self {
-        case .server, .aniList: return false
+        case .server, .aniList, .myAnimeList, .letterboxd: return false
         default: return true
         }
     }
@@ -112,6 +116,8 @@ struct LibraryRoomEntry: Identifiable, Hashable {
         case simklWatchlist, simklWatching
         /// A custom list, by list id.
         case customList(String)
+        /// A list kept elsewhere that Harbor only reads.
+        case outside
     }
 
     var id: String
