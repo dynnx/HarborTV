@@ -390,6 +390,7 @@
 		F1CA43C5CBFAD6370528CCA5 /* SublingLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B73643F8A6965174920BA9D8 /* SublingLayer.swift */; };
 		F1F7CD36B45F255296CC5B58 /* LiveVODView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DC2C33873FD28A61FAAD081 /* LiveVODView.swift */; };
 		F23677ED6671BD2E3A3B60B1 /* TitleDetailFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 354FA2B5D7F2998D9B27F5FC /* TitleDetailFacts.swift */; };
+		F26B3EF1E3EC03090ABB3932 /* InAppBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDB88CF6AC7F119B83283EF3 /* InAppBanner.swift */; };
 		F320403ABB258CF8645A7237 /* PlaybackMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89844648B9991E693A4671F1 /* PlaybackMonitor.swift */; };
 		F37AF6A3B1D201BB77484904 /* SportsPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69E795FD6BF245203EE979D1 /* SportsPictures.swift */; };
 		F3C51817287BF14EFDEBF86A /* LiveSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66EC0A4A68A2E72745431797 /* LiveSupport.swift */; };
@@ -820,6 +821,7 @@
 		EC1F759EE7C43B3370920014 /* RemoteManga.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteManga.swift; sourceTree = "<group>"; };
 		ED0A455106E2ABF6F00886C9 /* PlayerTrackSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerTrackSelection.swift; sourceTree = "<group>"; };
 		ED6545C495646011719DE82D /* BrowseRoomViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseRoomViews.swift; sourceTree = "<group>"; };
+		EDB88CF6AC7F119B83283EF3 /* InAppBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InAppBanner.swift; sourceTree = "<group>"; };
 		EFBD38F9DA1DB84B8CD9E9B5 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		F12C0BF227F93AE607703932 /* StremioAddonURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StremioAddonURL.swift; sourceTree = "<group>"; };
 		F1A3C3D2E4CB196979D0A5E0 /* PhoneLinkServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkServer.swift; sourceTree = "<group>"; };
@@ -1209,6 +1211,7 @@
 				23782754C452D83FEBFEA32B /* Buttons.swift */,
 				3DE138430297DA94D97F8256 /* Cards.swift */,
 				323FA14E76346456C2589DA6 /* Hero.swift */,
+				EDB88CF6AC7F119B83283EF3 /* InAppBanner.swift */,
 				620AFC768DBCB49E02854428 /* Navigation.swift */,
 				FAF0C9B9189C72A676EE456C /* Rows.swift */,
 				4FE1D167EED8207F4C3EC4EB /* ScreenAwake.swift */,
@@ -1941,6 +1944,7 @@
 				CE48F9F4D11CC2E387BE082E /* IPTVText.swift in Sources */,
 				7123197778684F2A31D33EF8 /* IPTVTopNetworks.swift in Sources */,
 				43663EE596183F89048A9455 /* IPTVVod.swift in Sources */,
+				F26B3EF1E3EC03090ABB3932 /* InAppBanner.swift in Sources */,
 				7B5FFBEB90153DB7BAD03808 /* IntegrationScrobbleTracker.swift in Sources */,
 				F0803F85C21F401D23345BA1 /* IntegrationSettings.swift in Sources */,
 				D8AC3E455E650957375B64D4 /* IntegrationSupport.swift in Sources */,
