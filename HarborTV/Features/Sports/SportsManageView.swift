@@ -69,6 +69,15 @@ struct SportsManageView: View {
             }
             .buttonStyle(ListRowButtonStyle())
             ToggleRow(symbol: "star", title: "Only my teams", detail: "Leaves out every game without a team you follow", isOn: Binding(get: { favorites.onlyMyTeams }, set: { favorites.onlyMyTeams = $0 }))
+            ForEach(SportsCalendarSport.allCases, id: \.self) { sport in
+                ToggleRow(symbol: sport.symbol, title: sport.title, detail: "The season calendar, with reminders", isOn: Binding(get: { favorites.watches(sport) }, set: { favorites.setWatches(sport, $0) }))
+            }
+            let shown = SportsSettings.shared
+            ToggleRow(symbol: "eye.slash", title: "Hide scores", detail: "Covers scores and results until you ask for them", isOn: Binding(get: { shown.hidesScores }, set: { shown.hidesScores = $0 }))
+            if shown.oddsAllowed {
+                ToggleRow(symbol: "percent", title: "Show betting odds", detail: "The lines ESPN lists with a game, under Facts", isOn: Binding(get: { shown.showsOdds }, set: { shown.showsOdds = $0 }))
+                ToggleRow(symbol: "chart.pie", title: "Prediction market percentages", detail: "What people on Polymarket expect, under Facts", isOn: Binding(get: { shown.showsMarketOdds }, set: { shown.showsMarketOdds = $0 }))
+            }
             ForEach(SportsPageRow.allCases) { row in
                 ToggleRow(title: row.name, isOn: Binding(get: { favorites.shows(row) }, set: { favorites.set(row, shown: $0) }))
             }

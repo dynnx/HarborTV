@@ -131,7 +131,7 @@ actor SportsWatchFinder {
         ("one", "ONE Championship", ["one championship"]), ("sky", "Sky Sports", ["sky sports"]), ("tnt", "TNT Sports", ["tnt sports"]),
     ]
     private static let suggested: [String: [String]] = [
-        "F1": ["f1tv"], "UFC": ["paramount", "ufc"], "NBA": ["nba"], "WNBA": ["wnba"], "MLB": ["mlb"], "MLS": ["apple"], "NWSL": ["nwsl"],
+        "BOXING": ["dazn"], "ONE": ["one"], "F1": ["f1tv"], "UFC": ["paramount", "ufc"], "NBA": ["nba"], "WNBA": ["wnba"], "MLB": ["mlb"], "MLS": ["apple"], "NWSL": ["nwsl"],
     ]
 
     /// Streaming services for a game: the ones its broadcast list names, then the league's usual home.

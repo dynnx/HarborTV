@@ -113,13 +113,13 @@ struct SportsTeamTile: View {
             let other = live.opponent(of: team), mine = other.id == live.away.id ? live.home : live.away
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 14) {
-                    Text("\(mine.score)–\(other.score)").font(.system(size: 38, weight: .heavy)).monospacedDigit().foregroundStyle(theme.ink)
+                    Text(SportsSettings.shared.shows(live) ? "\(mine.score)–\(other.score)" : "Live").font(.system(size: 38, weight: .heavy)).monospacedDigit().foregroundStyle(theme.ink)
                     SportsLogo(url: other.logoURL, name: other.name, size: 34)
                     Text(other.shortName).font(.harborCaption).foregroundStyle(theme.ink).lineLimit(1)
                     Spacer(minLength: 8)
                     SportsStatusPill(game: live).fixedSize()
                 }
-                if let moment = live.moment { Text(moment).font(.harborTiny).foregroundStyle(theme.inkMuted).lineLimit(1) }
+                if SportsSettings.shared.shows(live), let moment = live.moment { Text(moment).font(.harborTiny).foregroundStyle(theme.inkMuted).lineLimit(1) }
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
@@ -127,7 +127,7 @@ struct SportsTeamTile: View {
                     row(symbol: "calendar", logo: game.opponent(of: team), text: "\(game.home.id == team.id ? "vs" : "at") \(game.opponent(of: team).shortName)", detail: SportsFormat.status(game))
                 }
                 if let game = card?.last, let r = game.result(for: team) {
-                    row(symbol: "flag.checkered", logo: r.opponent, text: "\(r.letter) \(r.score) \(game.home.id == team.id ? "vs" : "at") \(r.opponent.shortName)", detail: game.start.map { SportsFormat.day($0) } ?? "")
+                    row(symbol: "flag.checkered", logo: r.opponent, text: "\(SportsSettings.shared.shows(game) ? "\(r.letter) \(r.score)" : "Played") \(game.home.id == team.id ? "vs" : "at") \(r.opponent.shortName)", detail: game.start.map { SportsFormat.day($0) } ?? "")
                 }
                 if let card, card.next() == nil, card.last == nil {
                     Text("No games published").font(.harborTiny).foregroundStyle(theme.inkMuted)

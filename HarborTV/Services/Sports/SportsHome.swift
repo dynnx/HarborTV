@@ -79,7 +79,7 @@ extension SportsESPNClient {
 
     /// Every clip of one game.
     func clips(for game: SportsGame) async -> [SportsClip] {
-        guard let league = game.leagueDef, league.group != "combat", league.group != "tennis",
+        guard let league = game.leagueDef, !league.isScheduleOnly, league.group != "combat", league.group != "tennis",
               let data = try? await json("\(Self.siteBase)/\(league.path)/summary?event=\(game.id)") else { return game.clips }
         let found = SportsClipParser.clips(data["videos"].array, league: league.tag, gameUID: game.uid)
         return found.isEmpty ? game.clips : found
@@ -88,7 +88,7 @@ extension SportsESPNClient {
     /// The parts of a team's page its card on the home needs.
     func card(team: SportsTeam, league: SportsLeague) async -> SportsTeamCard? {
         async let games = try? schedule(teamID: team.id, league: league)
-        async let page = try? json("\(Self.siteBase)/\(league.path)/teams/\(team.id)")
+        async let page = league.isScheduleOnly ? nil : try? json("\(Self.siteBase)/\(league.path)/teams/\(team.id)")
         let list = await games, data = await page
         guard list != nil || data != nil else { return nil }
         let profile = data.map { SportsProfileParser.team($0, fallback: team) }

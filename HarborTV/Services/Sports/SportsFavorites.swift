@@ -13,14 +13,18 @@ struct SportsFavorites: Codable, Hashable, Sendable {
     /// Rows switched off on the Sports page (`SportsPageRow` raw values); nil until changed.
     var hiddenRows: [String]?
     var onlyMyTeams: Bool?
+    /// Sports with a season calendar but no scoreboard (ice skating, snow). Nil until asked.
+    var calendarSports: [String]?
+    /// Calendar sports already offered and answered, so each is offered once.
+    var calendarAsked: [String]?
 }
 
 /// The parts of the Sports page that can be switched off. Your teams always show.
 enum SportsPageRow: String, CaseIterable, Identifiable, Sendable {
     #if os(tvOS)
-    case watch, esports, highlights, live, upcoming, results, channels, news
+    case watch, esports, events, highlights, live, upcoming, results, channels, news
     #else
-    case watch, esports, highlights, scores, news
+    case watch, esports, events, highlights, scores, news
     #endif
 
     var id: String { rawValue }
@@ -28,6 +32,7 @@ enum SportsPageRow: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .watch: "Watch now"
         case .esports: "Esports"
+        case .events: "Big events"
         case .highlights: "Highlights"
         case .news: "News"
         #if os(tvOS)
@@ -94,7 +99,11 @@ final class SportsFavoritesStore {
 
     var needsSetup: Bool { favorites.chosen != true }
     /// Sports the viewer watches.
-    var groups: Set<String> { Set(leagues.map(\.group)) }
+    var groups: Set<String> { Set(leagues.map(\.group)).union(watchedCalendars.map(\.groupKey)) }
+    /// Calendar sports have no leagues, so they are kept on their own. Before any choice they show only with everything else.
+    func watches(_ sport: SportsCalendarSport) -> Bool { favorites.calendarSports?.contains(sport.groupKey) ?? !favorites.personalized }
+    var watchedCalendars: [SportsCalendarSport] { SportsCalendarSport.allCases.filter(watches) }
+    var watchesSkating: Bool { watches(.ice) }
 
     /// Keeps these sports and drops the rest. A sport coming back brings its main leagues and any team followed in it.
     func choose(groups: Set<String>) {
@@ -102,14 +111,32 @@ final class SportsFavoritesStore {
         var keys: [String] = []
         for group in SportsLeagueCatalog.populatedGroups.map(\.key) where groups.contains(group) {
             let all = SportsLeagueCatalog.leagues(in: group).map(\.key)
-            let kept = current.filter(all.contains), main = SportsLeagueCatalog.defaultLeagueKeys.filter(all.contains)
+            let kept = current.filter(all.contains), main = (SportsLeagueCatalog.defaultLeagueKeys + SportsLeagueCatalogMore.starters).filter(all.contains)
             keys += kept.isEmpty ? (main.isEmpty ? all : main) : kept
             keys += favorites.teams.map(\.leagueKey).filter { all.contains($0) && !keys.contains($0) }
         }
         favorites.leagues = keys
+        favorites.calendarSports = SportsCalendarSport.allCases.map(\.groupKey).filter(groups.contains)
+        favorites.calendarAsked = SportsCalendarSport.allCases.map(\.groupKey)
         favorites.personalized = true
         favorites.chosen = true
         save()
+    }
+    /// Adds or drops one calendar sport and leaves every other choice alone.
+    func setWatches(_ sport: SportsCalendarSport, _ on: Bool) {
+        var list = Set(favorites.calendarSports ?? (favorites.personalized ? [] : SportsCalendarSport.allCases.map(\.groupKey)))
+        if on { list.insert(sport.groupKey) } else { list.remove(sport.groupKey) }
+        var asked = Set(favorites.calendarAsked ?? (favorites.calendarSports != nil ? [SportsSkating.groupKey] : []))
+        asked.insert(sport.groupKey)
+        favorites.calendarSports = list.sorted()
+        favorites.calendarAsked = asked.sorted()
+        save()
+    }
+    /// True for someone who picked their sports before this one was offered and hasn't answered about it yet.
+    func shouldOffer(_ sport: SportsCalendarSport) -> Bool {
+        guard favorites.personalized, !watches(sport) else { return false }
+        if let asked = favorites.calendarAsked { return !asked.contains(sport.groupKey) }
+        return sport == .ice ? favorites.calendarSports == nil : true
     }
     /// Skips the choice and keeps the starter leagues.
     func showEverything() { favorites.chosen = true; save() }

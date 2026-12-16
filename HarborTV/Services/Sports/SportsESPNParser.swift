@@ -19,11 +19,14 @@ enum SportsESPNParser {
         competitor["linescores"].array.prefix(30).enumerated().compactMap { index, line in
             guard line.isObject else { return nil }
             let display = line["displayValue"]
-            let value = publishedScore(display.exists ? display : line["value"])
+            var value = publishedScore(display.exists ? display : line["value"])
+            // Cricket writes an innings as "205/8 (20 ov)", and lists the other side's innings with no score.
+            if value.isEmpty { value = line["score"].text }
             guard !value.isEmpty else { return nil }
             let period = line["period"].looseNumber.flatMap { $0 > 0 ? Int($0) : nil } ?? index + 1
             return SportsPeriodScore(period: period, value: value, winner: line["winner"].bool,
-                                     tiebreak: publishedScore(line["tiebreak"]).nilIfEmpty)
+                                     tiebreak: publishedScore(line["tiebreak"]).nilIfEmpty,
+                                     hits: line["hits"].looseInt, errors: line["errors"].looseInt)
         }
     }
 

@@ -6,7 +6,7 @@ struct SportsMatchDetailView: View {
     let game: SportsGame
 
     enum Tab: String, CaseIterable, Identifiable {
-        case overview = "Overview", timeline = "Timeline", leaderboard = "Leaderboard", stats = "Stats", lineups = "Lineups", players = "Players"
+        case overview = "Overview", plays = "Plays", facts = "Facts", meetings = "Meetings", timeline = "Timeline", leaderboard = "Leaderboard", stats = "Stats", lineups = "Lineups", players = "Players"
         case table = "Table", watch = "Watch"
         var id: String { rawValue }
     }
@@ -34,12 +34,21 @@ struct SportsMatchDetailView: View {
     private var tabs: [Tab] {
         var out: [Tab] = []
         let g = shown
+        // Everything else gives the score away.
+        guard SportsSettings.shared.shows(g) else {
+            out.append(.facts)
+            if let sources, sources.count > 1 { out.append(.watch) }
+            return out
+        }
         if let info, SportsOverviewSection.hasContent(info, form) { out.append(.overview) }
         if let info, !info.events.isEmpty || info.football != nil { out.append(.timeline) }
+        if let info, !info.extras.allPlays.isEmpty { out.append(.plays) }
         if g.isFieldEvent, !g.field.isEmpty { out.append(.leaderboard) }
         if let info, !info.stats.isEmpty || info.homeProfile != nil || info.awayProfile != nil { out.append(.stats) }
         if let info, !info.homeRoster.isEmpty || !info.awayRoster.isEmpty { out.append(.lineups) }
         if let info, !info.playerStats.isEmpty { out.append(.players) }
+        if SportsESPNClient.hasMeetings(g) { out.append(.meetings) }
+        if SportsFactsSection.rows(g, info?.extras).count > 1 { out.append(.facts) }
         if standings != nil { out.append(.table) }
         if let sources, sources.count > 1 { out.append(.watch) }
         return out
@@ -67,7 +76,7 @@ struct SportsMatchDetailView: View {
                     .scrollClipDisabled()
                     .focusSection()
                 }
-                let clips = info?.extras.clips ?? []
+                let clips = SportsSettings.shared.shows(g) ? info?.extras.clips ?? [] : []
                 if g.state == .post { SportsClipRail(title: "Highlights", subtitle: "Plays right here", clips: clips) }
                 tabContent(g)
                 if g.state != .post { SportsClipRail(title: "Highlights", subtitle: "Plays right here", clips: clips) }
@@ -143,6 +152,16 @@ struct SportsMatchDetailView: View {
                             }
                             .buttonStyle(HarborButtonStyle(index == 0 ? .primary : .secondary))
                         }
+                    }
+                    if !SportsSettings.shared.shows(g) {
+                        Button { SportsSettings.shared.revealed.insert(g.uid) } label: { Label("Show score", systemImage: "eye") }.buttonStyle(HarborButtonStyle(.secondary))
+                    }
+                    if g.state == .pre, g.start != nil {
+                        let on = SportsAlerts.shared.isSet(g.uid)
+                        Button { SportsAlerts.shared.toggle(g) } label: { Label(on ? "Reminder on" : "Remind me", systemImage: on ? "bell.fill" : "bell") }.buttonStyle(HarborButtonStyle(.secondary))
+                    }
+                    if SportsFightCards.isBout(g) {
+                        Button { navigate(SportsRoutes.fightCard(g)) } label: { Label("Full card", systemImage: "list.bullet") }.buttonStyle(HarborButtonStyle(.secondary))
                     }
                     ForEach([g.home, g.away].compactMap { SportsFavoritesStore.team(from: $0, in: g) }, id: \.uid) { team in
                         let following = favorites.follows(teamID: team.id, leagueKey: team.leagueKey)
@@ -231,6 +250,9 @@ struct SportsMatchDetailView: View {
     private func loadedTab(_ g: SportsGame) -> some View {
         switch currentTab {
         case .overview: if let info { SportsOverviewSection(detail: info, game: g, form: form) }
+        case .plays: if let info { SportsPlaysSection(detail: info, game: g) }
+        case .facts: SportsFactsSection(game: g, detail: info)
+        case .meetings: SportsMeetingsSection(game: g)
         case .timeline: if let info { SportsTimelineSection(detail: info, game: g) }
         case .leaderboard: SportsLeaderboardSection(game: g)
         case .stats: if let info { SportsStatsSection(detail: info, game: g) }
@@ -301,7 +323,7 @@ struct SportsScoreHeader: View {
             HStack(spacing: 10) {
                 if let rank = side.rank { Text("#\(rank)") }
                 if let record = side.record { Text(record) }
-                if game.state == .post, side.winner { Label("Winner", systemImage: "checkmark.circle.fill").foregroundStyle(theme.accent) }
+                if game.state == .post, side.winner, SportsSettings.shared.shows(game) { Label("Winner", systemImage: "checkmark.circle.fill").foregroundStyle(theme.accent) }
             }
             .font(.harborCaption)
             .foregroundStyle(theme.inkSubtle)
@@ -311,7 +333,7 @@ struct SportsScoreHeader: View {
 
     @ViewBuilder
     private var scoreBlock: some View {
-        if game.state == .pre || (game.home.score.isEmpty && game.away.score.isEmpty) {
+        if game.state == .pre || !SportsSettings.shared.shows(game) || (game.home.score.isEmpty && game.away.score.isEmpty) {
             VStack(spacing: 8) {
                 Text("vs").font(.harborHero).foregroundStyle(theme.inkSubtle)
                 if let start = game.start { Text(SportsFormat.day(start)).font(.harborLabel).foregroundStyle(theme.inkMuted) }
@@ -345,7 +367,7 @@ struct SportsScoreHeader: View {
 
     /// Mirrors upstream's rule: a lone period equal to the total says nothing new.
     private var showsPeriods: Bool {
-        guard game.state != .pre, !game.isFieldEvent, !periodNumbers.isEmpty else { return false }
+        guard SportsSettings.shared.shows(game), game.state != .pre, !game.isFieldEvent, !periodNumbers.isEmpty else { return false }
         let sides = [game.home, game.away]
         return !sides.allSatisfy { $0.periods.count == 1 && $0.periods[0].value == $0.score }
     }

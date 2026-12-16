@@ -173,19 +173,20 @@ struct SportsGameCard: View {
     }
 
     private func sideRow(_ side: SportsSide, other: SportsSide) -> some View {
-        let lost = game.state == .post && other.winner && !side.winner
+        let open = SportsSettings.shared.shows(game)
+        let lost = open && game.state == .post && other.winner && !side.winner
         return HStack(spacing: 14) {
             SportsLogo(url: side.logoURL, name: side.name, size: 48, portrait: side.isAthlete)
             if let rank = side.rank {
                 Text("\(rank)").font(.harborTiny).foregroundStyle(theme.inkSubtle)
             }
-            Text(side.name).font(.harborLabel).fontWeight(side.winner ? .bold : .medium)
+            Text(side.name).font(.harborLabel).fontWeight(open && side.winner ? .bold : .medium)
                 .foregroundStyle(lost ? theme.inkMuted : theme.ink).lineLimit(1).minimumScaleFactor(0.75)
             if side.serving == true, game.isLive {
                 Circle().fill(theme.accent).frame(width: 9, height: 9)
             }
             Spacer(minLength: 8)
-            if game.state != .pre, !side.score.isEmpty {
+            if open, game.state != .pre, !side.score.isEmpty {
                 Text(side.score).font(.system(size: 34, weight: .bold)).monospacedDigit()
                     .foregroundStyle(lost ? theme.inkMuted : theme.ink)
             } else if game.state == .pre, let record = side.record {
@@ -198,7 +199,7 @@ struct SportsGameCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(game.title).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).lineLimit(2)
             let leaders = game.field.isEmpty ? [game.home, game.away].filter { !$0.name.isEmpty } : Array(game.field.prefix(3))
-            if game.state != .pre {
+            if game.state != .pre, SportsSettings.shared.shows(game) {
                 ForEach(Array(leaders.prefix(3).enumerated()), id: \.offset) { _, side in
                     HStack(spacing: 10) {
                         Text(side.score.isEmpty ? "–" : side.score).font(.harborTiny).monospacedDigit().foregroundStyle(theme.inkSubtle)
@@ -211,13 +212,13 @@ struct SportsGameCard: View {
     }
 
     private var footer: some View {
-        let text = game.moment ?? SportsFormat.stage(game) ?? SportsFormat.broadcasts(game) ?? game.context?.venue.nilIfEmpty
+        let text = (SportsSettings.shared.shows(game) ? game.moment : nil) ?? SportsFormat.stage(game) ?? SportsFormat.broadcasts(game) ?? game.context?.venue.nilIfEmpty
         return Text(text ?? " ").font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
     }
 
     private var accessibilityText: String {
         var parts = [game.title, SportsFormat.status(game)]
-        if game.state != .pre, !game.home.score.isEmpty, !game.isFieldEvent {
+        if SportsSettings.shared.shows(game), game.state != .pre, !game.home.score.isEmpty, !game.isFieldEvent {
             parts.append("\(game.home.name) \(game.home.score), \(game.away.name) \(game.away.score)")
         }
         return parts.joined(separator: ", ")
@@ -240,6 +241,8 @@ struct SportsGameRail: View {
                 navigate(SportsRoutes.match(game))
             }
             .contextMenu {
+                if game.state == .pre, game.start != nil { Button(SportsAlerts.shared.isSet(game.uid) ? "Remove the reminder" : "Remind me") { SportsAlerts.shared.toggle(game) } }
+                if !SportsSettings.shared.shows(game) { Button("Show score") { SportsSettings.shared.revealed.insert(game.uid) } }
                 if let group = SportsLeagueCatalog.group(game.group) {
                     Button("Stop showing \(group.name.lowercased())", role: .destructive) { favorites.choose(groups: favorites.groups.subtracting([group.key])) }
                 }

@@ -2,7 +2,7 @@ import Foundation
 
 /// Lookup over the built-in league list.
 enum SportsLeagueCatalog {
-    static let leagues: [SportsLeague] = SportsLeagueCatalogData.leagues
+    static let leagues: [SportsLeague] = (SportsLeagueCatalogData.leagues + "\n" + SportsLeagueCatalogMore.leagues)
         .split(separator: "\n")
         .compactMap { line in
             let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)

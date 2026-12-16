@@ -407,7 +407,7 @@ struct SportsLeadersPanel: View {
 }
 
 /// Standing, records, ground and coach on a team's page.
-struct SportsTeamFacts: View {
+struct SportsTeamFactsStrip: View {
     let profile: SportsTeamProfile
     @Environment(\.theme) private var theme
 

@@ -71,6 +71,10 @@ enum SportsSummaryParser {
         detail.awayRoster = rosterFor(awayRosterData, teamID: awayID)
         detail.stats = teamStatRows(home: homeBox, away: awayBox)
         detail.playerStats = playerStatTables(data["boxscore"])
+        if def.group == "cricket" {
+            detail.playerStats = SportsCricket.tables(data, home: (homeID, detail.homeRoster), away: (awayID, detail.awayRoster))
+            detail.partnerships = SportsCricket.partnerships(data, tables: detail.playerStats)
+        }
         if def.group == "football" {
             detail.football = footballSituation(data)
             detail.events = footballEvents(data)
@@ -121,7 +125,8 @@ enum SportsSummaryParser {
                 substitutedOut: p["subbedOut"].isTrue,
                 formationPlace: p["formationPlace"].looseInt.flatMap { $0 > 0 ? $0 : nil },
                 goals: stat("totalGoals"), yellowCards: stat("yellowCards"), redCards: stat("redCards"),
-                image: athlete["headshot"]["href"].string ?? "")
+                image: athlete["headshot"]["href"].string ?? "",
+                batOrder: p["batOrder"].looseInt.flatMap { (1...9).contains($0) ? $0 : nil })
         }
     }
 

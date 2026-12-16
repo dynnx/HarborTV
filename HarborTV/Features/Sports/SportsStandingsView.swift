@@ -217,7 +217,7 @@ struct SportsTeamView: View {
                 }
                 .padding(.horizontal, Metrics.gutter)
                 .focusSection()
-                if let profile { SportsTeamFacts(profile: profile) }
+                if let profile { SportsTeamFactsStrip(profile: profile) }
 
                 switch state {
                 case .idle, .loading:
@@ -239,6 +239,7 @@ struct SportsTeamView: View {
                     }
                 }
                 if let profile { SportsTeamSquad(profile: profile, league: SportsLeagueCatalog.league(key: team.leagueKey)) }
+                SportsTeamMore(team: team)
             }
             .padding(.top, 60)
             .padding(.bottom, 100)

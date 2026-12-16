@@ -344,6 +344,7 @@ struct SportsTwitchRail: View {
                             }
                     }
                     .buttonStyle(CardButtonStyle()).accessibilityLabel("Watch \(channel.name) on Twitch")
+                    .contextMenu { Button(SportsAlerts.shared.follows(channel) ? "Stop telling me when it goes live" : "Tell me when it goes live") { SportsAlerts.shared.toggle(channel) } }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(channel.name).font(.harborCaption).foregroundStyle(theme.ink)
                         Text(channel.titles.map(\.name).joined(separator: ", ")).font(.harborTiny).foregroundStyle(theme.inkSubtle)

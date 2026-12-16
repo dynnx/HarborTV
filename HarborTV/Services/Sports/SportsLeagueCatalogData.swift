@@ -170,5 +170,13 @@ BRA_SUPERCOPA|BRA_SUPERCOPA|Supercopa Rei|soccer/bra.supercopa_do_brazil|soccer|
 AFC_WOMEN|AFC_WOMEN|AFC Women's Asian Cup|soccer/afc.w.asian.cup|soccer|https://r2.thesportsdb.com/images/media/league/badge/m0scwf1726416187.png
 AFCON_WOMEN|AFCON_WOMEN|Women's Africa Cup of Nations|soccer/caf.w.nations|soccer|https://r2.thesportsdb.com/images/media/league/badge/cv0ii71707321452.png
 AFCON_QUAL|AFCON_QUAL|Africa Cup of Nations Qualifying|soccer/caf.nations_qual|soccer|https://r2.thesportsdb.com/images/media/league/badge/e95om51730134202.png
+UFL|UFL|UFL|football/ufl|football|https://a.espncdn.com/combiner/i?img=/i/teamlogos/leagues/500/ufl.png
+NRL|NRL|NRL|rugby-league/3|rugby|https://a.espncdn.com/i/teamlogos/leagues/500/nrl.png
+SIXNATIONS|SIXNATIONS|Six Nations|rugby/180659|rugby|
+PREMRUGBY|PREMRUGBY|Premiership Rugby|rugby/267979|rugby|
+DPWORLD|DPWORLD|DP World Tour|golf/eur|golf|https://a.espncdn.com/combiner/i?img=/i/espn/teamlogos/500/european_tour.png
+NLL|NLL|National Lacrosse League|lacrosse/nll|lacrosse|https://a.espncdn.com/guid/5f77fe12-e54f-41a1-904e-77135452f348/logos/default.png
+NCAAM_LAX|NCAAM_LAX|NCAA Men's Lacrosse|lacrosse/mens-college-lacrosse|lacrosse|
+NCAAW_HOCKEY|NCAAW_HOCKEY|NCAA Women's Ice Hockey|hockey/womens-college-hockey|hockey|
 """
 }

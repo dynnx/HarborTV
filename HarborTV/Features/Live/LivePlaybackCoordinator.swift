@@ -26,6 +26,7 @@ enum LivePlaybackCoordinator {
         LiveRecorder.install()
         LiveRecordingScheduler.shared.install()
         LiveReminders.shared.install()
+        SportsAlerts.shared.install()
     }
 
     // MARK: Opening

@@ -136,7 +136,7 @@ struct SportsRoomView: View {
         } else if group == nil, let lead = SportsTaste.current.lead(today: today, upcoming: coming, yesterday: board.yesterday, onlyMine: favorites.showsOnlyMine) {
             SportsHeroView(event: lead, compact: true).overlay(alignment: .topLeading) { greeting }
         } else if group == nil, favorites.showsOnlyMine {
-            RoomTitle(title: SportsBriefing.greeting(), subtitle: SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams)).padding(.top, 110)
+            RoomTitle(title: SportsBriefing.greeting(), subtitle: SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams, spoils: !SportsSettings.shared.hidesScores)).padding(.top, 110)
         } else if let hero = hot.first {
             SportsHeroView(event: hero)
         } else if let latest = pinned(today.filter { $0.state == .post }).first ?? pinned(visible(board.yesterday)).first {
@@ -150,7 +150,7 @@ struct SportsRoomView: View {
     private var greeting: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(SportsBriefing.greeting()).font(.harborTitle).foregroundStyle(theme.ink)
-            Text(SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams))
+            Text(SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams, spoils: !SportsSettings.shared.hidesScores))
                 .font(.harborLabel).foregroundStyle(theme.ink.opacity(0.8)).lineLimit(2)
         }
         .padding(.horizontal, Metrics.gutter).padding(.top, 124).frame(maxWidth: 1300, alignment: .leading)
@@ -175,6 +175,8 @@ struct SportsRoomView: View {
                     ForEach(groups) { g in
                         Chip(title: g.name, symbol: g.symbol, selected: group == g.key) { select(group: g.key) }
                     }
+                    ForEach(favorites.watchedCalendars, id: \.self) { sport in Chip(title: sport.title, symbol: sport.symbol, selected: false) { navigate(SportsRoutes.calendar(sport)) } }
+                    Button { navigate(SportsRoutes.events) } label: { Label("Big events", systemImage: "star") }.buttonStyle(HarborButtonStyle(.ghost, compact: true)).padding(.leading, 12)
                     Button { navigate(SportsRoutes.manage) } label: { Label("Customize", systemImage: "slider.horizontal.3") }
                         .buttonStyle(HarborButtonStyle(.ghost, compact: true))
                         .padding(.leading, 12)
@@ -215,7 +217,7 @@ struct SportsRoomView: View {
 
     @ViewBuilder
     private var content: some View {
-        if followedLeagues.isEmpty && !showsEsports {
+        if followedLeagues.isEmpty && !showsEsports && favorites.watchedCalendars.isEmpty {
             StatusView(symbol: "sportscourt", title: "No leagues followed",
                        message: "Choose the leagues and teams you care about to fill your scoreboard.",
                        actionTitle: "Choose leagues") { navigate(SportsRoutes.manage) }
@@ -245,15 +247,27 @@ struct SportsRoomView: View {
         if starting { SportsTeamStarter { picking = false } } else { SportsTeamsRail() }
         if starting, !board.esportsTitles.isEmpty { SportsEsportsTeamsRail(title: nil, isPicking: true) }
         if favorites.shows(.watch), !watchable.isEmpty { SportsWatchRail(items: watchable) }
+        seasonal
         if favorites.shows(.esports), showsEsports { SportsEsportsSection(board: board) }
-        if favorites.shows(.highlights) { SportsClipRail(title: favorites.teams.isEmpty ? "Highlights" : "Highlights for you", subtitle: "Plays right here", clips: home.clips) }
+        if favorites.shows(.highlights), !SportsSettings.shared.hidesScores { SportsClipRail(title: favorites.teams.isEmpty ? "Highlights" : "Highlights for you", subtitle: "Plays right here", clips: home.clips) }
         if favorites.shows(.live), !live.isEmpty { SportsGameRail(title: watchable.isEmpty || !favorites.shows(.watch) ? "Live now" : "Also live", subtitle: "\(live.count) in progress", games: live) }
         if favorites.shows(.watch), home.hasChannels == false, !ParentalGate.isActive { SportsChannelsPrompt() }
         if favorites.shows(.channels) { SportsChannelRail(channels: home.channels) }
         if favorites.shows(.upcoming), !soon.isEmpty { SportsGameRail(title: "Coming up", games: Array(soon.prefix(40))) }
-        if favorites.shows(.news) { SportsNewsRail(articles: home.articles, title: favorites.teams.isEmpty ? "News" : "News for you") }
+        if favorites.shows(.news), !SportsSettings.shared.hidesScores { SportsNewsRail(articles: home.articles, title: favorites.teams.isEmpty ? "News" : "News for you") }
         if favorites.shows(.results), !results.isEmpty { SportsGameRail(title: "Latest results", games: Array(results.prefix(40))) }
         statusLine
+    }
+
+    /// The parts of the year that get a place of their own.
+    @ViewBuilder
+    private var seasonal: some View {
+        let groups = favorites.groups
+        ForEach(SportsCalendarSport.allCases.filter(favorites.shouldOffer), id: \.self) { SportsCalendarOffer(sport: $0) }
+        if SportsSpecials.showsChristmasGames(), groups.contains("basketball") || groups.contains("football") { SportsChristmasRail() }
+        if SportsSpecials.showsPlayoffs(), groups.contains("football") { SportsPlayoffsLink() }
+        if favorites.shows(.events) { SportsBigEventsRail() }
+        ForEach(favorites.watchedCalendars, id: \.self) { SportsCalendarRail(sport: $0) }
     }
 
     @ViewBuilder
@@ -358,7 +372,7 @@ struct SportsHeroView: View {
                 } else {
                     HStack(alignment: .center, spacing: 36) {
                         heroSide(game.home)
-                        if game.state == .pre || game.home.score.isEmpty {
+                        if game.state == .pre || game.home.score.isEmpty || !SportsSettings.shared.shows(game) {
                             Text("vs").font(.harborTitle).foregroundStyle(theme.inkSubtle)
                         } else {
                             Text("\(game.home.score) – \(game.away.score)")
@@ -378,7 +392,7 @@ struct SportsHeroView: View {
                         }
                         .buttonStyle(HarborButtonStyle(.primary))
                     }
-                    if game.state == .post, let clip = game.clips.first {
+                    if game.state == .post, SportsSettings.shared.shows(game), let clip = game.clips.first {
                         Button { clip.play() } label: { Label("Watch highlights", systemImage: "play.fill") }.buttonStyle(HarborButtonStyle(.primary))
                     }
                     Button { navigate(SportsRoutes.match(game)) } label: { Label("Match centre", systemImage: "sportscourt") }

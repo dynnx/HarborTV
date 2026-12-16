@@ -259,6 +259,9 @@ extension SportsESPNClient {
 
     /// A team's page. The main record must answer; squad, injuries and news are added when they do.
     func profile(team: SportsTeam, league: SportsLeague) async throws -> SportsTeamProfile {
+        if league.isScheduleOnly {
+            return SportsTeamProfile(team: team, color: "", altColor: "", standing: "", records: [], venue: "", venueCity: "", venueImage: "")
+        }
         let base = "\(Self.siteBase)/\(league.path)"
         async let squadData = try? json("\(base)/teams/\(team.id)/roster")
         async let newsData = try? json("\(base)/news?team=\(team.id)&limit=12")
@@ -297,6 +300,7 @@ extension SportsESPNClient {
 
     /// A league's headlines.
     func news(league: SportsLeague, teamID: String? = nil) async throws -> [SportsArticle] {
+        guard !league.isScheduleOnly else { return [] }
         let team = teamID.map { "&team=\($0)" } ?? ""
         return SportsExtrasParser.articles(try await json("\(Self.siteBase)/\(league.path)/news?limit=25\(team)")["articles"].array)
     }

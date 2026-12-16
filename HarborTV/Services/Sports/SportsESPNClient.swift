@@ -55,6 +55,7 @@ actor SportsESPNClient {
 
         let url = "\(Self.siteBase)/\(league.path)/scoreboard?dates=\(dates)&limit=\(dates.count == 4 ? 1000 : 200)"
         let task = Task<[SportsGame], Error> {
+            if league.isScheduleOnly { return try await SportsScheduleFeeds.shared.games(league, dates: dates) }
             let data = try await self.json(url)
             guard data["events"].isArray else { throw HTTP.Failure.decoding("scoreboard \(league.key)") }
             return SportsESPNParser.games(from: data["events"].array, league: league)
@@ -96,7 +97,7 @@ actor SportsESPNClient {
 
     /// Everything the feed publishes about one game. Nil when the event has no summary.
     func summary(for game: SportsGame) async throws -> SportsMatchDetail? {
-        guard let def = game.leagueDef else { return nil }
+        guard let def = game.leagueDef, !def.isScheduleOnly else { return nil }
         if def.group == "combat" { return try await combatSummary(def, game: game) }
         if def.group == "tennis", game.id.contains("|") { return try await tennisSummary(def, game: game) }
         let data = try await json("\(Self.siteBase)/\(def.path)/summary?event=\(game.id)")
@@ -139,7 +140,7 @@ actor SportsESPNClient {
     // MARK: Standings
 
     func standings(leagueTag: String, season: Int? = nil) async throws -> SportsStandingsTable? {
-        guard let def = SportsLeagueCatalog.league(tag: leagueTag) else { return nil }
+        guard let def = SportsLeagueCatalog.league(tag: leagueTag), !def.isScheduleOnly else { return nil }
         let key = season.map { "\(leagueTag)@\($0)" } ?? leagueTag
         if let hit = standings[key], Date().timeIntervalSince(hit.at) < Self.standingsTTL { return hit.value }
         let query = season.map { "?season=\($0)" } ?? ""
@@ -154,6 +155,7 @@ actor SportsESPNClient {
     /// A league's team directory, from /teams and, failing that, the current standings.
     func teams(in league: SportsLeague) async throws -> [SportsTeam] {
         if let hit = teams[league.key], Date().timeIntervalSince(hit.at) < Self.teamsTTL { return hit.value }
+        if league.isScheduleOnly { return try await scheduleOnlyTeams(league) }
         let cacheFile = "sports-teams-\(league.key)"
         if let saved: [SportsTeam] = DiskCache.data.load([SportsTeam].self, cacheFile, maxAge: Self.teamsTTL), !saved.isEmpty {
             teams[league.key] = Entry(at: Date(), value: saved)
@@ -182,8 +184,23 @@ actor SportsESPNClient {
         return []
     }
 
+    /// Everyone in the rounds that are loaded; these feeds have no directory of their own.
+    private func scheduleOnlyTeams(_ league: SportsLeague) async throws -> [SportsTeam] {
+        var seen = Set<String>()
+        return try await SportsScheduleFeeds.shared.games(league, dates: "").flatMap { game in
+            [game.home, game.away].compactMap { side in
+                side.id.isEmpty || side.name.isEmpty || !seen.insert(side.id).inserted ? nil
+                    : SportsTeam(id: side.id, leagueKey: league.key, group: league.group, name: side.name, abbr: side.abbr, logo: side.logo)
+            }
+        }
+        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
     /// A team's season: past results and coming fixtures.
     func schedule(teamID: String, league: SportsLeague) async throws -> [SportsGame] {
+        if league.isScheduleOnly {
+            return SportsESPNParser.sorted(try await SportsScheduleFeeds.shared.games(league, dates: "").filter { $0.home.id == teamID || $0.away.id == teamID })
+        }
         let key = "\(league.key):\(teamID)"
         if let hit = schedules[key], Date().timeIntervalSince(hit.at) < Self.scheduleTTL { return hit.value }
         let url = "\(Self.siteBase)/\(league.path)/teams/\(teamID)/schedule"

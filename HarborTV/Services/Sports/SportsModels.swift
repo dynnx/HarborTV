@@ -61,6 +61,9 @@ struct SportsPeriodScore: Hashable, Sendable {
     var value: String
     var winner: Bool?
     var tiebreak: String?
+    /// Baseball publishes hits and errors beside each inning's runs.
+    var hits: Int?
+    var errors: Int?
 }
 
 struct SportsSideMember: Hashable, Sendable {
@@ -162,6 +165,8 @@ struct SportsMatchPlayer: Hashable, Identifiable, Sendable {
     var yellowCards: Int = 0
     var redCards: Int = 0
     var image: String = ""
+    /// Place in a baseball batting order, 1 to 9.
+    var batOrder: Int?
 }
 
 struct SportsStatRow: Hashable, Identifiable, Sendable {
@@ -182,6 +187,8 @@ struct SportsPlayerStatTable: Hashable, Identifiable, Sendable {
     var labels: [String]
     var descriptions: [String]
     var rows: [Line]
+    /// "162 (3 wkts; 15.1 ovs)" under a cricket innings.
+    var note: String = ""
     var id: String { "\(teamID)|\(name)" }
 }
 
@@ -234,6 +241,7 @@ struct SportsMatchDetail: Sendable {
     var football: SportsFootballSituation?
     var homeProfile: SportsFighterProfile?
     var awayProfile: SportsFighterProfile?
+    var partnerships: [SportsPartnership] = []
     /// Plays, shot places, drives, win chance, injuries and the rest.
     var extras = SportsMatchExtras()
 }

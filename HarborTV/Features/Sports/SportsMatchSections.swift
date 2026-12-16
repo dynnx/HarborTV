@@ -253,6 +253,23 @@ struct SportsPlayerTablesSection: View {
                 }
                 .focusSection()
             }
+            let pairs = detail.partnerships.filter { $0.teamID == selected }
+            if !pairs.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Partnerships").font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).padding(.horizontal, 22)
+                    ForEach(pairs) { p in
+                        SportsFocusBlock {
+                            HStack(spacing: 18) {
+                                Text(p.wicket).foregroundStyle(theme.inkSubtle).frame(width: 70, alignment: .leading)
+                                Text("\(p.first), \(p.second)").foregroundStyle(theme.ink).lineLimit(1)
+                                Spacer()
+                                Text("\(p.runs) in \(p.overs) ov").monospacedDigit().foregroundStyle(theme.inkMuted)
+                            }
+                            .font(.harborCaption)
+                        }
+                    }
+                }
+            }
             ForEach(detail.playerStats.filter { $0.teamID == selected }) { table in
                 let columns = Array(table.labels.prefix(Self.maxColumns))
                 VStack(alignment: .leading, spacing: 8) {
