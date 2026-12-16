@@ -159,6 +159,7 @@
 		4AB98BEAEAB2E9C49C18ED1C /* SublingPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8799BD6025F5030EBBBBB099 /* SublingPlayback.swift */; };
 		4B15CE260A7E170B27F132AB /* PhoneLinkSecurity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FDD891ED035FD2E7291D2C8 /* PhoneLinkSecurity.swift */; };
 		4BBEB869545F22BFB5C6A219 /* AddonInstallViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F63B704F94C18D42D35ED1 /* AddonInstallViews.swift */; };
+		4BF4AC2CE72131B583C22767 /* SportsScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B015BE1DEEF32D2A008EE50 /* SportsScheduleView.swift */; };
 		4C27083B922870976A5A0252 /* RemoteOpener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20C222439FBE6E8DC9906CFA /* RemoteOpener.swift */; };
 		4DA7F6958ECF16910BD68353 /* TogetherHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5E4A1A56A0445DFB1FDAA04 /* TogetherHomeView.swift */; };
 		4EB6B81CFE5821169126E3CF /* DetailListsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00A9F956A3480A00A4172DF /* DetailListsSheet.swift */; };
@@ -318,6 +319,7 @@
 		AA44C29D1D81592211CF1617 /* SportsBoardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31132FACF7D54A7136E50713 /* SportsBoardStore.swift */; };
 		AA4E35276BF0CCBD16ED4A4B /* BrowseGenrePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FE9EB9476322F468B81A93 /* BrowseGenrePage.swift */; };
 		AAC079D30094E490B85133E6 /* LiveSuggestionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0DBE9DE49571960256ADEB /* LiveSuggestionViews.swift */; };
+		AC5CFB03834F3B9ECFD4A9C1 /* SubtitleSoundSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE928926A8DD60E72473859A /* SubtitleSoundSync.swift */; };
 		AC922B4C41EA7ABE446F36E0 /* AnimeSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B107F00F3B34365F2BF661AB /* AnimeSupport.swift */; };
 		AD3FA0D3322DAC8A2304E0EB /* VideoNowPlaying.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1554C42E01300D2F0BA272 /* VideoNowPlaying.swift */; };
 		AEC2AE6A37EF2EC70538E4D0 /* LibraryRoomModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E954C05D4018A044EE49B20 /* LibraryRoomModel.swift */; };
@@ -635,6 +637,7 @@
 		498209E20C7B14EBEC5F2138 /* LivePlaylistFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePlaylistFormView.swift; sourceTree = "<group>"; };
 		49E18E739170F2166C960F7D /* DebridDebridLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebridDebridLink.swift; sourceTree = "<group>"; };
 		4A74F6B04EBC166B388C1D78 /* TraktAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraktAPI.swift; sourceTree = "<group>"; };
+		4B015BE1DEEF32D2A008EE50 /* SportsScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsScheduleView.swift; sourceTree = "<group>"; };
 		4BA532865F2F578D098BC216 /* TMDBDiscoverQuery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMDBDiscoverQuery.swift; sourceTree = "<group>"; };
 		4C028791D3B96B8275FDF727 /* LiveVODDetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveVODDetailViews.swift; sourceTree = "<group>"; };
 		4C3D13A98F30FDDA72880BBB /* DetailSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailSheets.swift; sourceTree = "<group>"; };
@@ -905,6 +908,7 @@
 		DB96BE69943BCF4640FFDE8F /* spooktober.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = spooktober.json; sourceTree = "<group>"; };
 		DC9F8017156D443F1C98A7E1 /* PersonDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonDetail.swift; sourceTree = "<group>"; };
 		DCC63E02CEB88F043C5475AD /* christmas.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = christmas.json; sourceTree = "<group>"; };
+		DE928926A8DD60E72473859A /* SubtitleSoundSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleSoundSync.swift; sourceTree = "<group>"; };
 		DF2ED0FD2797BFD69021C4A8 /* PhoneLinkTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkTypes.swift; sourceTree = "<group>"; };
 		DFC98CAF56B12E6266D5673A /* AddonsBrowsePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddonsBrowsePane.swift; sourceTree = "<group>"; };
 		DFE6AE79CB091E57E7A47267 /* IPTVNetworking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPTVNetworking.swift; sourceTree = "<group>"; };
@@ -1029,6 +1033,7 @@
 				69E795FD6BF245203EE979D1 /* SportsPictures.swift */,
 				F8E20864068F18ADDA136634 /* SportsRacingViews.swift */,
 				FA55EC863EA080E72E458A9A /* SportsRoomView.swift */,
+				4B015BE1DEEF32D2A008EE50 /* SportsScheduleView.swift */,
 				C20F84A289121A780A6AF928 /* SportsSetupView.swift */,
 				439C50F6EFFBA9F0C7C2008E /* SportsStandingsView.swift */,
 			);
@@ -1167,6 +1172,7 @@
 				C15E69FF7969A47524AA6607 /* MadeSound.swift */,
 				4ECC8EE7DE22ABE209B0B234 /* SublingEngine.swift */,
 				467C98D5C173C94A3757BEED /* SublingStorage.swift */,
+				DE928926A8DD60E72473859A /* SubtitleSoundSync.swift */,
 			);
 			path = Subling;
 			sourceTree = "<group>";
@@ -2407,6 +2413,7 @@
 				F9F2E84B925BE4D72CC49964 /* SportsRacingViews.swift in Sources */,
 				A3EF7DC2FF5BA208503A4A07 /* SportsRoomView.swift in Sources */,
 				438B4B6FBD8D26343F3F4044 /* SportsScheduleFeeds.swift in Sources */,
+				4BF4AC2CE72131B583C22767 /* SportsScheduleView.swift in Sources */,
 				9D366083226F2F244ED92909 /* SportsSettings.swift in Sources */,
 				0EC300D861D7C4032B4EA203 /* SportsSetupView.swift in Sources */,
 				F20C806AAC64FFD037EAF2A2 /* SportsSkating.swift in Sources */,
@@ -2454,6 +2461,7 @@
 				1A6DC47E90E353AB5DD7D65A /* SublingSync.swift in Sources */,
 				61514B616B55297E29F17613 /* SubtitleLanguage.swift in Sources */,
 				98CCC37CF7D547EA8D2FE4CB /* SubtitleService.swift in Sources */,
+				AC5CFB03834F3B9ECFD4A9C1 /* SubtitleSoundSync.swift in Sources */,
 				3458043D0EEF022E83AC62F0 /* TMDBClient.swift in Sources */,
 				2C3FC11A39980898EACA9765 /* TMDBDetailBuilder.swift in Sources */,
 				5853A9246B8E3B5E156798EC /* TMDBDiscoverQuery.swift in Sources */,

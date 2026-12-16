@@ -179,6 +179,10 @@ extension SportsEsportsTitle {
         case .valorant: "VALORANT"
         case .cs2: "CS2"
         case .dota2: "Dota 2"
+        case .rocketleague: "Rocket League"
+        case .r6: "R6"
+        case .overwatch: "Overwatch"
+        case .cod: "Call of Duty"
         }
     }
     var art: URL? {
@@ -187,6 +191,10 @@ extension SportsEsportsTitle {
         case .valorant: URL(string: "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/7b60e8bb6c1828831931dad87633604c2264fa26-3440x1020.jpg?auto=format&fit=max&w=1920")
         case .cs2: URL(string: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/library_hero.jpg")
         case .dota2: URL(string: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/library_hero.jpg")
+        case .rocketleague: URL(string: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/252950/library_hero.jpg")
+        case .r6: URL(string: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/359550/library_hero.jpg")
+        case .overwatch: URL(string: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2357570/library_hero.jpg")
+        case .cod: URL(string: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1938090/library_hero.jpg")
         }
     }
     var accentHex: String {
@@ -195,12 +203,18 @@ extension SportsEsportsTitle {
         case .valorant: "ff4655"
         case .cs2: "e5ae4b"
         case .dota2: "cb5a46"
+        case .rocketleague: "55a9e8"
+        case .r6: "71bfce"
+        case .overwatch: "f99d2a"
+        case .cod: "91b274"
         }
     }
     /// What one game of a series is called.
-    var gameWord: String { self == .valorant || self == .cs2 ? "Map" : "Game" }
+    var gameWord: String { [.valorant, .cs2, .r6, .overwatch, .cod].contains(self) ? "Map" : "Game" }
     /// Riot's games have season schedules, event tables, rosters and videos; the others have matches and a ranking.
     var isRiot: Bool { self == .lol || self == .valorant }
+    /// A site Harbor can read publishes a world ranking for it.
+    var hasRanking: Bool { SportsEsportsTitle.standard.contains(self) }
 
     /// The top leagues, international events first.
     var topLeagues: [String] {
@@ -236,6 +250,10 @@ enum SportsTwitch {
         .init(login: "esl_dota2", name: "ESL Dota 2", titles: [.dota2]),
         .init(login: "pgl_dota2", name: "PGL Dota 2", titles: [.dota2]),
         .init(login: "dota2ti", name: "The International", titles: [.dota2]),
+        .init(login: "rocketleague", name: "Rocket League", titles: [.rocketleague]),
+        .init(login: "rainbow6", name: "Rainbow Six Esports", titles: [.r6]),
+        .init(login: "ow_esports", name: "Overwatch Esports", titles: [.overwatch]),
+        .init(login: "callofduty", name: "Call of Duty", titles: [.cod]),
     ]
 
     private static func channel(_ login: String) -> SportsTwitchChannel? { channels.first { $0.login == login } }
@@ -275,6 +293,10 @@ enum SportsTwitch {
             if has("pgl") { return channel("pgl_dota2") }
             if has("the international") { return channel("dota2ti") }
             return nil
+        case .rocketleague: return has("rlcs") ? channel("rocketleague") : nil
+        case .r6: return has("six invitational", "six major", "blast r6") ? channel("rainbow6") : nil
+        case .overwatch: return has("owcs", "champions series") ? channel("ow_esports") : nil
+        case .cod: return has("cdl", "call of duty league") ? channel("callofduty") : nil
         }
     }
 
@@ -359,6 +381,7 @@ extension SportsEsportsClient {
             case .valorant, .lol: fresh = try await riotRanking(title)
             case .cs2: fresh = try await valveRanking()
             case .dota2: fresh = try await dotaRanking()
+            case .rocketleague, .r6, .overwatch, .cod: throw HTTP.Failure.decoding("No ranking")
             }
             DiskCache.data.save(file, fresh)
             return fresh
@@ -625,7 +648,7 @@ extension SportsEsportsClient {
         case .dota2:
             guard let list = try? SportsJSON(data: await HTTP.data("https://api.opendota.com/api/teams/\(club.teamID)/players", ttl: 6 * 3600, timeout: 15)) else { return [] }
             return list.array.filter { $0["is_current_team_member"].isTrue }.map { .init(id: $0["account_id"].text, name: $0["name"].textOrNil ?? "Player \($0["account_id"].text)", realName: "\($0["games_played"].text) games") }
-        case .cs2: return []
+        case .cs2, .rocketleague, .r6, .overwatch, .cod: return []
         }
     }
 

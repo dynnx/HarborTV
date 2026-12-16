@@ -51,6 +51,9 @@ struct PlayerSubtitlePanel: View {
         PlayerStepperRow(title: "Delay", value: PlayerTimeFormat.signedSeconds(session.subtitleDelay),
                          onReset: session.subtitleDelay == 0 ? nil : { session.resetSubtitleDelay() },
                          onMinus: { session.adjustSubtitleDelay(by: -delayStep) }, onPlus: { session.adjustSubtitleDelay(by: delayStep) })
+        if !session.isLive, MadeSound.isSupported {
+            PlayerPanelRow(title: "Match to the sound", detail: session.soundSync.detail, busy: session.soundSync.isOn, scope: scope) { session.toggleSoundSync() }
+        }
         PlayerPanelRow(title: "Delay step", detail: "How far one press moves them", value: String(format: "%g s", delayStep), scope: scope) { cycleDelayStep() }
         PlayerStepperRow(title: "Size", value: String(format: "%.0f%%", session.subtitleStyle.fontSize / 32 * 100),
                          onMinus: { session.stepSubtitleSize(-1) }, onPlus: { session.stepSubtitleSize(1) })

@@ -62,6 +62,7 @@ final class PlayerSession {
     var notice: String?
     var subtitleStyle: PlayerSubtitleStyle
     var subtitleDelay = 0.0
+    let soundSync = SubtitleSoundSync()
     var aspect: PlayerAspectMode
     var deinterlace = false
     var hdrMode: PlayerHDRMode
@@ -283,6 +284,7 @@ final class PlayerSession {
         engine = nil
         PlayerPiP.shared.sessionStopped(self)
         PlaybackMonitor.shared.sessionStopped(self, replacing: reason == .replacing)
+        soundSync.stop()
         // Another request is about to play: leaving the display mode alone avoids a second HDMI resync.
         if reason == .closing, matchedDisplayFor != nil { PlayerDisplay.reset() }
     }

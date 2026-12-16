@@ -44,6 +44,12 @@ enum AppleEars {
         return "Apple's speech recognition on Apple TV doesn't know \(name)."
     }
 
+    /// The language's speech files are on this Apple TV already (else they have to be downloaded from Apple first).
+    static func installed(_ language: String) async -> Bool {
+        guard #available(iOS 26, tvOS 26, macOS 26, *), let locale = await locale(language) else { return true }
+        return await SpeechTranscriber.installedLocales.contains { $0.identifier(.bcp47) == locale.identifier(.bcp47) }
+    }
+
     static func make(_ language: String, live: Bool) -> MadeEars? {
         guard #available(tvOS 26, macOS 26, *) else { return nil }
         return AppleTranscriber(language, live: live)

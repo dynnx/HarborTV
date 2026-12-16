@@ -176,6 +176,7 @@ struct SportsRoomView: View {
                         Chip(title: g.name, symbol: g.symbol, selected: group == g.key) { select(group: g.key) }
                     }
                     ForEach(favorites.watchedCalendars, id: \.self) { sport in Chip(title: sport.title, symbol: sport.symbol, selected: false) { navigate(SportsRoutes.calendar(sport)) } }
+                    if !onlyEsports { Button { navigate(SportsRoutes.schedule) } label: { Label("Schedule", systemImage: "calendar") }.buttonStyle(HarborButtonStyle(.ghost, compact: true)).padding(.leading, 12) }
                     Button { navigate(SportsRoutes.events) } label: { Label("Big events", systemImage: "star") }.buttonStyle(HarborButtonStyle(.ghost, compact: true)).padding(.leading, 12)
                     Button { navigate(SportsRoutes.manage) } label: { Label("Customize", systemImage: "slider.horizontal.3") }
                         .buttonStyle(HarborButtonStyle(.ghost, compact: true))

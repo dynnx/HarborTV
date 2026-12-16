@@ -432,7 +432,7 @@ struct SportsEsportsRankingView: View {
                     }
                     .padding(.horizontal, Metrics.gutter).focusSection()
                 } else if store.rankingFailed.contains(title) {
-                    StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load the ranking", message: "The site that publishes it did not answer.", actionTitle: "Try again") { Task { await store.loadRanking(title) } }
+                    StatusView(symbol: "wifi.exclamationmark", title: !title.hasRanking ? "No ranking for this game" : "Couldn't load the ranking", message: !title.hasRanking ? "Nobody publishes one Harbor can read yet." : "The site that publishes it did not answer.", actionTitle: "Try again") { Task { await store.loadRanking(title) } }
                 } else { LoadingView(caption: "Loading rankings").frame(height: 400) }
             }
             .padding(.top, 50).padding(.bottom, 100)

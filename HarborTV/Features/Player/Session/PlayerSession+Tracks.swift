@@ -214,6 +214,24 @@ extension PlayerSession {
         engine?.setSubtitleDelay(subtitleDelay)
     }
 
+    /// Finds the subtitle delay by listening to the film.
+    func toggleSoundSync() {
+        if soundSync.isOn { return soundSync.stop() }
+        guard state.subtitleID != nil else { return show(notice: "Turn subtitles on first.") }
+        let track = state.audioTracks.first { $0.id == state.audioID } ?? state.audioTracks.first(where: \.isSelected), delay = subtitleDelay
+        var source = MadeSound.Source(url: request.audioURL ?? request.url, headers: request.headers)
+        if request.audioURL == nil { source.track = track?.ffIndex }
+        source.language = track?.lang
+        soundSync.start(source, language: track?.lang, sample: { [weak self] in
+            // A delay changed by hand meanwhile makes the measured lines worthless.
+            guard let self, self.engine != nil, abs(self.subtitleDelay - delay) < 0.001 else { return nil }
+            return (self.state.subtitleText, self.state.position)
+        }, done: { [weak self] shift, message in
+            if let shift { self?.adjustSubtitleDelay(by: (shift * 100).rounded() / 100) }
+            self?.show(notice: message)
+        })
+    }
+
     func resetSubtitleDelay() {
         subtitleDelay = 0
         engine?.setSubtitleDelay(0)

@@ -60,7 +60,7 @@ extension SettingKey where Value == [String: Int] {
 
 extension SettingKey where Value == [String] {
     /// Esports titles shown in the Sports room (`SportsEsportsTitle` raw values).
-    static let sportsEsportsTitles = SettingKey("sports.esportsTitles", default: SportsEsportsTitle.allCases.map(\.rawValue))
+    static let sportsEsportsTitles = SettingKey("sports.esportsTitles", default: SportsEsportsTitle.standard.map(\.rawValue))
 }
 
 /// Followed leagues and teams for the active profile.

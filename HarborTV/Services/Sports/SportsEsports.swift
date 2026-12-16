@@ -2,7 +2,10 @@ import Foundation
 
 /// The esports titles with a schedule feed reachable over plain HTTP.
 enum SportsEsportsTitle: String, CaseIterable, Identifiable, Codable, Sendable {
-    case valorant, lol, cs2, dota2
+    case valorant, lol, cs2, dota2, rocketleague, r6, overwatch, cod
+
+    /// Shown until the person chooses; the others are added by hand.
+    static let standard: [SportsEsportsTitle] = [.valorant, .lol, .cs2, .dota2]
 
     var id: String { rawValue }
     var name: String {
@@ -11,6 +14,10 @@ enum SportsEsportsTitle: String, CaseIterable, Identifiable, Codable, Sendable {
         case .valorant: return "VALORANT"
         case .cs2: return "Counter-Strike 2"
         case .dota2: return "Dota 2"
+        case .rocketleague: return "Rocket League"
+        case .r6: return "Rainbow Six Siege"
+        case .overwatch: return "Overwatch"
+        case .cod: return "Call of Duty"
         }
     }
     var sourceName: String {
@@ -19,6 +26,8 @@ enum SportsEsportsTitle: String, CaseIterable, Identifiable, Codable, Sendable {
         case .valorant: return "VALORANT Esports"
         case .cs2: return "Bo3.gg"
         case .dota2: return "OpenDota"
+        case .rocketleague: return "BLAST"
+        case .r6, .overwatch, .cod: return "Liquipedia (CC BY-SA 3.0)"
         }
     }
     var sourceURL: String {
@@ -27,6 +36,18 @@ enum SportsEsportsTitle: String, CaseIterable, Identifiable, Codable, Sendable {
         case .valorant: return "https://valorantesports.com/en-US/schedule"
         case .cs2: return "https://bo3.gg/matches/current"
         case .dota2: return "https://www.opendota.com/matches"
+        case .rocketleague: return "https://rocketleague.blast.tv"
+        case .r6, .overwatch, .cod: return "https://liquipedia.net/\(wiki ?? "")/Liquipedia:Matches"
+        }
+    }
+    /// The game's wiki on Liquipedia, for the titles whose matches are read there.
+    var wiki: String? {
+        switch self {
+        case .cs2: return "counterstrike"
+        case .r6: return "rainbowsix"
+        case .overwatch: return "overwatch"
+        case .cod: return "callofduty"
+        default: return nil
         }
     }
 }
@@ -100,6 +121,12 @@ enum SportsEsportsClient {
             let ok = parts.compactMap { $0 }
             guard !ok.isEmpty else { throw HTTP.Failure.decoding("OpenDota") }
             return SportsEsportsFeed(title: title, matches: current(ok.flatMap { $0 }), partial: ok.count != parts.count, fetchedAt: Date())
+        case .r6, .overwatch, .cod:
+            return SportsEsportsFeed(title: title, matches: current(try await SportsLiquipedia.shared.matches(title)), partial: false, fetchedAt: Date())
+        case .rocketleague:
+            let page = try await HTTP.data("https://rocketleague.blast.tv/", ttl: 120, timeout: 15)
+            guard let matches = rocketLeague(page: page) else { throw HTTP.Failure.decoding("BLAST") }
+            return SportsEsportsFeed(title: title, matches: current(matches), partial: false, fetchedAt: Date())
         case .cs2:
             let base = "https://api.bo3.gg/api/v2/matches/"
             let query = "?filter%5Bdiscipline_id%5D%5Beq%5D=1"
@@ -123,7 +150,8 @@ enum SportsEsportsClient {
                 return all
             }
             let ok = results.compactMap { $0 }
-            guard !ok.isEmpty else { throw HTTP.Failure.decoding("Bo3.gg") }
+            // Bo3.gg is asked first because it has team logos; the wiki steps in when it refuses.
+            guard !ok.isEmpty else { return SportsEsportsFeed(title: title, matches: current(try await SportsLiquipedia.shared.matches(title)), partial: true, fetchedAt: Date()) }
             return SportsEsportsFeed(title: title, matches: current(ok.flatMap { $0 }), partial: ok.count != results.count, fetchedAt: Date())
         }
     }
@@ -140,7 +168,7 @@ enum SportsEsportsClient {
             let delta = match.start.timeIntervalSince(now)
             switch match.state {
             case .upcoming: if delta < 0 || delta > 30 * day { continue }
-            case .recent: if delta < -2 * day || delta > 0 { continue }
+            case .recent: if delta < (SportsEsportsTitle.standard.contains(match.title) ? -2 : -14) * day || delta > 0 { continue }  // Smaller scenes play less often.
             case .live:
                 if delta < -12 * 60 * minute || delta > 5 * minute { continue }
                 if let updated = match.updated {
@@ -288,6 +316,107 @@ enum SportsEsportsClient {
         }
     }
 
+    // MARK: Liquipedia
+
+    /// The match cards of a Liquipedia wiki's matches page. Text only: their pictures are not ours to show.
+    static func liquipedia(html raw: String, title: SportsEsportsTitle, now: Date = Date()) -> [SportsEsportsMatch] {
+        func plain(_ s: String) -> String {
+            var s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            for (code, sign) in [("&#39;", "'"), ("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " "), ("&#160;", " "), ("&amp;", "&")] { s = s.replacingOccurrences(of: code, with: sign) }
+            return s.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func between(_ s: String, _ open: String, _ close: String) -> String? {
+            guard let a = s.range(of: open), let b = s.range(of: close, range: a.upperBound..<s.endIndex) else { return nil }
+            return String(s[a.upperBound..<b.lowerBound])
+        }
+        let html = raw.replacingOccurrences(of: "&#95;", with: "_").replacingOccurrences(of: "match-ticker-card__opponent-score", with: "harbor-score")
+        return html.components(separatedBy: "<div class=\"match-ticker-card\" data-match-timestamp=\"").dropFirst().compactMap { card -> SportsEsportsMatch? in
+            guard let stamp = card.split(separator: "\"").first.flatMap({ Double($0) }), stamp > 0 else { return nil }
+            let sides = card.components(separatedBy: "<div class=\"match-ticker-card__opponent").dropFirst().filter { $0.hasPrefix("\"") || $0.hasPrefix(" ") }
+            guard sides.count == 2, let event = between(card, "match-ticker-card-tournament-name\">", "</span>") else { return nil }
+            let start = Date(timeIntervalSince1970: stamp)
+            let over = card.contains("data-finished=\"finished\"")
+            let state: SportsEsportsMatch.State = over ? .recent : start <= now ? .live : .upcoming
+            let teams = sides.map { side -> SportsEsportsTeam in
+                let name = plain(between(side, "class=\"team-name\">", "</div>") ?? "")
+                return SportsEsportsTeam(id: name, name: name, code: plain(between(side, "class=\"team-shortname\">", "</div>") ?? ""),
+                                         score: state == .upcoming ? nil : between(side, "harbor-score\">", "</div>").flatMap { Int(plain($0)) },
+                                         winner: over ? side.hasPrefix(" winner") : nil)
+            }
+            let header = plain(between(card, "</span></span><div>", "</div>") ?? "").components(separatedBy: " - ")
+            let best = header.last.flatMap { $0.hasPrefix("Bo") ? Int($0.dropFirst(2)) : nil }
+            let path = between(event, "href=\"", "\"") ?? ""
+            return SportsEsportsMatch(
+                matchID: "\(Int(stamp))-\(teams[0].name)-\(teams[1].name)", title: title, state: state, start: start,
+                eventID: path.components(separatedBy: "#")[0], eventName: plain(event), stage: header.dropLast(best == nil ? 0 : 1).joined(separator: " · "),
+                teams: teams, bestOf: best, sourceURL: path.hasPrefix("/") ? "https://liquipedia.net\(path)" : title.sourceURL)
+        }
+    }
+
+    // MARK: Rocket League
+
+    /// The RLCS site carries its schedule inside the page as one numbered table: every value is a place in that table,
+    /// and "_12" as a key means the name is at place 12.
+    static func rocketLeague(page: Data) -> [SportsEsportsMatch]? {
+        let html = String(decoding: page, as: UTF8.self)
+        guard let pattern = try? NSRegularExpression(pattern: #"streamController\.enqueue\(("(?:\\.|[^"\\])*")\)"#) else { return nil }
+        var events: [SportsJSON] = []
+        for hit in pattern.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+            guard let range = Range(hit.range(at: 1), in: html),
+                  let text = try? JSONSerialization.jsonObject(with: Data(html[range].utf8), options: .fragmentsAllowed) as? String,
+                  let table = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any], table.count <= 30_000 else { continue }
+            func name(_ key: String) -> String? {
+                guard key.hasPrefix("_"), let place = Int(key.dropFirst()), table.indices.contains(place) else { return nil }
+                return table[place] as? String
+            }
+            var reads = 0
+            func value(_ place: Any, _ depth: Int = 0) -> Any? {
+                reads += 1
+                guard depth <= 12, reads <= 30_000, let place = place as? Int, table.indices.contains(place) else { return nil }
+                if let list = table[place] as? [Any] { return list.compactMap { value($0, depth + 1) } }
+                if let object = table[place] as? [String: Any] {
+                    var out: [String: Any] = [:]
+                    for (key, child) in object { if let key = name(key) { out[key] = value(child, depth + 1) } }
+                    return out
+                }
+                return table[place]
+            }
+            for (place, entry) in table.enumerated() {
+                if let object = entry as? [String: Any], object.keys.contains(where: { name($0) == "matches" }) { events.append(SportsJSON(value(place))) }
+            }
+        }
+        guard !events.isEmpty else { return nil }
+        func isPlain(_ s: String) -> Bool { !s.isEmpty && s.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") } }
+        return events.flatMap { event -> [SportsEsportsMatch] in
+            let eventID = event["id"].text, eventName = event["name"].text
+            guard isPlain(eventID), !eventName.isEmpty else { return [] }
+            return event["matches"].array.compactMap { row -> SportsEsportsMatch? in
+                let id = row["id"].text, began = row["startedAt"].textOrNil, over = row["hasFinished"].isTrue
+                guard isPlain(id), let start = SportsDates.parse(began ?? row["scheduledAt"].text) else { return nil }
+                let scores = ["A", "B"].map { over || began != nil ? row["team\($0)Score"].looseInt : nil }
+                let teams: [SportsEsportsTeam] = ["A", "B"].enumerated().map { side, letter in
+                    let team = row["team\(letter)"], teamID = team["id"].text
+                    var won: Bool?
+                    if over, let a = scores[0], let b = scores[1], a != b { won = (a > b) == (side == 0) }
+                    return SportsEsportsTeam(id: teamID, name: team["name"].text, code: team["shortName"].text.count <= 5 ? team["shortName"].text.uppercased() : "",
+                                             logo: isPlain(teamID) ? "https://assets.blast.tv/images/teams/\(teamID)?width=128&format=png" : nil, score: scores[side], winner: won)
+                }
+                guard teams.allSatisfy({ !$0.name.isEmpty }) else { return nil }
+                var streams: [SportsEsportsStream] = []
+                if let link = row["metadata"]["externalStreamUrl"].textOrNil, let url = URL(string: link), url.scheme == "https", let host = url.host()?.replacingOccurrences(of: "www.", with: "") {
+                    if host == "twitch.tv" { streams = [.init(title: "Official broadcast", url: link, platform: .twitch)] }
+                    if host == "youtube.com" || host == "youtu.be" { streams = [.init(title: "Official broadcast", url: link, platform: .youtube)] }
+                }
+                let type = row["type"].text
+                return SportsEsportsMatch(
+                    matchID: id, title: .rocketleague, state: over ? .recent : began != nil ? .live : .upcoming, start: start,
+                    eventID: eventID, eventName: eventName, eventLogo: "https://assets.blast.tv/images/tournament/\(eventID)?width=128&format=png",
+                    stage: [row["stageName"].text, row["name"].text].filter { !$0.isEmpty }.joined(separator: " · "),
+                    teams: teams, bestOf: type.hasPrefix("BO") ? Int(type.dropFirst(2)) : nil, streams: streams, sourceURL: "https://rocketleague.blast.tv")
+            }
+        }
+    }
+
     // MARK: Bo3.gg
 
     /// The public Bo3.gg website feed. Odds, affiliate links and predictions are deliberately not read.
@@ -315,6 +444,44 @@ enum SportsEsportsClient {
                 matchID: id, title: .cs2, state: state, start: start, updated: nil,
                 eventID: tournament["id"].text, eventName: tournament["name"].text, eventLogo: imageURL(tournament["image_url"]),
                 teams: teams, bestOf: row["bo_type"].looseInt, sourceURL: "https://bo3.gg/matches/\(slug)")
+        }
+    }
+}
+
+/// Reads the matches pages of Liquipedia's wikis. Their rules: one page every 30 seconds, and keep what you got.
+actor SportsLiquipedia {
+    static let shared = SportsLiquipedia()
+    private struct Saved: Codable { var at: Date; var html: String }
+    private var nextAt = Date.distantPast
+    private var running: [SportsEsportsTitle: Task<String, Error>] = [:]
+
+    func matches(_ title: SportsEsportsTitle) async throws -> [SportsEsportsMatch] {
+        guard let wiki = title.wiki else { return [] }
+        let file = "esports-liquipedia-\(wiki)"
+        let saved = DiskCache.data.load(Saved.self, file, maxAge: 86400)
+        if let saved, Date().timeIntervalSince(saved.at) < 15 * 60 { return SportsEsportsClient.liquipedia(html: saved.html, title: title) }
+        let job = running[title] ?? Task {
+            let turn = max(Date(), nextAt)
+            nextAt = turn.addingTimeInterval(31)
+            let wait = turn.timeIntervalSinceNow
+            if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+            do {
+                let data = try SportsJSON(data: await HTTP.data("https://liquipedia.net/\(wiki)/api.php?action=parse&page=Liquipedia:Matches&prop=text&format=json&formatversion=2",
+                                                                headers: ["User-Agent": "HarborEsports/1.0 (personal media app)"], ttl: 60, timeout: 20))
+                guard let html = data["parse"]["text"].textOrNil, html.contains("match-ticker") else { throw HTTP.Failure.decoding("Liquipedia") }
+                DiskCache.data.save(file, Saved(at: Date(), html: html))
+                return html
+            } catch {
+                // A refusal means slow down, so nothing is asked again for a while.
+                nextAt = max(nextAt, Date().addingTimeInterval(120))
+                throw error
+            }
+        }
+        running[title] = job
+        defer { running[title] = nil }
+        do { return SportsEsportsClient.liquipedia(html: try await job.value, title: title) } catch {
+            if let saved { return SportsEsportsClient.liquipedia(html: saved.html, title: title).filter { $0.state != .live } }
+            throw error
         }
     }
 }
