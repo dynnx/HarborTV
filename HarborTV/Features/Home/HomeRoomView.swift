@@ -28,6 +28,11 @@ struct HomeRoomView: View {
                 if showBanner {
                     HomeSetupBanner(needsKey: needsKey, needsAccount: needsAccount)
                 }
+                if Festive.homeOn {
+                    SeasonBanner(season: .christmas)
+                } else if Festive.spooktoberOn {
+                    SeasonBanner(season: .spooktober)
+                }
                 if !resume.isEmpty {
                     HomeContinueWatchingRow(items: resume)
                 }
@@ -36,6 +41,11 @@ struct HomeRoomView: View {
                 }
                 if !model.newEpisodes.isEmpty {
                     HomeNewEpisodesRow(episodes: model.newEpisodes)
+                }
+                if Festive.homeOn {
+                    SeasonHomeRow(season: .christmas)
+                } else if Festive.spooktoberOn {
+                    SeasonHomeRow(season: .spooktober)
                 }
                 ForEach(sections) { section in
                     Group {

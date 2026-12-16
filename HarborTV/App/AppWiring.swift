@@ -57,7 +57,7 @@ enum AppWiring {
         AppGates.profilePicker = { finish in AnyView(ProfilePickerView(finish: finish)) }
         AppGates.playerPresentation = { root in AnyView(root.harborPlayerPresentation()) }
         AppGates.roomAllowed = { ParentalGate.allows(room: $0) }
-        AppGates.landingRoom = { AppSettings.shared.activeProfile.isKid ? .kids : .home }
+        AppGates.landingRoom = { StartRoom.current }
     }
 
     private static func playback() {

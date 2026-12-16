@@ -32,12 +32,13 @@ struct RootView: View {
     private enum Stage { case launching, onboarding, profiles, rooms }
 
     var body: some View {
-        let theme = HarborTheme.preset(settings[.themeID])
+        let theme = HarborTheme.current
+        let _ = Font.titleDesign = theme.serif ? .serif : .default
         let content = AnyView(stages(theme).environment(\.theme, theme))
         return (AppGates.playerPresentation?(content) ?? content)
             .environment(\.theme, theme)
             .tint(theme.accent)
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(theme.isLight ? .light : .dark)
             .onAppear { if stage == .launching { advance() } }
             .onChange(of: stage, initial: true) { _, stage in AppGates.isPastGates = stage == .rooms }
             .onOpenURL { DeepLinks.handle($0) }
@@ -61,8 +62,10 @@ struct RootView: View {
             case .profiles:
                 AppGates.profilePicker?({ selection = AppGates.landingRoom(); stage = .rooms })
             case .rooms:
-                rooms
+                rooms(theme)
                     .id(settings.activeProfileID)
+                // Never over the player, live channels or the manga reader (which has a window of its own).
+                if presenter.current == nil, selection != .live, !MangaReaderWindow.shared.isOpen { FestiveOverlay() }
             }
         }
     }
@@ -78,11 +81,18 @@ struct RootView: View {
         }
     }
 
-    private var rooms: some View {
+    private func rooms(_ theme: HarborTheme) -> some View {
         TabView(selection: $selection) {
             ForEach(AppGates.visibleRooms) { room in
                 Tab(room.title, systemImage: room.symbol, value: room, role: room == .search ? .search : nil) {
-                    RoomStack { RoomRegistry.views[room]?() }
+                    if room == .live, theme.isLight {
+                        // Channels and their guide are made for a dark room.
+                        RoomStack { RoomRegistry.views[room]?() }
+                            .environment(\.theme, .preset(settings[.themeID]))
+                            .environment(\.colorScheme, .dark)
+                    } else {
+                        RoomStack { RoomRegistry.views[room]?() }
+                    }
                 }
             }
         }

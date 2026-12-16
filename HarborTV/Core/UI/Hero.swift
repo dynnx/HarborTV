@@ -49,8 +49,21 @@ struct HeroBackdrop: View {
         .frame(height: height)
         .frame(maxWidth: .infinity)
         .clipped()
+        // Over a theme's picture the fade has to end in nothing, or the canvas would stop in a hard line.
+        .modifier(FadeIntoPicture(active: theme.artID != nil))
         .padding(.horizontal, -Metrics.roomInset)
         .animation(.easeInOut(duration: 0.4), value: url)
+    }
+}
+
+private struct FadeIntoPicture: ViewModifier {
+    let active: Bool
+    func body(content: Content) -> some View {
+        if active {
+            content.mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        } else {
+            content
+        }
     }
 }
 

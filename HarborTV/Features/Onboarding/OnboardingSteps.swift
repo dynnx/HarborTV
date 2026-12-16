@@ -221,7 +221,7 @@ struct OnboardingDoneStep: View {
             (StremioAccount.shared.isSignedIn, "Stremio", StremioAccount.shared.email ?? "Not signed in. Add addons from the Addons room, or sign in from Settings."),
             (settings[.tmdbKey].nilIfEmpty != nil, "TMDB", settings[.tmdbKey].nilIfEmpty != nil ? "Connected" : "No key. Harbor uses Cinemeta's catalogs."),
             (!debrid.isEmpty, "Debrid", debrid.isEmpty ? "None. Torrent-only results will not play." : debrid.joined(separator: ", ")),
-            (true, "Theme", HarborTheme.preset(settings[.themeID]).name),
+            (true, "Theme", HarborTheme.named(settings[.themeID]).name),
         ]
     }
 

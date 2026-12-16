@@ -57,7 +57,7 @@ struct SettingsAdvancedSection: View {
                             value: "\(AddonStore.shared.enabledAddons.count) on of \(AddonStore.shared.addons.count)")
             SettingsInfoRow(symbol: "checkmark.shield", title: "Connected", detail: connected.isEmpty ? nil : connected.joined(separator: ", "),
                             value: connected.isEmpty ? "Nothing yet" : "\(connected.count)")
-            SettingsInfoRow(symbol: "paintpalette", title: "Theme", value: HarborTheme.preset(settings[.themeID]).name)
+            SettingsInfoRow(symbol: "paintpalette", title: "Theme", value: HarborTheme.named(settings[.themeID]).name)
         }
         .task { sizes = await SettingsCacheSizes.measure() }
         .alert("Clear the data cache?", isPresented: $confirmData) {
@@ -74,7 +74,7 @@ struct SettingsAdvancedSection: View {
         }
         .fullScreenCover(isPresented: $replaying) {
             OnboardingView(finish: { replaying = false })
-                .settingsCoverChrome(HarborTheme.preset(settings[.themeID]))
+                .settingsCoverChrome(.current)
         }
     }
 

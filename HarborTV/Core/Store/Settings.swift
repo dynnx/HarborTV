@@ -182,6 +182,8 @@ extension SettingKey where Value == String {
     static let metadataLanguage = SettingKey("general.metadataLanguage", default: Locale.current.language.languageCode?.identifier ?? "en")
     /// Theme preset id (see `HarborTheme.presets`).
     static let themeID = SettingKey("appearance.theme", default: "cool-grey")
+    /// The viewer's own accent (see `HarborAccent`); empty uses the theme's.
+    static let accentID = SettingKey("appearance.accent", default: "")
 }
 
 extension SettingKey where Value == [String] {
@@ -196,4 +198,6 @@ extension SettingKey where Value == Bool {
     /// Show adult addons and adult catalog content.
     static let showAdult = SettingKey("general.showAdult", default: false)
     static let reduceMotion = SettingKey("appearance.reduceMotion", default: false)
+    /// A black background under any theme, for OLED screens.
+    static let pureBlack = SettingKey("appearance.pureBlack", default: false)
 }

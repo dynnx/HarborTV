@@ -143,7 +143,7 @@ enum SettingsCatalog {
                     "Playlists, Xtream accounts and the TV guide are managed here once Live TV is part of this build."),
 
             entry("appearance", "Appearance", "paintpalette.fill", 310,
-                  summary: { HarborTheme.preset(settings[.themeID]).name }) { SettingsAppearanceSection() },
+                  summary: { HarborTheme.named(settings[.themeID]).name }) { SettingsAppearanceSection() },
             pending("home", "Home screen", "house.fill", 320,
                     "Row order and what Home shows are arranged here once Home is part of this build."),
 
