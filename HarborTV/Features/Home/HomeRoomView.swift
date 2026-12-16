@@ -45,6 +45,9 @@ struct HomeRoomView: View {
                 if !model.newEpisodes.isEmpty {
                     HomeNewEpisodesRow(episodes: model.newEpisodes)
                 }
+                if ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.newChapters) {
+                    MangaUpdatesRail()
+                }
                 if Festive.homeOn {
                     SeasonHomeRow(season: .christmas)
                 } else if Festive.spooktoberOn {
@@ -68,6 +71,12 @@ struct HomeRoomView: View {
             .padding(.bottom, 80)
         }
         .ignoresSafeArea(edges: .top)
+        .task {
+            // Looks for new manga chapters while Harbor is open, after Home has loaded.
+            try? await Task.sleep(for: .seconds(12))
+            guard !Task.isCancelled, ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.newChapters) else { return }
+            await MangaUpdates.shared.checkIfStale()
+        }
         .task {
             model.start()
             while !Task.isCancelled {

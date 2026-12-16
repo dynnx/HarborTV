@@ -39,9 +39,13 @@ struct HomeCustomizeView: View {
                                   detail: "Keep addon catalogs named like a row Harbor already builds.",
                                   isOn: Binding(get: { settings[.homeShowAllAddonRows] }, set: { settings[.homeShowAllAddonRows] = $0; model.rebuild() }))
                     }
-                    ToggleRow(symbol: "sparkles.tv", title: "New episodes",
-                              detail: "Recently aired episodes of shows you are watching.",
+                    ToggleRow(symbol: "sparkles.tv", title: "New for you",
+                              detail: "New episodes of shows you are watching.",
                               isOn: Binding(get: { settings[.homeNewEpisodes] }, set: { settings[.homeNewEpisodes] = $0; model.refreshNewEpisodes() }))
+                    if ParentalGate.allows(room: .manga) {
+                        ToggleRow(symbol: "book.pages", title: "New chapters", detail: "New chapters of manga you read or follow.",
+                                  isOn: shown(HomeRowID.newChapters))
+                    }
                 }
                 .padding(.horizontal, Metrics.gutter)
 

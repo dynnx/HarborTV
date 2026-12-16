@@ -119,7 +119,7 @@ struct HomeNewEpisodesRow: View {
 
     var body: some View {
         let model = HomeModel.shared
-        CardRow(title: "New episodes", subtitle: "From shows you're watching", items: episodes, id: \.id) { card in
+        CardRow(title: "New for you", subtitle: "From shows you're watching", items: episodes, id: \.id) { card in
             HomeWideCard(item: card.show, image: card.episode.thumbnail,
                          subtitle: "\(card.episode.code) · \(card.episode.title)", badge: "New") {
                 navigate(.streams(card.show, episode: card.episode, episodes: model.episodes(forShow: card.show.id)))

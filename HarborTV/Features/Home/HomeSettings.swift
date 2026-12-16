@@ -3,8 +3,8 @@ import Foundation
 extension SettingKey where Value == Bool {
     /// "Classic Stremio" Home: Continue Watching followed by every installed addon catalog, nothing else.
     static let homeClassicMode = SettingKey("home.classicMode", default: false)
-    /// Show the "New episodes" row for shows in Continue Watching. Off by default, as upstream.
-    static let homeNewEpisodes = SettingKey("home.newEpisodes", default: false)
+    /// The quiet "New for you" row: episodes that came out of shows being watched. tvOS lets no app send a notification.
+    static let homeNewEpisodes = SettingKey("home.newEpisodes", default: true)
     /// Keep addon catalogs whose name duplicates one of Harbor's own rows.
     static let homeShowAllAddonRows = SettingKey("home.showAllAddonRows", default: false)
     /// The first-run "add a TMDB key / sign in" banner was dismissed.
@@ -38,6 +38,7 @@ enum HomeRowID {
     static let continueReading = "reading"
     static let top10 = "top10"
     static let newEpisodes = "new-episodes"
+    static let newChapters = "new-chapters"
     static let sports = "sports"
     static let top10Today = "tmdb-top10-today"
     static let airingToday = "tmdb-airing-today"
