@@ -39,7 +39,7 @@ enum PlayerPanelKind: String, Identifiable, Hashable {
 
     var symbol: String {
         switch self {
-        case .audio: return "speaker.wave.2"
+        case .audio: return "waveform"
         case .subtitles: return "captions.bubble"
         case .subling: return "character.book.closed"
         case .speed: return "gauge.with.dots.needle.67percent"

@@ -4,9 +4,9 @@
 
 # Harbor for Apple TV
 
-Movies, shows, anime, sports and live TV from the Stremio addons you choose, made for the Siri Remote.
+Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, made for the Siri Remote.
 
-[**Install**](#install) · [**Harbor for iPhone and iPad**](https://github.com/dynnx/Harbor-iOS) · [**Harbor for Google TV**](https://github.com/dynnx/HarborGoogleTV) · [**Harbor for Mac, Windows and Linux**](https://github.com/HarborCommunity/Harbor)
+[**Install**](#install) · [**Harbor for iPhone and iPad**](https://github.com/dynnx/Harbor-iOS) · [**Harbor for Google TV**](https://github.com/dynnx/HarborGoogleTV) · [**Harbor Plus for Mac**](https://github.com/dynnx/HarborMac) · [**Harbor Server**](https://github.com/dynnx/HarborServer)
 
 <img src="docs/images/home.jpg" width="90%" alt="Home">
 
@@ -24,9 +24,11 @@ Movies, shows, anime, sports and live TV from the Stremio addons you choose, mad
 | Device | App | Get it |
 | --- | --- | --- |
 | Apple TV | **Harbor for Apple TV** (you are here) | [Install](#install) |
+| Mac | [Harbor Plus for Mac](https://github.com/dynnx/HarborMac) | [Install](https://github.com/dynnx/HarborMac#install) |
 | iPhone, iPad | [Harbor for iPhone and iPad](https://github.com/dynnx/Harbor-iOS) | [Install](https://github.com/dynnx/Harbor-iOS#install) |
 | Google TV, Android TV | [Harbor for Google TV](https://github.com/dynnx/HarborGoogleTV) | [Install](https://github.com/dynnx/HarborGoogleTV#install) |
-| Mac, Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
+| Any browser, from your own computer | [Harbor Server](https://github.com/dynnx/HarborServer) | [Install](https://github.com/dynnx/HarborServer#install) |
+| Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
 
 Have both Apple apps? Your iPhone becomes the [remote for your Apple TV](#use-your-iphone-as-the-remote).
 
@@ -87,12 +89,14 @@ Tired of typing with the remote? Harbor can take links, keys and text from your 
 
 - **Player:** mpv, so nearly every format plays. Subtitles, speed, sleep timer and picture in picture.
 - **Rooms:** Home, movies, shows, anime, kids, calendar and your library.
-- **Live TV:** your M3U or Xtream playlists with a programme guide and multiview.
-- **Sports:** live scores, standings and match pages.
+- **Live TV:** your M3U or Xtream playlists with a programme guide and multiview, and free channel lists you can choose to add.
+- **Sports:** live scores, schedules, standings, match pages and esports.
 - **Manga** on the big screen.
 - **Together:** watch in sync with friends.
+- **Casting** to another Harbor, Chromecast, Roku and DLNA.
+- **The same on every device:** sign in with GitHub and your profiles, themes, teams and settings follow you. With a passphrase only you know, keys, sign-ins, addons and extensions come along too, encrypted.
 - **Your servers and lists:** Plex, Jellyfin, Emby, Trakt, Simkl, AniList and MyAnimeList.
-- **Language learning:** [Subling](https://github.com/dynnx/subling)'s dual subtitles and word look-up, off until you turn it on, in the player under **Subtitles > Subling** or in Settings. Sign in with GitHub under **Settings > Subling** and your words and cards sync with Subling on your other devices.
+- **Language learning:** [Subling](https://github.com/dynnx/Subling)'s dual subtitles and word look-up, off until you turn it on, in the player under **Subtitles > Subling** or in Settings. Sign in with GitHub under **Settings > Subling** and your words and cards sync with Subling on your other devices.
 
 ## Use your iPhone as the remote
 
