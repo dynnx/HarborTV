@@ -39,7 +39,8 @@ enum AddonClient {
         let ttl: TimeInterval = extra["search"] == nil ? 600 : 120
         let response = try await json(url, ttl: ttl, timeout: catalogTimeout)
         let base = addon.baseURL
-        let items = (response["metas"]?.array ?? []).compactMap { StremioMetaMapping.item($0, fallbackType: type, sourceAddon: base) }
+        let items = (response["metas"]?.array ?? []).filter { !AddonErrorCard.isMeta($0) }
+            .compactMap { StremioMetaMapping.item($0, fallbackType: type, sourceAddon: base) }
         return StremioMetaMapping.collapseEpisodeEntries(items)
     }
 
@@ -56,7 +57,7 @@ enum AddonClient {
     static func meta(addon: InstalledAddon, type: String, id: String) async throws -> AddonMeta {
         let url = StremioAddonURL.resource(addon.transportUrl, "meta/\(StremioAddonURL.encodeID(type))/\(StremioAddonURL.encodeID(id)).json")
         let response = try await json(url, ttl: 1800, timeout: metaTimeout)
-        guard let raw = response["meta"], raw.object != nil,
+        guard let raw = response["meta"], raw.object != nil, !AddonErrorCard.isMeta(raw),
               let meta = StremioMetaMapping.meta(raw, fallbackType: type, sourceAddon: addon.baseURL) else {
             throw HTTP.Failure.decoding("\(addon.manifest.name) has no meta for \(id)")
         }
@@ -110,7 +111,7 @@ enum AddonClient {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
         ]
         let response = try await json(url, ttl: 0, timeout: streamTimeout(for: addon), headers: headers)
-        return decodeEach(StreamOffer.self, response["streams"]?.array ?? []).map { offer in
+        return decodeEach(StreamOffer.self, (response["streams"]?.array ?? []).filter { !AddonErrorCard.isStream($0) }).map { offer in
             var copy = offer
             copy.infoHash = offer.infoHash?.lowercased()
             return copy

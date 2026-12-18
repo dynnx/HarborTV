@@ -315,20 +315,23 @@ struct StreamCollector: Sendable {
     private struct AddonAnswer: Sendable {
         var offers: [StreamOffer] = []
         var failure: StreamAddonFailure?
+        /// False when the addon answered with nothing to pick: no rows, or only statistics.
+        var hasSource = false
     }
 
     private static func fetch(_ addon: InstalledAddon, plan: StreamAddonRules.Plan, timeout: TimeInterval) async -> AddonAnswer {
         let primary = await query(addon, type: plan.type, id: plan.id, timeout: timeout)
-        if primary.failure != nil || !primary.offers.isEmpty { return primary }
+        // An addon that answers one id with an error may still know another. One that never answered would only time out again.
+        if primary.hasSource || (primary.failure != nil && primary.failure != .http) { return primary }
         for type in plan.alternateTypes {
             if Task.isCancelled { break }
             let answer = await query(addon, type: type, id: plan.id, timeout: timeout)
-            if !answer.offers.isEmpty { return answer }
+            if answer.hasSource { return answer }
         }
         for id in plan.fallbackIDs {
             if Task.isCancelled { break }
             let answer = await query(addon, type: plan.type, id: id, timeout: timeout)
-            if !answer.offers.isEmpty { return answer }
+            if answer.hasSource { return answer }
         }
         return primary
     }
@@ -351,8 +354,11 @@ struct StreamCollector: Sendable {
                 let data = try await HTTP.data(url, headers: ["Accept": "application/json, text/plain, */*", "User-Agent": userAgent],
                                                timeout: timeout)
                 guard let json = try? JSONDecoder().decode(JSONValue.self, from: data) else { return AddonAnswer(failure: .http) }
-                let offers = (json["streams"]?.array ?? []).compactMap { StreamOffer(json: $0) }.map(recoverInfoHash)
-                return AddonAnswer(offers: offers)
+                let rows = json["streams"]?.array ?? []
+                let kept = rows.filter { !AddonErrorCard.isStream($0) }
+                let hasSource = kept.contains(where: AddonErrorCard.isSource)
+                if kept.count < rows.count, !hasSource { return AddonAnswer(failure: .http) }
+                return AddonAnswer(offers: kept.compactMap { StreamOffer(json: $0) }.map(recoverInfoHash), hasSource: hasSource)
             } catch let failure as HTTP.Failure {
                 if case .status = failure { return AddonAnswer(failure: .http) }
                 return AddonAnswer(failure: .unreachable)

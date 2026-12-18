@@ -318,6 +318,7 @@
 		8E0E0C9FBB385F4506DC94A8 /* HomeArtColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D9063900D6DCAEB30A74E1 /* HomeArtColor.swift */; };
 		8F4860EA70343D18FAA59A8E /* KidsRoomModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B82C70C784613EED9B93E81E /* KidsRoomModel.swift */; };
 		8F6B4E40CC647784C66D56D7 /* LivePlaybackCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAB51E2080D12A9D2909713 /* LivePlaybackCoordinator.swift */; };
+		8FE4DAB7E585FD28F4E9DA75 /* AddonErrorCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B399D29E97C969FF017449A /* AddonErrorCard.swift */; };
 		90D4B21F4032A5364A1A6E34 /* IPTVLineup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A4B33293124BDB21EB058AB /* IPTVLineup.swift */; };
 		90DA224A81CF9B275FC3D7B3 /* PlayerSkipChapters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C326717F1EE6CF5F8249DE9 /* PlayerSkipChapters.swift */; };
 		913816E169B9B20D71355AAB /* BrowseCollectionsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94277C2F233C29C9A9EC64E /* BrowseCollectionsCatalog.swift */; };
@@ -648,6 +649,7 @@
 		2AE4C6B5F3E5290ADAFF4DB3 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
 		2B26B1A6F64C4B88199C288E /* BrowseRail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseRail.swift; sourceTree = "<group>"; };
 		2B2BE876FCCE0F6BC4ED6264 /* SportsHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsHome.swift; sourceTree = "<group>"; };
+		2B399D29E97C969FF017449A /* AddonErrorCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddonErrorCard.swift; sourceTree = "<group>"; };
 		2B4877E072807FB88BB4ADFD /* OwnServersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnServersView.swift; sourceTree = "<group>"; };
 		2BC7D7CACEC075B4814A1CD5 /* MangaDexProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaDexProvider.swift; sourceTree = "<group>"; };
 		2BF9A3E9460311A535AF7189 /* SportsEsportsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsEsportsPages.swift; sourceTree = "<group>"; };
@@ -2209,6 +2211,7 @@
 			children = (
 				5D3A07FAB709DC115B28D242 /* AddonCatalogIndex.swift */,
 				873453463636A27A6C63F84A /* AddonClient.swift */,
+				2B399D29E97C969FF017449A /* AddonErrorCard.swift */,
 				E3CE78DA53FDD6B074665130 /* AddonMeta.swift */,
 				24EB0C2DB378DADC4CE809A4 /* AddonStore.swift */,
 				D1639FBE59FD73598AB7DE3F /* LibraryStore.swift */,
@@ -2347,6 +2350,7 @@
 				0DDEBC9EB82B1676AB0BE7F5 /* AddonCatalogView.swift in Sources */,
 				89A332CE1C1FEA3AB6F0DF74 /* AddonClient.swift in Sources */,
 				877B17160327854C5A3B7032 /* AddonDetailView.swift in Sources */,
+				8FE4DAB7E585FD28F4E9DA75 /* AddonErrorCard.swift in Sources */,
 				4BBEB869545F22BFB5C6A219 /* AddonInstallViews.swift in Sources */,
 				BCCC426B415C4095FF1E09B0 /* AddonMeta.swift in Sources */,
 				617B0E82911AF0B664482E2E /* AddonStore.swift in Sources */,
