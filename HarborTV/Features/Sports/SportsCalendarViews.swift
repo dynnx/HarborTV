@@ -37,6 +37,7 @@ struct SportsCalendarView: View {
     @State private var discipline: SportsSkatingDiscipline?
     @State private var juniors = false
     @State private var results = SportsSkatingResults.shared
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let now = Date()
@@ -50,7 +51,7 @@ struct SportsCalendarView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 14) {
                         Chip(title: "All", selected: discipline == nil) { discipline = nil }
-                        ForEach(sport.disciplines) { d in Chip(title: d.shortName, symbol: d.symbol, selected: discipline == d) { discipline = d } }
+                        ForEach(sport.disciplines) { d in Chip(title: d.shortName, symbol: Studio.on ? nil : d.symbol, selected: discipline == d) { discipline = d } }
                         if SportsSkating.hasJuniors(sport) { Chip(title: "Juniors", symbol: juniors ? "checkmark" : "plus", selected: juniors) { juniors.toggle() } }
                     }
                     .padding(.horizontal, Metrics.gutter).padding(.vertical, 14)
@@ -60,7 +61,7 @@ struct SportsCalendarView: View {
                 if coming.isEmpty { StatusView(symbol: sport.symbol, title: "Season over", message: "\(sport.nextSeason) It will show up here after an update.") }
                 ForEach(months(coming), id: \.title) { section($0.title, $0.events) }
                 if !over.isEmpty { section("Earlier this season", over) }
-                Text(sport.source).font(.harborTiny).foregroundStyle(.secondary).padding(.horizontal, Metrics.gutter)
+                Text(sport.source).font(.harborTiny).foregroundStyle(Studio.on ? AnyShapeStyle(theme.inkMuted) : AnyShapeStyle(.secondary)).padding(.horizontal, Metrics.gutter)
             }
             .padding(.top, 50).padding(.bottom, 100)
         }
@@ -70,7 +71,7 @@ struct SportsCalendarView: View {
     private func section(_ title: String, _ events: [SportsSkatingEvent]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             SportsHeading(title: title)
-            LazyVStack(spacing: 12) {
+            SportsRowGroup(lazy: true) {
                 ForEach(events) { SportsCalendarRow(event: $0, podiums: SportsSettings.shared.hidesScores ? [] : results.podiums(for: $0)) }
             }
             .padding(.horizontal, Metrics.gutter).focusSection()
@@ -95,12 +96,12 @@ private struct SportsCalendarRow: View {
 
     var body: some View {
         let state = event.state(), on = alerts.isSet(event.id)
-        let gold = podiums.first?.places.first.map { "🥇 \($0.name)" }
+        let gold = podiums.first?.places.first.map { Studio.on ? "Gold: \($0.name)" : "🥇 \($0.name)" }
         Button {
             if !podiums.isEmpty { navigate(SportsRoutes.podiums(event)) } else if state == .upcoming { alerts.toggle(event) }
         } label: {
-            ListRowLabel(symbol: event.discipline.symbol, title: "\(event.major ? "🏆 " : "")\(event.name)",
-                         detail: [event.dates, "\(event.flag) \(event.city)", event.discipline.name, event.junior ? "Juniors" : nil, event.detail].compactMap { $0 }.joined(separator: " · "),
+            ListRowLabel(symbol: event.discipline.symbol, title: "\(event.major && !Studio.on ? "🏆 " : "")\(event.name)",
+                         detail: [event.dates, "\(event.flag) \(event.city)", event.discipline.name, event.junior ? "Juniors" : nil, event.major && Studio.on ? "Major event" : nil, event.detail].compactMap { $0 }.joined(separator: " · "),
                          value: gold ?? (state == .live ? "On now" : state == .over ? nil : on ? "Reminder on" : nil), showsChevron: !podiums.isEmpty)
         }
         .buttonStyle(ListRowButtonStyle())
@@ -125,7 +126,8 @@ struct SportsPodiumsView: View {
                                 Text(podium.category).font(.harborRowTitle).foregroundStyle(theme.ink)
                                 ForEach(Array(zip(["🥇", "🥈", "🥉"], podium.places)), id: \.0) { medal, place in
                                     HStack(spacing: 16) {
-                                        Text(medal); Text(place.name).foregroundStyle(theme.ink).lineLimit(1)
+                                        if Studio.on { Text(medal == "🥇" ? "1" : medal == "🥈" ? "2" : "3").monospacedDigit().foregroundStyle(theme.inkMuted) } else { Text(medal) }
+                                        Text(place.name).foregroundStyle(theme.ink).lineLimit(1)
                                         Spacer()
                                         Text(place.nation).foregroundStyle(theme.inkMuted)
                                     }
@@ -137,7 +139,7 @@ struct SportsPodiumsView: View {
                     }
                 }
                 .padding(.horizontal, Metrics.gutter).focusSection()
-                Text("Results from Wikipedia (CC BY-SA)").font(.harborTiny).foregroundStyle(theme.inkSubtle).padding(.horizontal, Metrics.gutter)
+                Text("Results from Wikipedia (CC BY-SA)").font(.harborTiny).foregroundStyle(theme.sportsQuiet).padding(.horizontal, Metrics.gutter)
             }
             .padding(.top, 50).padding(.bottom, 100)
         }
@@ -153,7 +155,7 @@ struct SportsCalendarRail: View {
         let now = Date(), spot = SportsSkating.spotlight(sport, at: now)
         VStack(alignment: .leading, spacing: 14) {
             SportsHeading(title: sport.title, note: spot.isEmpty ? "The season is over. \(sport.nextSeason)" : spot[0].state(at: now) == .live ? "On now" : countdown(spot[0], now))
-            VStack(spacing: 12) {
+            SportsRowGroup {
                 ForEach(spot) { event in
                     Button { navigate(SportsRoutes.calendar(sport)) } label: {
                         ListRowLabel(symbol: event.discipline.symbol, title: event.fullName, detail: "\(event.flag) \(event.city) · \(event.dates)", value: "Calendar", showsChevron: true)
@@ -182,7 +184,7 @@ struct SportsCalendarOffer: View {
 
     var body: some View {
         HStack(spacing: 40) {
-            Image(systemName: sport.symbol).font(.system(size: 56)).foregroundStyle(theme.accent)
+            Image(systemName: sport.symbol).font(.system(size: Studio.on ? 44 : 56)).foregroundStyle(theme.sportsMark)
             VStack(alignment: .leading, spacing: 8) {
                 Text("New: \(sport.title.lowercased())").font(.harborRowTitle).foregroundStyle(theme.ink)
                 Text("\(sport.blurb) Every event of the season, with reminders.").font(.harborLabel).foregroundStyle(theme.inkMuted)
@@ -192,7 +194,7 @@ struct SportsCalendarOffer: View {
             Button("No thanks") { favorites.setWatches(sport, false) }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
         }
         .padding(36)
-        .background(theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background(Studio.on ? theme.surface : theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: Studio.on ? Studio.groupRadius : 26, style: .continuous))
         .padding(.horizontal, Metrics.gutter).focusSection()
     }
 }
@@ -205,7 +207,7 @@ struct SportsChristmasRail: View {
 
     var body: some View {
         // A stack, not a Group: a Group with nothing in it never appears, so its task would never run.
-        VStack(spacing: 0) { if !games.isEmpty { SportsGameRail(title: "🎄 Christmas Day games", subtitle: note, games: games) } }
+        VStack(spacing: 0) { if !games.isEmpty { SportsGameRail(title: Studio.on ? "Christmas Day games" : "🎄 Christmas Day games", subtitle: note, games: games) } }
             .frame(minHeight: 1)
             .task {
                 while !Task.isCancelled {
@@ -246,11 +248,15 @@ struct SportsPlayoffsView: View {
             LazyVStack(alignment: .leading, spacing: 30) {
                 RoomTitle(title: "Playoff picture", subtitle: college ? "Twelve teams. The first round is played at the higher seed's stadium, then the bowls take over."
                           : "Seeds 1 to 7 in each conference make the playoffs; only the 1 seed skips the first round.")
-                HStack(spacing: 14) {
-                    Chip(title: "NFL", selected: !college) { college = false }
-                    Chip(title: "College", selected: college) { college = true }
+                if Studio.on {
+                    StudioSegments(options: [(false, "NFL"), (true, "College")], selection: $college).padding(.horizontal, Metrics.gutter)
+                } else {
+                    HStack(spacing: 14) {
+                        Chip(title: "NFL", selected: !college) { college = false }
+                        Chip(title: "College", selected: college) { college = true }
+                    }
+                    .padding(.horizontal, Metrics.gutter).focusSection()
                 }
-                .padding(.horizontal, Metrics.gutter).focusSection()
                 if college { bracketView } else { raceView }
             }
             .padding(.top, 50).padding(.bottom, 100)
@@ -273,11 +279,11 @@ struct SportsPlayoffsView: View {
             if race.isEmpty { empty } else {
                 HStack(alignment: .top, spacing: 40) {
                     ForEach(race) { conference in
-                        LazyVStack(alignment: .leading, spacing: 10) {
+                        LazyVStack(alignment: .leading, spacing: SportsLook.rowGap(10)) {
                             Text(conference.name).font(.harborRowTitle).foregroundStyle(theme.ink)
                             ForEach(conference.inToday) { row($0) }
                             if !conference.hunting.isEmpty {
-                                Text("IN THE HUNT").font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle).padding(.top, 14)
+                                Text(Studio.on ? "In the hunt" : "IN THE HUNT").font(.harborTiny).tracking(Studio.on ? 0 : 1.5).foregroundStyle(theme.sportsQuiet).padding(.top, 14)
                                 ForEach(conference.hunting) { row($0) }
                             }
                         }
@@ -293,11 +299,11 @@ struct SportsPlayoffsView: View {
         let mine = SportsFavoritesStore.shared.follows(teamID: team.id, leagueKey: "NFL")
         return SportsFocusBlock {
             HStack(spacing: 18) {
-                Text(team.seed <= 7 ? "\(team.seed)" : "–").font(.harborLabel).fontWeight(.bold).foregroundStyle(team.seed == 1 ? theme.accent : theme.inkMuted).frame(width: 34)
+                Text(team.seed <= 7 ? "\(team.seed)" : "–").font(.harborLabel).fontWeight(.sportsBold).foregroundStyle(team.seed == 1 ? theme.sportsMark : theme.inkMuted).frame(width: 34)
                 SportsLogo(url: URL(string: team.logo), name: team.name, size: 48)
-                Text(team.name).font(.harborLabel).fontWeight(mine ? .bold : .medium).foregroundStyle(theme.ink).lineLimit(1)
+                Text(team.name).font(.harborLabel).fontWeight(mine ? .sportsBold : .medium).foregroundStyle(theme.ink).lineLimit(1)
                 Spacer(minLength: 8)
-                if let clinch = team.clinch { Text(clinch).font(.harborTiny).foregroundStyle(theme.accent).lineLimit(1) }
+                if let clinch = team.clinch { Text(clinch).font(.harborTiny).foregroundStyle(theme.sportsTag).lineLimit(1) }
                 Text(team.record).font(.harborLabel).monospacedDigit().foregroundStyle(theme.inkMuted)
             }
         }
@@ -334,21 +340,28 @@ enum SportsBigEvents {
 private struct SportsBigEventCard: View {
     let event: SportsHotEvent
     @Environment(\.navigate) private var navigate
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let game = event.game, tint = SportsTint(game)
         Button { navigate(SportsRoutes.open(game)) } label: {
             VStack(alignment: .leading, spacing: 12) {
-                Text(event.reason).font(.harborTiny).fontWeight(.bold).foregroundStyle(.white.opacity(0.85))
+                Text(event.reason).font(.harborTiny).fontWeight(Studio.on ? .medium : .bold).foregroundStyle(Studio.on ? theme.inkMuted : .white.opacity(0.85))
                 Spacer(minLength: 0)
                 if !game.isFieldEvent, !game.away.name.isEmpty {
                     HStack(spacing: 14) { ForEach([game.home, game.away], id: \.name) { SportsLogo(url: $0.logoURL, name: $0.name, size: 62, portrait: $0.isAthlete) } }
                 }
-                Text(SportsFightCards.isBout(game) ? game.context?.name ?? game.title : game.title).font(.harborLabel).fontWeight(.semibold).foregroundStyle(.white).lineLimit(2)
-                Text([game.leagueDef?.name, SportsFormat.status(game)].compactMap { $0 }.joined(separator: " · ")).font(.harborTiny).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                Text(SportsFightCards.isBout(game) ? game.context?.name ?? game.title : game.title).font(.harborLabel).fontWeight(.semibold).foregroundStyle(Studio.on ? theme.ink : .white).lineLimit(2)
+                Text([game.leagueDef?.name, SportsFormat.status(game)].compactMap { $0 }.joined(separator: " · ")).font(.harborTiny).foregroundStyle(Studio.on ? theme.inkMuted : .white.opacity(0.75)).lineLimit(1)
             }
             .padding(24).frame(width: SportsGameCard.size.width, height: SportsGameCard.size.height, alignment: .leading)
-            .background { ZStack { Color(white: 0.09); LinearGradient(colors: [tint.home.color.opacity(0.5), tint.away.color.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing) } }
+            .background {
+                if Studio.on {
+                    theme.surface
+                } else {
+                    ZStack { Color(white: 0.09); LinearGradient(colors: [tint.home.color.opacity(0.5), tint.away.color.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+                }
+            }
         }
         .buttonStyle(CardButtonStyle(focusScale: 1.06))
     }
@@ -361,7 +374,7 @@ struct SportsBigEventsRail: View {
 
     var body: some View {
         let events = events ?? SportsBigEvents.leading()
-        if !events.isEmpty { CardRow(title: title, subtitle: nil, items: events, id: \.id, spacing: 30) { SportsBigEventCard(event: $0) } }
+        if !events.isEmpty { CardRow(title: title, subtitle: nil, items: events, id: \.id, spacing: SportsLook.gap(30)) { SportsBigEventCard(event: $0) } }
     }
 }
 
@@ -379,7 +392,7 @@ struct SportsEventsView: View {
                 if events.isEmpty, nights.isEmpty { StatusView(symbol: "star", title: "Nothing big coming up", message: "Finals, championships and fight nights in your leagues show up here.") }
                 if !nights.isEmpty {
                     SportsHeading(title: "Fight nights")
-                    LazyVStack(spacing: 12) {
+                    SportsRowGroup(lazy: true) {
                         ForEach(nights, id: \.first?.uid) { night in
                             let main = SportsFightCards.main(night)
                             Button { navigate(SportsRoutes.open(main)) } label: {
@@ -412,7 +425,7 @@ struct SportsFightCardView: View {
                 if let sections, !sections.isEmpty {
                     ForEach(sections) { section in
                         SportsHeading(title: section.name, note: section.start.map { SportsFormat.start($0) })
-                        LazyVStack(spacing: 12) {
+                        SportsRowGroup(lazy: true) {
                             ForEach(section.bouts) { bout in
                                 Button { navigate(SportsRoutes.match(bout.game)) } label: {
                                     ListRowLabel(symbol: "figure.boxing", title: bout.game.title, detail: [bout.weight, result(bout.game)].filter { !$0.isEmpty }.joined(separator: " · "),

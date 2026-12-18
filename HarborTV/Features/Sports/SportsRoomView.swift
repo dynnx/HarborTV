@@ -151,7 +151,7 @@ struct SportsRoomView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(SportsBriefing.greeting()).font(.harborTitle).foregroundStyle(theme.ink)
             Text(SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams, spoils: !SportsSettings.shared.hidesScores))
-                .font(.harborLabel).foregroundStyle(theme.ink.opacity(0.8)).lineLimit(2)
+                .font(.harborLabel).foregroundStyle(Studio.on ? theme.inkMuted : theme.ink.opacity(0.8)).lineLimit(2)
         }
         .padding(.horizontal, Metrics.gutter).padding(.top, 124).frame(maxWidth: 1300, alignment: .leading)
     }
@@ -170,12 +170,12 @@ struct SportsRoomView: View {
                 HStack(spacing: 14) {
                     if !onlyEsports { Chip(title: "All", selected: group == nil) { select(group: nil) } }
                     if !board.esportsTitles.isEmpty {
-                        Chip(title: "Esports", symbol: "gamecontroller.fill", selected: group == Self.esportsKey) { select(group: Self.esportsKey) }
+                        Chip(title: "Esports", symbol: Studio.on ? nil : "gamecontroller.fill", selected: group == Self.esportsKey) { select(group: Self.esportsKey) }
                     }
                     ForEach(groups) { g in
-                        Chip(title: g.name, symbol: g.symbol, selected: group == g.key) { select(group: g.key) }
+                        Chip(title: g.name, symbol: Studio.on ? nil : g.symbol, selected: group == g.key) { select(group: g.key) }
                     }
-                    ForEach(favorites.watchedCalendars, id: \.self) { sport in Chip(title: sport.title, symbol: sport.symbol, selected: false) { navigate(SportsRoutes.calendar(sport)) } }
+                    ForEach(favorites.watchedCalendars, id: \.self) { sport in Chip(title: sport.title, symbol: Studio.on ? nil : sport.symbol, selected: false) { navigate(SportsRoutes.calendar(sport)) } }
                     if !onlyEsports { Button { navigate(SportsRoutes.schedule) } label: { Label("Schedule", systemImage: "calendar") }.buttonStyle(HarborButtonStyle(.ghost, compact: true)).padding(.leading, 12) }
                     Button { navigate(SportsRoutes.events) } label: { Label("Big events", systemImage: "star") }.buttonStyle(HarborButtonStyle(.ghost, compact: true)).padding(.leading, 12)
                     Button { navigate(SportsRoutes.manage) } label: { Label("Customize", systemImage: "slider.horizontal.3") }
@@ -336,7 +336,7 @@ struct SportsRoomView: View {
                       systemImage: "exclamationmark.triangle")
             }
             Spacer()
-            Text("Scores from ESPN").foregroundStyle(theme.inkSubtle)
+            Text("Scores from ESPN").foregroundStyle(theme.sportsQuiet)
         }
         .font(.harborTiny)
         .foregroundStyle(theme.inkMuted)
@@ -363,9 +363,14 @@ struct SportsHeroView: View {
                 HStack(spacing: 14) {
                     if let league = game.leagueDef {
                         SportsLogo(url: league.logoURL, name: league.name, size: 44)
-                        Text(league.name.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.inkMuted)
+                        if !Studio.on { Text(league.name.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.inkMuted) }
                     }
-                    Text(event.reason.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+                    if Studio.on {
+                        Text([game.leagueDef?.name, event.reason.nilIfEmpty].compactMap { $0 }.joined(separator: ", "))
+                            .font(.studio(Studio.labelSize, .medium)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    } else {
+                        Text(event.reason.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+                    }
                     SportsStatusPill(game: game, large: true)
                 }
                 if game.isFieldEvent || game.away.name.isEmpty {
@@ -374,10 +379,10 @@ struct SportsHeroView: View {
                     HStack(alignment: .center, spacing: 36) {
                         heroSide(game.home)
                         if game.state == .pre || game.home.score.isEmpty || !SportsSettings.shared.shows(game) {
-                            Text("vs").font(.harborTitle).foregroundStyle(theme.inkSubtle)
+                            Text("vs").font(Studio.on ? .studio(Studio.sectionSize, .medium) : .harborTitle).foregroundStyle(theme.sportsQuiet)
                         } else {
                             Text("\(game.home.score) – \(game.away.score)")
-                                .font(.system(size: compact ? 80 : 92, weight: .heavy)).monospacedDigit().foregroundStyle(theme.ink)
+                                .font(.system(size: compact ? 80 : 92, weight: .sportsHeavy)).monospacedDigit().foregroundStyle(theme.ink)
                                 .lineLimit(1).minimumScaleFactor(0.5)
                         }
                         heroSide(game.away)
@@ -426,7 +431,7 @@ struct SportsHeroView: View {
             SportsLogo(url: side.logoURL, name: side.name, size: compact ? 108 : 150, portrait: side.isAthlete)
             Text(side.name).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
             if let record = side.record {
-                Text(record).font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                Text(record).font(.harborCaption).foregroundStyle(theme.sportsQuiet)
             }
         }
         .frame(maxWidth: 420)
@@ -441,7 +446,9 @@ struct SportsHeroView: View {
     /// No artwork is published for games, so the hero is a soft wash of the theme with the league mark behind it.
     private var backdrop: some View {
         ZStack(alignment: .trailing) {
-            if game.isFieldEvent || game.away.name.isEmpty {
+            if Studio.on {
+                Color.clear
+            } else if game.isFieldEvent || game.away.name.isEmpty {
                 LinearGradient(colors: [theme.accentSoft, theme.canvas.opacity(0)], startPoint: .topTrailing, endPoint: .bottomLeading)
             } else {
                 let tint = SportsTint(game)
@@ -450,10 +457,10 @@ struct SportsHeroView: View {
             if let logo = game.leagueDef?.logoURL {
                 RemoteImage(url: logo, maxPixel: 900, contentMode: .fit) { Color.clear }
                     .frame(width: 520, height: 520)
-                    .opacity(0.08)
+                    .opacity(Studio.on ? 0.06 : 0.08)
                     .padding(.trailing, 60)
             }
-            LinearGradient(colors: [.clear, theme.canvas], startPoint: .center, endPoint: .bottom)
+            if !Studio.on { LinearGradient(colors: [.clear, theme.canvas], startPoint: .center, endPoint: .bottom) }
         }
         .frame(maxWidth: .infinity)
         .frame(height: compact ? 690 : 640)

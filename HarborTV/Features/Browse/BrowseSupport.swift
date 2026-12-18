@@ -224,6 +224,27 @@ struct BrowseKeyNotice: View {
     @Environment(\.navigate) private var navigate
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(spacing: 24) {
+            Image(systemName: "key.horizontal").font(.system(size: 26)).foregroundStyle(theme.inkMuted)
+                .frame(width: 72, height: 72).background(theme.raised, in: Circle())
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(theme.ink)
+                Text(message).font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted).lineLimit(2)
+            }
+            Spacer(minLength: 20)
+            Button("Open settings") { navigate(.settings("keys")) }.buttonStyle(.studio(.secondary))
+        }
+        .padding(28)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: Studio.groupRadius, style: .continuous))
+        .padding(.horizontal, Metrics.gutter)
+        .focusSection()
+    }
+
+    private var classic: some View {
         HStack(spacing: 28) {
             Image(systemName: "key.horizontal.fill").font(.system(size: 40)).foregroundStyle(theme.accent)
             VStack(alignment: .leading, spacing: 6) {
@@ -250,6 +271,61 @@ struct BrowseKeyRequiredView: View {
         StatusView(symbol: "key.horizontal", title: title, message: message, actionTitle: "Add a TMDB key") {
             navigate(.settings("keys"))
         }
+    }
+}
+
+/// Studio's one curve (nothing with reduced motion), or the classic ease.
+func browseMotion(_ duration: Double) -> Animation? { Studio.on ? .studio(min(duration, 0.26)) : .easeInOut(duration: duration) }
+
+extension View {
+    /// Clips a header to its height. Studio's artwork keeps its bleed to the screen's edges.
+    @ViewBuilder
+    func browseHeaderClip() -> some View {
+        if Studio.on { mask { Rectangle().padding(.horizontal, -Metrics.roomInset) } } else { clipped() }
+    }
+}
+
+/// Studio: a drill-down page before its content is known.
+struct BrowsePageSkeleton: View {
+    /// The square cover beside the title.
+    var cover = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 56) {
+            HStack(spacing: 48) {
+                if cover { StudioSkeleton(radius: Studio.groupRadius).frame(width: 300, height: 300) }
+                VStack(alignment: .leading, spacing: 20) {
+                    StudioSkeleton(radius: 6).frame(width: 140, height: 20)
+                    StudioSkeleton(radius: 10).frame(width: 560, height: 48)
+                    StudioSkeleton(radius: 6).frame(width: 860, height: 22)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Metrics.gutter)
+            StudioRowSkeleton(showsTitles: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.top, cover ? 60 : 250)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Studio: a grid of 16:9 tiles loading.
+struct BrowseTileSkeletons: View {
+    var size = CGSize(width: 400, height: 225)
+    var showsTitles = false
+
+    var body: some View {
+        let columns = [GridItem(.adaptive(minimum: size.width, maximum: size.width), spacing: Metrics.cardSpacing, alignment: .top)]
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 44) {
+            ForEach(0..<12, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 20) {
+                    StudioSkeleton().frame(width: size.width, height: size.height)
+                    if showsTitles { StudioSkeleton(radius: 6).frame(width: size.width * 0.6, height: 20) }
+                }
+            }
+        }
+        .padding(.horizontal, Metrics.gutter)
     }
 }
 

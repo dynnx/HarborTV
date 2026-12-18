@@ -23,9 +23,15 @@ struct AniListLibrarySection: View {
         VStack(alignment: .leading, spacing: 36) {
             ScrollView(.horizontal) {
                 HStack(spacing: 16) {
-                    Chip(title: "Anime", symbol: "sparkles.tv", selected: kind == .anime) { settings[.aniListLibraryShowsManga] = false }
-                    Chip(title: "Manga", symbol: "book", selected: kind == .manga) { settings[.aniListLibraryShowsManga] = true }
-                    Capsule().fill(theme.edgeSoft).frame(width: 2, height: 34)
+                    if Studio.on {
+                        StudioSegments(options: [(false, "Anime"), (true, "Manga")],
+                                       selection: Binding(get: { settings[.aniListLibraryShowsManga] }, set: { settings[.aniListLibraryShowsManga] = $0 }))
+                            .padding(.trailing, 12)
+                    } else {
+                        Chip(title: "Anime", symbol: "sparkles.tv", selected: kind == .anime) { settings[.aniListLibraryShowsManga] = false }
+                        Chip(title: "Manga", symbol: "book", selected: kind == .manga) { settings[.aniListLibraryShowsManga] = true }
+                        Capsule().fill(theme.edgeSoft).frame(width: 2, height: 34)
+                    }
                     ForEach(AniListStatus.allCases.filter { $0 == .current || $0 == status || !lists.entries(kind, $0).isEmpty }) { option in
                         Chip(title: "\(option.title(kind)) \(lists.entries(kind, option).count)", selected: option == status) {
                             settings[.aniListLibraryStatus] = option.rawValue
@@ -61,9 +67,9 @@ struct AniListLibrarySection: View {
 
     private func caption(_ entry: AniListEntry) -> String {
         var parts = [entry.progressText]
-        if entry.score > 0 { parts.append("★ " + String(format: "%.1f", entry.score)) }
+        if entry.score > 0 { parts.append((Studio.on ? "Score " : "★ ") + String(format: "%.1f", entry.score)) }
         if entry.status == .current, let behind = entry.behind, behind > 0 { parts.append("\(behind) behind") }
         else if entry.status == .current, let airs = entry.airsText, let next = entry.nextEpisode { parts.append("Ep \(next) \(airs)") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: Studio.on ? ", " : " · ")
     }
 }

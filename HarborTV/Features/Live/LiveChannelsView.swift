@@ -102,11 +102,11 @@ struct LiveChannelsView: View {
     var body: some View {
         @Bindable var model = model
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 30) {
-                HStack(alignment: .center, spacing: 30) {
-                    VStack(alignment: .leading, spacing: 6) {
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 36 : 30) {
+                HStack(alignment: .center, spacing: Studio.on ? 20 : 30) {
+                    VStack(alignment: .leading, spacing: Studio.on ? 8 : 6) {
                         Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1)
-                        Text(subtitle).font(.harborLabel).foregroundStyle(theme.inkMuted)
+                        Text(subtitle).font(Studio.on ? .studio(Studio.labelSize) : .harborLabel).foregroundStyle(theme.inkMuted)
                     }
                     Spacer(minLength: 20)
                     TextField("Search channels", text: $model.query)
@@ -167,7 +167,8 @@ struct LiveChannelsView: View {
                 }
             }
         } label: {
-            Label(store.countries.first { $0.code == model.country }?.name ?? "All countries", systemImage: "globe")
+            let name = store.countries.first { $0.code == model.country }?.name ?? "All countries"
+            if Studio.on { StudioMenuLabel(title: name) } else { Label(name, systemImage: "globe") }
         }
         .buttonStyle(HarborButtonStyle(.secondary, compact: true))
     }

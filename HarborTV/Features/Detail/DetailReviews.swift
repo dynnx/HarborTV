@@ -16,10 +16,7 @@ struct DetailReviewsSheet: View {
     var body: some View {
         DetailSheetPanel(width: 1360) {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("REVIEWS ON \(source.uppercased())").font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
-                    Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                }
+                DetailSheetHeader(title: title, about: "Reviews on \(source)")
                 content.frame(maxWidth: .infinity, minHeight: 300, maxHeight: 640)
                 Button("Close") { dismiss() }.buttonStyle(HarborButtonStyle(.secondary))
             }
@@ -40,9 +37,14 @@ struct DetailReviewsSheet: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(reviews) { review in
-                        Button { reading = review } label: { row(review) }.buttonStyle(DetailParagraphStyle())
+                        if Studio.on {
+                            Button { reading = review } label: { StudioReviewRow(review: review) }.buttonStyle(ListRowButtonStyle())
+                        } else {
+                            Button { reading = review } label: { row(review) }.buttonStyle(DetailParagraphStyle())
+                        }
                     }
                 }
+                .padding(.horizontal, Studio.on ? 14 : 0)
                 .padding(.vertical, 8)
             }
         } else if reviews != nil {
@@ -68,4 +70,32 @@ struct DetailReviewsSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+private struct StudioReviewRow: View {
+    let review: TitleReview
+    @Environment(\.rowIsFocused) private var focused
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(review.author).font(.studio(Studio.labelSize, .semibold))
+                Text(review.facts).font(.studio(20)).foregroundStyle(quiet)
+            }
+            .lineLimit(1)
+            Group {
+                if review.isSpoiler {
+                    Label("This one has spoilers. Select to read it.", systemImage: "eye.slash")
+                } else {
+                    Text(review.text.replacingOccurrences(of: "\n", with: " ")).lineSpacing(4).lineLimit(3).multilineTextAlignment(.leading)
+                }
+            }
+            .font(.studio(Studio.labelSize)).foregroundStyle(quiet)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
+    }
+
+    private var quiet: Color { focused ? theme.canvas.opacity(0.75) : theme.inkMuted }
 }

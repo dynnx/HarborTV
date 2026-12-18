@@ -56,9 +56,10 @@ struct LiveGroupsView: View {
                 store.toggleGroupHidden(group.name)
             } label: {
                 ListRowLabel(symbol: hidden ? "eye.slash" : (place == nil ? "eye" : "pin.fill"), title: group.name,
-                             detail: LiveFormat.count(group.count, "channel"), value: hidden ? "Hidden" : "Shown")
+                             detail: LiveFormat.count(group.count, "channel"), value: Studio.on ? nil : (hidden ? "Hidden" : "Shown"), isOn: !hidden)
             }
             .buttonStyle(ListRowButtonStyle())
+            .accessibilityValue(hidden ? "Hidden" : "Shown")
             if let place, store.pinnedGroups.count > 1 {
                 mover("chevron.up", "Move up", enabled: place > 0) { store.movePinnedGroup(group.name, by: -1) }
                 mover("chevron.down", "Move down", enabled: place < store.pinnedGroups.count - 1) { store.movePinnedGroup(group.name, by: 1) }
@@ -69,11 +70,16 @@ struct LiveGroupsView: View {
 }
 
 /// An arrow that stays focusable at the end of the list, so the viewer does not lose their place.
-@MainActor private func mover(_ symbol: String, _ name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-    Button { if enabled { action() } } label: { Image(systemName: symbol) }
-        .buttonStyle(HarborButtonStyle(.secondary, compact: true))
-        .opacity(enabled ? 1 : 0.4)
-        .accessibilityLabel(name)
+@MainActor @ViewBuilder private func mover(_ symbol: String, _ name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    if Studio.on {
+        StudioIconButton(symbol: symbol, label: name, size: 56) { if enabled { action() } }
+            .opacity(enabled ? 1 : 0.4)
+    } else {
+        Button { if enabled { action() } } label: { Image(systemName: symbol) }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            .opacity(enabled ? 1 : 0.4)
+            .accessibilityLabel(name)
+    }
 }
 
 /// Puts the favorite channels in order.

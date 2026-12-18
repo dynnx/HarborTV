@@ -47,11 +47,7 @@ struct MediaServerShowView: View {
             // Back from the player: the server has new positions and ticks.
             if closed { Task { await load() } }
         }
-        .alert("Couldn't play", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("OK") { failure = nil }
-        } message: {
-            Text(failure ?? "")
-        }
+        .mediaServerProblem($failure)
     }
 
     private var header: some View {
@@ -240,7 +236,7 @@ private struct MediaServerEpisodeLabel: View {
                 Text([episode.episode.map { "\($0)." }, episode.title.nilIfEmpty].compactMap { $0 }.joined(separator: " "))
                     .font(.harborLabel).fontWeight(.semibold).lineLimit(1)
                 if !facts.isEmpty {
-                    Text(facts).font(.harborTiny).foregroundStyle(focused ? theme.canvas.opacity(0.7) : theme.inkSubtle).lineLimit(1)
+                    Text(facts).font(Studio.on ? .studio(20) : .harborTiny).foregroundStyle(focused ? theme.canvas.opacity(0.7) : theme.quietInk).lineLimit(1)
                 }
                 if let overview = episode.overview?.nilIfEmpty {
                     Text(overview).font(.harborCaption).foregroundStyle(focused ? theme.canvas.opacity(0.75) : theme.inkMuted).lineLimit(2)

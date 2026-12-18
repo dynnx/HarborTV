@@ -11,6 +11,7 @@ struct SublingCardView: View {
     @FocusState private var saveFocused: Bool
 
     private var subling: SublingPlayback { controls.subling }
+    private var quiet: Color { Studio.on ? theme.inkMuted : theme.inkSubtle }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -50,10 +51,10 @@ struct SublingCardView: View {
             }
             if let meaning = card.meaning {
                 Text(meaning.translation.isEmpty ? "No translation found" : meaning.translation)
-                    .font(.system(size: 38, weight: .semibold)).foregroundStyle(theme.accent).lineLimit(2)
+                    .font(.system(size: Studio.on ? 34 : 38, weight: .semibold)).foregroundStyle(Studio.on ? theme.ink : theme.accent).lineLimit(2)
                 if let rank = card.rank, rank > 0 {
                     Text(rank <= 1000 ? "Very common, number \(rank)" : rank <= 5000 ? "Common, number \(rank)" : rank <= 20000 ? "Less common, number \(rank)" : "Rare, number \(rank)")
-                        .font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                        .font(.harborCaption).foregroundStyle(quiet)
                 }
                 if !meaning.base.isEmpty {
                     Text("A form of \(meaning.base)").font(.harborLabel).foregroundStyle(theme.inkMuted)
@@ -131,7 +132,7 @@ struct SublingCardView: View {
 
     private func row(_ label: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            if !label.isEmpty { Text(label.capitalized).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1) }
+            if !label.isEmpty { Text(label.capitalized).font(Studio.on ? .studio(Studio.microSize, .medium) : .harborTiny).foregroundStyle(quiet).lineLimit(1) }
             Text(text).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(3)
         }
     }

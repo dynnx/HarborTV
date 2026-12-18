@@ -36,8 +36,14 @@ struct MediaServerLibraryView: View {
                 RoomTitle(title: library.name, subtitle: subtitle)
                 if library.kind == .mixed {
                     HStack(spacing: 16) {
-                        Chip(title: "Movies", symbol: "film", selected: kind == .movie) { switchKind(.movie) }
-                        Chip(title: "Shows", symbol: "tv", selected: kind == .series) { switchKind(.series) }
+                        if Studio.on {
+                            StudioSegments(options: [(.movie, "Movies"), (.series, "Shows")],
+                                           selection: Binding(get: { kind }, set: { switchKind($0) }))
+                            Spacer(minLength: 0)
+                        } else {
+                            Chip(title: "Movies", symbol: "film", selected: kind == .movie) { switchKind(.movie) }
+                            Chip(title: "Shows", symbol: "tv", selected: kind == .series) { switchKind(.series) }
+                        }
                     }
                     .padding(.horizontal, Metrics.gutter)
                     .focusSection()

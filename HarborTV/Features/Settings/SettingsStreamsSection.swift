@@ -76,7 +76,7 @@ struct SettingsStreamsSection: View {
 
     var body: some View {
         let filters = settings[.streamCustomFilters]
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             SettingsHeading("Pressing Play")
             PickerRow(symbol: "play.circle", title: "When I press Play",
                       detail: settings[.playMode].detail,
@@ -216,7 +216,7 @@ struct SettingsStreamFilterEditor: View {
     var body: some View {
         if let filter {
             let active = settings[.streamActiveFilterID] == filterID
-            SettingsPage(title: filter.name, subtitle: filter.isEmpty ? "Matches every stream until you narrow it." : filter.summary) {
+            SettingsPage(title: filter.name, subtitle: filter.isEmpty ? "Matches every stream until you narrow it." : filter.summary) { SettingsStack(spacing: 14) {
                 SettingsField(label: "Name", placeholder: "Filter name", text: Binding(
                     get: { filter.name },
                     set: { value in
@@ -257,7 +257,7 @@ struct SettingsStreamFilterEditor: View {
                     ListRowLabel(symbol: "trash", title: "Delete this filter")
                 }
                 .buttonStyle(ListRowButtonStyle())
-            }
+            } }
         } else {
             StatusView(symbol: "line.3.horizontal.decrease", title: "This filter was deleted")
         }
@@ -285,5 +285,6 @@ struct SettingsStreamFilterEditor: View {
         }
         .scrollClipDisabled()
         .focusSection()
+        .settingsBlock()
     }
 }

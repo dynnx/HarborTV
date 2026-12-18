@@ -89,8 +89,28 @@ extension Color {
 }
 
 extension HarborTheme {
+    /// Harbor's standard look: near black with a breath of blue, flat, white as the only accent.
+    /// `inkSubtle` stays above 4.5:1 up to `elevated`, so it can be read from a sofa.
+    static let studio = HarborTheme(
+        id: "studio", name: "Studio", blurb: "Near black, with big artwork.",
+        canvas: Color(hex: "#0c0d10"), surface: Color(hex: "#14161a"), elevated: Color(hex: "#1d1f25"),
+        raised: Color(hex: "#282b32"), ink: Color(hex: "#f5f6f8"), inkMuted: Color(hex: "#abafb9"),
+        inkSubtle: Color(hex: "#9094a0"), edge: .white.opacity(0.10), edgeSoft: .white.opacity(0.06),
+        accent: Color(hex: "#ffffff"), accentSoft: .white.opacity(0.14), danger: Color(hex: "#e5484d"),
+        onAccent: Color(hex: "#0c0d10"))
+
+    /// The same look in the neutral grey it had at first.
+    static let studioGrey = HarborTheme(
+        id: "studio-grey", name: "Studio grey", blurb: "The same look in neutral dark grey.",
+        canvas: Color(hex: "#1a1a1a"), surface: Color(hex: "#212121"), elevated: Color(hex: "#2b2b2b"),
+        raised: Color(hex: "#353535"), ink: Color(hex: "#f2f2f2"), inkMuted: Color(hex: "#b0b0b0"),
+        inkSubtle: Color(hex: "#949494"), edge: .white.opacity(0.10), edgeSoft: .white.opacity(0.06),
+        accent: Color(hex: "#f2f2f2"), accentSoft: .white.opacity(0.10), danger: Color(hex: "#e5484d"),
+        onAccent: Color(hex: "#1a1a1a"))
+
+    /// The old standard look, "Harbor classic". Its layout is the old one too (`Studio.on` is false).
     static let harbor = HarborTheme(
-        id: "cool-grey", name: "Harbor", blurb: "What ships out of the box.",
+        id: "cool-grey", name: "Harbor classic", blurb: "Harbor's original look.",
         canvas: Color(oklch: 0.18, 0.004, 260), surface: Color(oklch: 0.22, 0.004, 260),
         elevated: Color(oklch: 0.27, 0.004, 260), raised: Color(oklch: 0.32, 0.004, 260),
         ink: Color(oklch: 0.97, 0.003, 260), inkMuted: Color(oklch: 0.72, 0.003, 260),
@@ -182,7 +202,7 @@ extension HarborTheme {
         inkSubtle: Color(hex: "#8d7f74"), edge: Color(hex: "#d4b5622e"), edgeSoft: Color(hex: "#d4b56214"),
         accent: Color(hex: "#d4b562"), accentSoft: Color(hex: "#d4b5622e"), danger: Color(hex: "#e5484d"))
 
-    static let presets: [HarborTheme] = [harbor, nord, stremio, crunchy, royal, dracula, forest, noir, aurora, minui, velvet, midnight]
+    static let presets: [HarborTheme] = [studio, studioGrey, harbor, nord, stremio, crunchy, royal, dracula, forest, noir, aurora, minui, velvet, midnight]
 
     /// The theme chosen in Settings for the active profile, as its pages show it.
     static var current: HarborTheme { dressed(named(AppSettings.shared[.themeID])) }
@@ -192,7 +212,7 @@ extension HarborTheme {
         var theme = named(id)
         if theme.isLight {
             let chosen = theme
-            theme = harbor
+            theme = standard
             theme.accent = chosen.accent; theme.accentSoft = chosen.accentSoft; theme.onAccent = chosen.onAccent
             theme.variant = "dark:" + chosen.id
         }
@@ -200,11 +220,18 @@ extension HarborTheme {
         return dressed(theme)
     }
 
-    /// A built-in or custom theme with the colours it came with; Harbor when the id belongs to a theme that is gone.
+    /// Studio, or Harbor classic where Studio doesn't show (the classic theme and kids).
+    static var standard: HarborTheme { Studio.on ? studio : harbor }
+
+    /// A built-in or custom theme with the colours it came with; the standard one when the id belongs to a theme that is gone.
     static func named(_ id: String) -> HarborTheme {
+        if id == studio.id || id == studioGrey.id, AppSettings.shared.activeProfile.isKid { return harbor }
         if let preset = presets.first(where: { $0.id == id }) { return preset }
-        return MainActor.assumeIsolated { ThemeStore.shared.customThemes.first { $0.id == id } }.map(HarborTheme.init) ?? harbor
+        return MainActor.assumeIsolated { ThemeStore.shared.customThemes.first { $0.id == id } }.map(HarborTheme.init) ?? standard
     }
+
+    /// Whether this app has the theme. One it lacks (from a newer app's backup) shows as Studio.
+    static func isKnown(_ id: String) -> Bool { named(id).id == id }
 
     /// With the viewer's own accent and pure black, or in Christmas colours in season.
     private static func dressed(_ theme: HarborTheme) -> HarborTheme {
@@ -225,12 +252,16 @@ extension HarborTheme {
             theme.artID = nil
             theme.variant += "|black"
         }
+        if Studio.on {
+            theme.cardRadius = Studio.cardRadius
+            theme.variant += "|studio"
+        }
         return theme
     }
 
-    /// Harbor's own surfaces and text, for a light theme on a black page. The accent stays.
+    /// The standard surfaces and text, for a light theme on a black page. The accent stays.
     private mutating func wearDark() {
-        let dark = HarborTheme.harbor
+        let dark = HarborTheme.standard
         surface = dark.surface; elevated = dark.elevated; raised = dark.raised
         ink = dark.ink; inkMuted = dark.inkMuted; inkSubtle = dark.inkSubtle
         edge = dark.edge; edgeSoft = dark.edgeSoft
@@ -287,7 +318,7 @@ extension Color {
 }
 
 private struct HarborThemeKey: EnvironmentKey {
-    static let defaultValue = HarborTheme.harbor
+    static var defaultValue: HarborTheme { .standard }
 }
 
 extension EnvironmentValues {
@@ -304,17 +335,17 @@ enum Metrics {
     static let gutter: CGFloat = 80
     /// Margin a room keeps from the screen's left and right edges; backdrops overflow it to bleed.
     static let roomInset: CGFloat = 24
-    static let rowSpacing: CGFloat = 44
-    static let cardSpacing: CGFloat = 36
-    static let posterSize = CGSize(width: 220, height: 330)
-    static let landscapeSize = CGSize(width: 400, height: 225)
+    static var rowSpacing: CGFloat { Studio.on ? 64 : 44 }
+    static var cardSpacing: CGFloat { Studio.on ? Studio.cardGap : 36 }
+    static var posterSize: CGSize { Studio.on ? CGSize(width: 225, height: 338) : CGSize(width: 220, height: 330) }
+    static var landscapeSize: CGSize { Studio.on ? Studio.wideSize : CGSize(width: 400, height: 225) }
     static let heroHeight: CGFloat = 620
 }
 
 /// Harbor's type scale.
 extension Font {
-    static var harborHero: Font { .system(size: 76, weight: .heavy, design: titleDesign) }
-    static var harborTitle: Font { .system(size: 50, weight: .bold, design: titleDesign) }
+    static var harborHero: Font { .system(size: Studio.on ? Studio.heroSize : 76, weight: Studio.on ? .semibold : .heavy, design: titleDesign) }
+    static var harborTitle: Font { .system(size: Studio.on ? Studio.titleSize : 50, weight: Studio.on ? .semibold : .bold, design: titleDesign) }
     static var harborRowTitle: Font { .system(size: 32, weight: .semibold, design: titleDesign) }
     /// Set by the root with the theme, so titles follow a theme that asks for a serif.
     static var titleDesign: Font.Design = .default
@@ -322,4 +353,14 @@ extension Font {
     static let harborLabel = Font.system(size: 24, weight: .medium)
     static let harborCaption = Font.system(size: 21, weight: .medium)
     static let harborTiny = Font.system(size: 18, weight: .semibold)
+}
+
+extension View {
+    /// The theme's accent for everything the system draws. Studio and Studio grey leave the system its own colours: alerts
+    /// write their buttons in the tint, and white would vanish on the white button that has focus.
+    @MainActor func themeTint(_ theme: HarborTheme) -> some View {
+        let chosen = HarborTheme.named(AppSettings.shared[.themeID]).id
+        let isStudio = chosen == HarborTheme.studio.id || chosen == HarborTheme.studioGrey.id
+        return tint(isStudio ? nil : theme.accent)
+    }
 }

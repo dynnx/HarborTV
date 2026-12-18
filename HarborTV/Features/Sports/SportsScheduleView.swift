@@ -72,10 +72,14 @@ struct SportsScheduleView: View {
         let sports = SportsLeagueCatalog.groups.filter { playing.contains($0.key) || $0.key == sport }
         return ScrollView(.horizontal) {
             HStack(spacing: 14) {
-                ForEach(Show.allCases) { s in Chip(title: s.rawValue, selected: show == s) { show = s } }
+                if Studio.on {
+                    StudioSegments(options: Show.allCases.map { ($0, $0.rawValue) }, selection: $show)
+                } else {
+                    ForEach(Show.allCases) { s in Chip(title: s.rawValue, selected: show == s) { show = s } }
+                }
                 if sports.count > 1 {
                     Color.clear.frame(width: 20, height: 1)
-                    ForEach(sports) { g in Chip(title: g.name, symbol: g.symbol, selected: sport == g.key) { sport = sport == g.key ? nil : g.key } }
+                    ForEach(sports) { g in Chip(title: g.name, symbol: Studio.on ? nil : g.symbol, selected: sport == g.key) { sport = sport == g.key ? nil : g.key } }
                 }
             }
             .padding(.horizontal, Metrics.gutter).padding(.vertical, 14)

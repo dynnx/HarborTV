@@ -15,10 +15,9 @@ struct HomeTitleCard: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let library = LibraryStore.shared
-        let watched = library.isWatched(item: item, episode: nil)
-        let saved = library.isInLibrary(item)
-        let card = VStack(alignment: .leading, spacing: 14) {
+        let watched = LibraryStore.shared.isWatched(item: item, episode: nil)
+        let studio = Studio.on
+        let card = VStack(alignment: .leading, spacing: studio ? 20 : 14) {
             Button { navigate(.detail(item)) } label: {
                 ZStack(alignment: .bottom) {
                     RemoteImage(url: ArtworkService.poster(for: item), maxPixel: size.height * 2) { PosterFallback(item: item) }
@@ -28,16 +27,11 @@ struct HomeTitleCard: View {
             }
             .buttonStyle(CardButtonStyle())
             .focused($focused)
-            .contextMenu {
-                Button { navigate(.detail(item)) } label: { Label("Details", systemImage: "info.circle") }
-                Button { library.toggle(item) } label: {
-                    Label(saved ? "Remove from library" : "Add to library", systemImage: saved ? "bookmark.slash" : "bookmark")
-                }
-                Button { library.markWatched(item: item, episode: nil, watched: !watched) } label: {
-                    Label(watched ? "Mark unwatched" : "Mark watched", systemImage: watched ? "eye.slash" : "checkmark.circle")
-                }
-            }
-            if showsTitle {
+            .contextMenu { HomeTitleMenu(item: item) }
+            .accessibilityLabel([rank.map { "Number \($0)" }, item.title, watched ? "Watched" : nil].compactMap { $0 }.joined(separator: ", "))
+            if showsTitle, studio {
+                StudioCardText(title: item.title, width: size.width)
+            } else if showsTitle {
                 Text(item.title)
                     .font(.harborCaption)
                     .foregroundStyle(focused ? theme.ink : theme.inkMuted)
@@ -45,7 +39,9 @@ struct HomeTitleCard: View {
                     .frame(width: size.width, alignment: .leading)
             }
         }
-        if let rank {
+        if let rank, studio {
+            card.modifier(StudioRank(rank: rank, size: size))
+        } else if let rank {
             HStack(alignment: .bottom, spacing: -28) {
                 Text("\(rank)")
                     .font(.system(size: size.height * 0.72, weight: .black, design: .rounded))
@@ -63,7 +59,7 @@ struct HomeTitleCard: View {
 }
 
 /// A 16:9 card (the kit's `LandscapeCard` look) with a caller-supplied long-press menu and a busy state.
-/// Used by Continue Watching and New episodes.
+/// Used by Continue Watching and New episodes in the old look; Studio has `HomeArtCard`.
 struct HomeWideCard<MenuItems: View>: View {
     let item: MediaItem
     var image: URL? = nil
@@ -73,7 +69,6 @@ struct HomeWideCard<MenuItems: View>: View {
     var badge: String? = nil
     /// Shows a spinner over the artwork while the card's target is being resolved.
     var busy = false
-    var size: CGSize = Metrics.landscapeSize
     let action: () -> Void
     @ViewBuilder let menu: () -> MenuItems
 
@@ -81,7 +76,8 @@ struct HomeWideCard<MenuItems: View>: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let size = Metrics.landscapeSize
+        return VStack(alignment: .leading, spacing: 14) {
             Button(action: action) {
                 ZStack(alignment: .bottom) {
                     RemoteImage(url: image ?? item.backdrop ?? item.poster, maxPixel: size.width * 2) { PosterFallback(item: item) }
@@ -127,6 +123,10 @@ struct HomeRail: View {
     @Environment(\.navigate) private var navigate
 
     var body: some View {
+        if Studio.on { HomeMixedRail(section: section, items: items) } else { classic }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 18) {
             RowHeader(title: section.title, subtitle: section.subtitle)
             ScrollView(.horizontal) {

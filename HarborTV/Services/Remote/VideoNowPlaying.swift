@@ -123,7 +123,7 @@ final class VideoNowPlaying {
         let moving = session.phase == .playing && !state.paused && !state.pausedForCache && !state.eofReached
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: session.request.title,
-            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+            MPNowPlayingInfoPropertyMediaType: (session.request.parts.isEmpty ? MPNowPlayingInfoMediaType.video : .audio).rawValue,
             MPNowPlayingInfoPropertyIsLiveStream: live,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: state.position,
             MPNowPlayingInfoPropertyPlaybackRate: moving ? state.speed : 0.0,
@@ -131,7 +131,7 @@ final class VideoNowPlaying {
         ]
         if let subtitle = session.request.subtitle, !subtitle.isEmpty { info[MPMediaItemPropertyArtist] = subtitle }
         if !live, state.duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = state.duration }
-        let picture = session.request.item?.poster ?? session.request.episode?.thumbnail ?? session.request.item?.backdrop
+        let picture = session.request.artwork ?? session.request.item?.poster ?? session.request.episode?.thumbnail ?? session.request.item?.backdrop
         if let artwork, artwork.url == picture { info[MPMediaItemPropertyArtwork] = artwork.image }
         let system = infoCenter
         system.nowPlayingInfo = info

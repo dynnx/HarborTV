@@ -12,7 +12,7 @@ struct DiscoverRoomView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            BrowseRoomHeader(focused: focused, slides: model.featured, eyebrow: "Picked for you", browsing: $browsing)
+            BrowseRoomHeader(focused: focused, slides: model.featured, eyebrow: "Picked for you", isLoading: !model.rails.didLoadAnything, browsing: $browsing)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                     spotlight
@@ -36,7 +36,7 @@ struct DiscoverRoomView: View {
             }
         }
         .ignoresSafeArea(edges: .top)
-        .animation(.easeInOut(duration: 0.3), value: browsing)
+        .animation(browseMotion(0.3), value: browsing)
         .onAppear { model.startIfNeeded() }
         .browseReload { model.reload() }
     }
@@ -49,8 +49,8 @@ struct DiscoverRoomView: View {
     /// The Discovery Queue, Surprise Me and the daily Critics Pick, side by side.
     private var spotlight: some View {
         HStack(alignment: .top, spacing: Metrics.cardSpacing) {
-            BrowseQueueBand(width: 500) { navigate(BrowseRoutes.discoveryQueue()) }
-            BrowseSurpriseBand(width: 500) { navigate(BrowseRoutes.surpriseMe()) }
+            BrowseQueueBand(width: Studio.on ? 480 : 500) { navigate(BrowseRoutes.discoveryQueue()) }
+            BrowseSurpriseBand(width: Studio.on ? 480 : 500) { navigate(BrowseRoutes.surpriseMe()) }
             if let pick = model.criticsPick {
                 BrowseCriticsPickCard(item: pick, width: 688, onFocus: focus)
             }
@@ -94,6 +94,15 @@ struct BrowseQueueBand: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            BrowseStudioBand(symbol: "rectangle.stack", title: "Discovery Queue", message: "One pick at a time, full screen, until something lands.",
+                             width: width, action: action)
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         Button(action: action) {
             HStack(spacing: width < 600 ? 24 : 28) {
                 Image(systemName: "rectangle.stack.fill").font(.system(size: width < 600 ? 56 : 64, weight: .semibold)).foregroundStyle(theme.accent)
@@ -122,6 +131,44 @@ struct BrowseCriticsPickCard: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    /// Fills what the two bands beside it leave.
+    private var studio: some View {
+        Button { navigate(.detail(item)) } label: {
+            theme.elevated
+                .overlay { RemoteImage(url: item.backdrop ?? item.poster, maxPixel: 1400) { Color.clear } }
+                .overlay { Color.black.opacity(0.45) }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Critics pick").font(.studio(Studio.metaSize, .medium)).foregroundStyle(.white.opacity(0.88))
+                        Text(item.title).font(.studio(34, .semibold)).foregroundStyle(.white).lineLimit(2)
+                        Text(facts).font(.studio(Studio.metaSize)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(30)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if Studio.cardLabels, let rating = item.rating, rating > 0 { RatingPill(rating: rating).padding(16) }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 280)
+                .clipped()
+        }
+        .buttonStyle(StudioCardStyle(scale: 1.03))
+        .focused($isFocused)
+        .contextMenu { BrowseTitleMenu(item: item) { navigate(.detail(item)) } }
+        .accessibilityLabel("Critics pick, \(item.title), \(facts)")
+        .onChange(of: isFocused) { _, now in if now { onFocus?(item) } }
+    }
+
+    private var facts: String {
+        let known = [item.yearText, item.genres.isEmpty ? nil : item.genres.prefix(2).joined(separator: ", ")].compactMap { $0 }
+        return known.isEmpty ? "Loved by reviewers today" : known.joined(separator: " · ")
+    }
+
+    private var classic: some View {
         Button { navigate(.detail(item)) } label: {
             ZStack(alignment: .bottomLeading) {
                 RemoteImage(url: item.backdrop ?? item.poster, maxPixel: 1400) { PosterFallback(item: item) }
@@ -169,7 +216,7 @@ struct BrowseServiceTile: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                LinearGradient(colors: [tint, tint.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                if Studio.on { tint } else { LinearGradient(colors: [tint, tint.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing) }
                 if let bundled {
                     Image(uiImage: bundled).renderingMode(.template).resizable().scaledToFit()
                         .foregroundStyle(.white)

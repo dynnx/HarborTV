@@ -35,11 +35,21 @@ extension SettingKey where Value == [String: Bool] {
 /// Ids of the Home rows that are not catalog rails.
 enum HomeRowID {
     static let continueWatching = "cw"
-    static let continueReading = "reading"
+    /// The name every Harbor gives this row, so hiding it on one hides it on all.
+    static let continueReading = "home-manga"
     static let top10 = "top10"
     static let newEpisodes = "new-episodes"
+    /// The next episodes of followed shows. Studio only.
+    static let comingUp = "coming-up"
     static let newChapters = "new-chapters"
-    static let sports = "sports"
+    /// "Your games", also by the name every Harbor gives it.
+    static let sports = "home-sports"
+    /// A streaming service's row ("svc-netflix"). Studio shows them all as tabs of one "Streaming" row.
+    static func isService(_ id: String) -> Bool { id.hasPrefix("svc-") }
+    /// What this app called its rows before, to the shared names.
+    static let renamed = ["reading": continueReading, "sports": sports]
+    /// Harbor's own rows in the order they lead Home in Studio, where they can be moved like any other.
+    static let own = [continueReading, newEpisodes, comingUp, sports, newChapters]
     static let top10Today = "tmdb-top10-today"
     static let airingToday = "tmdb-airing-today"
     static let animeRows = ["a-tmdb-crunchyroll", "a-tmdb-netflix", "a-tmdb-manga", "a-tmdb-long"]
@@ -102,15 +112,63 @@ enum HomeLayout {
         return leading.count == ids.count ? ids : leading + out
     }
 
-    /// Moves `id` to `index` within the arrangement of `ids` and saves the whole order.
+    /// The whole of Studio's Home: Harbor's own rows among the catalog `rows`. Own rows the saved order names go where it says;
+    /// the others stay next to the own row they follow by default, or at the top.
+    static func page(own: [String], rows: [String]) -> [String] {
+        var out = arranged(rows)
+        let saved = order, live = Set(own)
+        for (index, id) in saved.enumerated().reversed() where live.contains(id) && !out.contains(id) {
+            if let next = saved[(index + 1)...].first(where: out.contains), let at = out.firstIndex(of: next) {
+                out.insert(id, at: at)
+            } else if let before = saved[..<index].last(where: out.contains), let at = out.firstIndex(of: before) {
+                out.insert(id, at: at + 1)
+            } else {
+                out.insert(id, at: 0)
+            }
+        }
+        for (index, id) in own.enumerated() where !out.contains(id) {
+            let before = own[..<index].last.flatMap { out.firstIndex(of: $0) }
+            out.insert(id, at: before.map { $0 + 1 } ?? 0)
+        }
+        return out
+    }
+
+    /// Choices made under the names and switches this app had before the rows were shared keep counting.
+    static func adoptOldChoices() {
+        let settings = AppSettings.shared, names = HomeRowID.renamed
+        func renamed(_ ids: [String]) -> [String] {
+            var seen = Set<String>()
+            return ids.map { names[$0] ?? $0 }.filter { seen.insert($0).inserted }
+        }
+        if settings[.homeHiddenRows].contains(where: { names[$0] != nil }) { settings[.homeHiddenRows] = renamed(settings[.homeHiddenRows]) }
+        if settings[.homeRowOrder].contains(where: { names[$0] != nil }) { settings[.homeRowOrder] = renamed(settings[.homeRowOrder]) }
+        for (old, now) in names {
+            guard let name = settings[.homeRowNames][old] else { continue }
+            settings[.homeRowNames][old] = nil
+            if settings[.homeRowNames][now] == nil { settings[.homeRowNames][now] = name }
+        }
+        // "New for you" had a switch of its own.
+        if !settings[.homeNewEpisodes] {
+            setHidden(HomeRowID.newEpisodes, true)
+            setHidden(HomeRowID.comingUp, true)
+            settings[.homeNewEpisodes] = true
+        }
+    }
+
+    /// Moves `id` to `index` within `ids`, which are in the order shown, and saves the whole order.
     /// Ids saved earlier that are not live right now (another mode's rows, a disabled addon) keep their place at the end.
     static func move(_ id: String, to index: Int, among ids: [String]) {
-        var list = arranged(ids)
+        var list = ids
         guard let from = list.firstIndex(of: id) else { return }
         list.remove(at: from)
         list.insert(id, at: min(max(0, index), list.count))
-        let live = Set(list)
-        order = list + order.filter { !live.contains($0) }
+        save(list)
+    }
+
+    /// Saves the whole order shown.
+    static func save(_ ids: [String]) {
+        let live = Set(ids)
+        order = ids + order.filter { !live.contains($0) }
     }
 
     static func reset() {

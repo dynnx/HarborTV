@@ -10,7 +10,7 @@ struct TitleDetailWatchOnRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
             RowHeader(title: "Watch on", subtitle: "Streaming in \(DetailFormat.country(AppSettings.shared[.region]))")
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 18) {
@@ -63,10 +63,11 @@ struct TitleDetailServerRow: View {
         CardRow(title: "On your servers", subtitle: episode.map { "\($0.code) · \($0.title)" }, items: copies, id: \.id) { copy in
             Button { onPlay(copy) } label: {
                 HStack(spacing: 20) {
-                    Image(systemName: "server.rack").font(.system(size: 40, weight: .light)).foregroundStyle(theme.accent)
+                    Image(systemName: "server.rack").font(.system(size: Studio.on ? 34 : 40, weight: Studio.on ? .regular : .light))
+                        .foregroundStyle(Studio.on ? theme.inkMuted : theme.accent)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(copy.title.nilIfEmpty ?? "Play").font(.harborLabel).fontWeight(.semibold).foregroundStyle(theme.ink).lineLimit(1)
-                        Text(copy.detail).font(.harborTiny).foregroundStyle(theme.inkMuted).lineLimit(2)
+                        Text(copy.title.nilIfEmpty ?? "Play").font(.harborLabel).fontWeight(Studio.on ? .medium : .semibold).foregroundStyle(theme.ink).lineLimit(1)
+                        Text(copy.detail).font(Studio.on ? .studio(20) : .harborTiny).foregroundStyle(theme.inkMuted).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -81,7 +82,7 @@ struct TitleDetailServerRow: View {
 
 /// Cast and crew as round portraits. Name-only credits (no TMDB key) still open the Person page, which looks them up.
 struct TitleDetailPeopleRow: View {
-    let title: String
+    let title: String?
     let people: [Credit]
     @Environment(\.navigate) private var navigate
 
@@ -114,25 +115,33 @@ struct TitleDetailVideosRow: View {
 
     var body: some View {
         CardRow(title: "Trailers & extras", subtitle: nil, items: videos, id: \.id) { video in
-            let size = Metrics.landscapeSize
-            VStack(alignment: .leading, spacing: 14) {
-                Button { present(.trailer(video)) } label: {
-                    ZStack {
-                        RemoteImage(url: video.thumbnail, maxPixel: size.width * 2) { ArtPlaceholder(symbol: "play.rectangle") }
-                        LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-                        Image(systemName: "qrcode").font(.system(size: 30, weight: .semibold)).foregroundStyle(.white)
-                            .padding(12).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(12)
-                    }
-                    .frame(width: size.width, height: size.height)
-                }
-                .buttonStyle(CardButtonStyle())
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(video.name).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(1)
-                    Text(video.type).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
-                }
-                .frame(width: size.width, alignment: .leading)
+            if Studio.on {
+                StudioWideCard(title: video.name, detail: video.type, image: video.thumbnail) { present(.trailer(video)) }
+            } else {
+                classic(video)
             }
+        }
+    }
+
+    private func classic(_ video: TitleDetail.Trailer) -> some View {
+        let size = Metrics.landscapeSize
+        return VStack(alignment: .leading, spacing: 14) {
+            Button { present(.trailer(video)) } label: {
+                ZStack {
+                    RemoteImage(url: video.thumbnail, maxPixel: size.width * 2) { ArtPlaceholder(symbol: "play.rectangle") }
+                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                    Image(systemName: "qrcode").font(.system(size: 30, weight: .semibold)).foregroundStyle(.white)
+                        .padding(12).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(12)
+                }
+                .frame(width: size.width, height: size.height)
+            }
+            .buttonStyle(CardButtonStyle())
+            VStack(alignment: .leading, spacing: 4) {
+                Text(video.name).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(1)
+                Text(video.type).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+            }
+            .frame(width: size.width, alignment: .leading)
         }
     }
 }
@@ -219,12 +228,12 @@ struct TitleDetailNoteRow: View {
         HStack(spacing: 24) {
             switch note {
             case .needsTMDBKey:
-                Image(systemName: "key.fill").font(.system(size: 30)).foregroundStyle(theme.accent)
+                Image(systemName: "key.fill").font(.system(size: Studio.on ? 26 : 30)).foregroundStyle(Studio.on ? theme.inkMuted : theme.accent)
                 Text("Add a TMDB key in Settings to see cast photos, crew, artwork, trailers and recommendations.")
                     .font(.harborLabel).foregroundStyle(theme.inkMuted).lineLimit(2)
                 Button("Open Settings") { navigate(.settings("keys")) }.buttonStyle(HarborButtonStyle(.secondary, compact: true))
             case .failed(let message):
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 30)).foregroundStyle(theme.danger)
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: Studio.on ? 26 : 30)).foregroundStyle(theme.danger)
                 Text("Details could not be loaded. \(message)").font(.harborLabel).foregroundStyle(theme.inkMuted).lineLimit(2)
             }
             Spacer(minLength: 0)

@@ -364,4 +364,70 @@ final class AddonStore {
             remote.contains { $0.transportUrl == addon.transportUrl } ? remote : remote + [pushed]
         }
     }
+
+    // MARK: Sealed sync (`key|addon|<id>`, see CloudAddons)
+
+    @ObservationIgnored private var syncInstalling: Set<String> = []
+    @ObservationIgnored private var syncWaiting: [String: LinkValue] = [:]
+    /// An address that couldn't be installed is tried again after a while, not on every look.
+    @ObservationIgnored private var syncFailed: [String: Date] = [:]
+
+    /// Every app has these itself, so they never travel.
+    func isSyncBuiltIn(_ url: String) -> Bool {
+        CloudAddons.same(url, Self.cinemetaURL) || CloudAddons.same(url, Self.openSubtitlesURL)
+            || entries.contains { $0.protected && CloudAddons.same($0.url, url) }
+    }
+    private var syncEntries: [CloudAddons.Entry] { entries.map { CloudAddons.Entry(url: $0.url, off: disabled.contains($0.url)) } }
+    var syncValues: [String: LinkValue] {
+        // `entries` isn't observed; every change to it publishes `addons`.
+        _ = addons
+        return CloudAddons.values(syncEntries, builtIn: isSyncBuiltIn)
+    }
+
+    /// Addons added, removed, moved or switched off on another device. Missing ones are installed from their address
+    /// first. With a Stremio account the account gets the same, or its next read would bring them back.
+    func applySynced(_ changes: [String: LinkValue]) {
+        for (key, value) in changes where value.isNull { syncWaiting[key] = nil }
+        let (list, missing) = CloudAddons.applied(changes, to: syncEntries, builtIn: isSyncBuiltIn)
+        var byURL = Dictionary(entries.map { ($0.url, $0) }) { a, _ in a }
+        var next = list.compactMap { byURL.removeValue(forKey: $0.url) }
+        // A protected addon is never taken away.
+        let kept = entries.filter { $0.protected && byURL[$0.url] != nil }
+        next += kept
+        let gone = Set(byURL.keys).subtracting(kept.map(\.url))
+        let off = Set(list.filter(\.off).map(\.url))
+        let switched = off != disabled
+        if switched { disabled = off; AppSettings.shared[.disabledAddons] = off.sorted() }
+        if next != entries {
+            entries = next
+            persist()
+            let order = next.map(\.url)
+            Task {
+                lastPushSucceeded = await pushToAccount { remote in
+                    let rank = Dictionary(order.enumerated().map { ($1, $0) }) { a, _ in a }
+                    return remote.filter { !gone.contains($0.transportUrl) }.enumerated().sorted { a, b in
+                        (rank[a.element.transportUrl] ?? order.count + a.offset) < (rank[b.element.transportUrl] ?? order.count + b.offset)
+                    }.map(\.element)
+                }
+            }
+        } else if switched {
+            NotificationCenter.default.post(name: .harborSourcesChanged, object: nil)
+        }
+        for entry in missing where !syncInstalling.contains(entry.url) && (syncFailed[entry.url].map { Date().timeIntervalSince($0) > 600 } ?? true) {
+            let key = CloudAddons.family + CloudAddons.id(entry.url)
+            guard let value = changes[key] else { continue }
+            syncInstalling.insert(entry.url)
+            syncWaiting[key] = value
+            let token = generation
+            Task {
+                let installed = try? await install(manifestURL: entry.url)
+                syncInstalling.remove(entry.url)
+                // Someone else's profile by now: not theirs to get.
+                guard token == generation else { return }
+                if installed == nil { syncFailed[entry.url] = Date() }
+                guard installed != nil, let wanted = syncWaiting.removeValue(forKey: key) else { return }
+                applySynced([key: wanted])
+            }
+        }
+    }
 }

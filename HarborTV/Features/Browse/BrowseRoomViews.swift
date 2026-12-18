@@ -22,7 +22,7 @@ struct BrowseRoomScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            BrowseRoomHeader(focused: focused, slides: model.hero, eyebrow: model.heroEyebrow, browsing: $browsing)
+            BrowseRoomHeader(focused: focused, slides: model.hero, eyebrow: model.heroEyebrow, isLoading: !model.rails.didLoadAnything, browsing: $browsing)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                     BrowseGenreChips(mediaType: model.kind == .movies ? "movie" : "tv",
@@ -45,7 +45,7 @@ struct BrowseRoomScreen: View {
             }
         }
         .ignoresSafeArea(edges: .top)
-        .animation(.easeInOut(duration: 0.3), value: browsing)
+        .animation(browseMotion(0.3), value: browsing)
         .onAppear { model.startIfNeeded() }
     }
 
@@ -59,8 +59,10 @@ struct BrowseRoomScreen: View {
         let entries = model.continueWatching
         if !entries.isEmpty {
             CardRow(title: "Continue watching", items: entries, id: \.id) { entry in
-                BrowseTitleCard(item: entry.item, shape: .landscape, progress: entry.isUpNext ? nil : entry.progress,
-                                subtitle: entry.browseSubtitle, badge: entry.isUpNext ? "Up next" : nil, watched: false,
+                let studio = Studio.on
+                BrowseTitleCard(item: entry.item, shape: .landscape,
+                                progress: entry.isUpNext ? nil : entry.progress, subtitle: studio ? nil : entry.browseSubtitle,
+                                tag: entry.browseTag, timeLeft: entry.browseTimeLeft, badge: entry.isUpNext ? "Up next" : nil, watched: false,
                                 onFocus: focus) {
                     BrowsePlayAction.resume(entry, navigate: navigate)
                 }

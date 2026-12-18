@@ -182,13 +182,17 @@ struct StreamCollector: Sendable {
             jobs.append((addon, ref, plan))
         }
 
-        var statuses = jobs.map { StreamAddonStatus(id: $0.ref.transportUrl, name: $0.ref.name, logo: $0.ref.logo, state: .loading) }
+        // Extensions made for other apps answer beside the add-ons, after them in the order.
+        let foreign = ForeignStreams.jobs(context, after: streamAddons.count + positions.count)
+        let refs = jobs.map(\.ref) + foreign.map(\.ref)
+
+        var statuses = refs.map { StreamAddonStatus(id: $0.transportUrl, name: $0.name, logo: $0.logo, state: .loading) }
         var candidates: [StreamCandidate] = []
         var seenKeys: [String: Int] = [:]
         let debrids = preferences.debridClients
         var requestedHashes: [DebridService: Set<String>] = [:]
         var cachedHashes: [DebridService: Set<String>] = [:]
-        var pending = jobs.count
+        var pending = refs.count
         var context = context
 
         func snapshot(complete: Bool) -> StreamCollection {
@@ -206,8 +210,8 @@ struct StreamCollector: Sendable {
             return collection
         }
 
-        emit(snapshot(complete: jobs.isEmpty))
-        guard !jobs.isEmpty else { return }
+        emit(snapshot(complete: refs.isEmpty))
+        guard !refs.isEmpty else { return }
 
         await withTaskGroup(of: Event.self) { group in
             for (index, job) in jobs.enumerated() {
@@ -215,6 +219,17 @@ struct StreamCollector: Sendable {
                 group.addTask {
                     let result = await fetch(job.addon, plan: job.plan, timeout: limit)
                     return .addon(index: index, offers: result.offers, failure: result.failure)
+                }
+            }
+            if !foreign.isEmpty {
+                let asked = context, first = jobs.count
+                let about = Task { await ForeignStreams.request(asked) }
+                for (index, job) in foreign.enumerated() {
+                    let limit = max(ForeignPlugin.streamLimit, preferences.addonTimeout)
+                    group.addTask {
+                        let result = await ForeignStreams.ask(job, about, context: asked, limit: limit)
+                        return .addon(index: first + index, offers: result.offers, failure: result.failure)
+                    }
                 }
             }
 
@@ -233,10 +248,10 @@ struct StreamCollector: Sendable {
                 switch event {
                 case .addon(let index, let offers, let failure):
                     pending -= 1
-                    let job = jobs[index]
+                    let ref = refs[index]
                     var added = 0
                     for (position, offer) in offers.enumerated() {
-                        let key = identity(offer, addon: job.ref, position: position)
+                        let key = identity(offer, addon: ref, position: position)
                         if let existing = seenKeys[key] {
                             // The same playback endpoint twice: keep the first row, merge its trackers.
                             if let extra = offer.sources, !extra.isEmpty {
@@ -247,8 +262,8 @@ struct StreamCollector: Sendable {
                             continue
                         }
                         seenKeys[key] = candidates.count
-                        let facts = StreamParser.parse(offer, addonName: job.ref.name, anime: context.isAnime)
-                        candidates.append(StreamCandidate(offer: offer, facts: facts, addon: job.ref, returnIndex: position, key: key))
+                        let facts = StreamParser.parse(offer, addonName: ref.name, anime: context.isAnime)
+                        candidates.append(StreamCandidate(offer: offer, facts: facts, addon: ref, returnIndex: position, key: key))
                         added += 1
                     }
                     statuses[index].state = failure.map { .failed($0) } ?? (offers.isEmpty ? .empty : .ok(count: added))

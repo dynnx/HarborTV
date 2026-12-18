@@ -41,6 +41,7 @@ enum ReadingItem: Identifiable {
 
 /// The Continue reading rail, for Home and the Manga room. A title in progress opens straight in the reader.
 struct ContinueReadingRow: View {
+    var title = "Continue reading"
     var onFocus: ((MangaSummary) -> Void)? = nil
     @State private var opening: String?
     @Environment(\.navigate) private var navigate
@@ -48,7 +49,7 @@ struct ContinueReadingRow: View {
     var body: some View {
         let items = ReadingItem.current()
         if !items.isEmpty {
-            CardRow(title: "Continue reading", items: items, id: \.id) { item in
+            CardRow(title: title, items: items, id: \.id) { item in
                 switch item {
                 case .local(let entry): local(entry)
                 case .listed(let entry): listed(entry)

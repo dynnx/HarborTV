@@ -104,6 +104,14 @@ struct MangaTag: Codable, Hashable, Identifiable {
 struct MangaPageRef: Hashable {
     let url: URL
     var headers: [String: String] = [:]
+    /// Set when the picture arrives in pieces.
+    var paint: MangaPagePaint?
+}
+
+/// The extension that can put a page back together, and what it wants to know for that.
+struct MangaPagePaint: Hashable {
+    var addon: String
+    var page: ForeignPage
 }
 
 /// A Suwayomi server the viewer added.
@@ -189,6 +197,10 @@ enum MangaID {
 
     static func manga(source: String, manga: String) -> String { "\(source)\(delimiter)\(manga)" }
     static func chapter(source: String, manga: String, key: String) -> String { "\(source)\(delimiter)\(manga)\(delimiter)\(key)" }
+
+    /// Ids on the viewer's own servers (Komga, Kavita, OPDS), which have no sources inside them.
+    static func own(_ server: String, _ manga: String) -> String { qualify(server, Self.manga(source: "own", manga: manga)) }
+    static func own(_ server: String, _ manga: String, _ key: String) -> String { qualify(server, chapter(source: "own", manga: manga, key: key)) }
 
     static func decodeManga(_ local: String) -> (source: String, manga: String)? {
         guard let at = local.firstIndex(of: delimiter) else { return nil }

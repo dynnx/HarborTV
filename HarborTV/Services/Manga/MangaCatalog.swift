@@ -14,8 +14,8 @@ enum MangaCatalog {
 
     /// Every source: MangaDex unless it was switched off, the installed extensions, then the viewer's own servers.
     static var sources: [MangaSource] {
-        (AppSettings.shared[.mangaUsesMangaDex] ? [.mangaDex] : []) + MangaExtensions.usable.map(\.source)
-            + servers.map { MangaSource(id: $0.id, name: $0.name, kind: .suwayomi, detail: $0.baseURL) }
+        (AppSettings.shared[.mangaUsesMangaDex] ? [.mangaDex] : []) + MangaExtensions.usable.map(\.source) + ForeignAddons.usable(.manga).map(\.mangaSource)
+            + servers.map { MangaSource(id: $0.id, name: $0.name, kind: .suwayomi, detail: $0.baseURL) } + OwnServers.withManga.map(\.mangaSource)
     }
     static func source(_ id: String) -> MangaSource? { sources.first { $0.id == id } }
 
@@ -49,11 +49,24 @@ enum MangaCatalog {
         }
     }
 
+    private static var foreignProviders: [String: ForeignMangaProvider] = [:]
+
+    private static func provider(_ a: ForeignAddon) -> ForeignMangaProvider {
+        let plugin = ForeignAddons.plugin(a)      // another one after an update or other settings
+        return lock.withLock {
+            if let hit = foreignProviders[a.id], hit.plugin === plugin { return hit }
+            let made = ForeignMangaProvider(a, plugin)
+            foreignProviders[a.id] = made
+            return made
+        }
+    }
+
     /// The source with this id, when it is added and switched on.
     static func provider(id: String) -> (any MangaSourceProvider)? {
         if id == MangaDexProvider.sourceID { return AppSettings.shared[.mangaUsesMangaDex] ? MangaDexProvider.shared : nil }
         if id.hasPrefix(MangaExtensions.prefix) { return MangaExtensions.usable.first { $0.sourceID == id }.map { provider($0) } }
-        return servers.first { $0.id == id }.map { provider($0) }
+        if id.hasPrefix(ForeignAddons.mangaPrefix) { return ForeignAddons.usable(.manga).first { $0.mangaSource.id == id }.map { provider($0) } }
+        return servers.first { $0.id == id }.map { provider($0) } ?? OwnServers.manga(id)
     }
 
     /// A source was added, removed, updated or switched.

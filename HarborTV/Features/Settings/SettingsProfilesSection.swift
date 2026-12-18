@@ -9,7 +9,7 @@ struct SettingsProfileAvatar: View {
         SettingsAvatarBadge(avatar: profile.avatar, color: profile.color, size: size)
             .overlay(alignment: .bottomTrailing) {
                 if !profile.pin.isEmpty {
-                    Image(systemName: "lock.fill").font(.system(size: size * 0.16, weight: .bold)).foregroundStyle(.white)
+                    Image(systemName: "lock.fill").font(.system(size: size * 0.16, weight: Studio.on ? .semibold : .bold)).foregroundStyle(.white)
                         .padding(size * 0.07).background(.black.opacity(0.65), in: Circle())
                 }
             }
@@ -28,7 +28,11 @@ struct SettingsAvatarBadge: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [color, color.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+            if Studio.on {
+                Circle().fill(color)
+            } else {
+                Circle().fill(LinearGradient(colors: [color, color.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+            }
             if isSymbol {
                 Image(systemName: avatar).font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(.black.opacity(0.78))
             } else {
@@ -47,7 +51,7 @@ struct SettingsProfilesSection: View {
 
     var body: some View {
         let settings = AppSettings.shared
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             ForEach(settings.profiles) { profile in
                 Button {
                     if profile.pin.isEmpty { navigate(SettingsProfileEditor.route(profile.id)) } else { unlocking = profile }
@@ -118,15 +122,16 @@ struct SettingsProfileEditor: View {
     var body: some View {
         let settings = AppSettings.shared
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            SettingsStack(spacing: 16) {
                 HStack(spacing: 30) {
                     SettingsAvatarBadge(avatar: avatar, color: Profile.avatarColors[colorIndex % Profile.avatarColors.count], size: 132)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(existing == nil ? "New profile" : "Edit profile").font(.harborTitle).foregroundStyle(theme.ink)
-                        Text(trimmedName.isEmpty ? "Give it a name" : trimmedName).font(.harborBody).foregroundStyle(theme.inkMuted)
+                        Text(trimmedName.isEmpty ? "Give it a name" : trimmedName).font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(theme.inkMuted)
                     }
                 }
                 .padding(.bottom, 12)
+                .settingsBlock()
 
                 SettingsField(label: "Name", placeholder: "Name", text: $name, contentType: .name)
 
@@ -135,18 +140,20 @@ struct SettingsProfileEditor: View {
                     HStack(spacing: 20) {
                         ForEach(Self.avatars, id: \.self) { symbol in
                             Button { avatar = symbol } label: {
-                                Image(systemName: symbol).font(.system(size: 34, weight: .semibold))
-                                    .foregroundStyle(avatar == symbol ? theme.onAccent : theme.ink)
+                                Image(systemName: symbol).font(.system(size: 34, weight: Studio.on ? .medium : .semibold))
+                                    .foregroundStyle(avatar == symbol ? (Studio.on ? theme.canvas : theme.onAccent) : theme.ink)
                                     .frame(width: 92, height: 92)
-                                    .background(avatar == symbol ? theme.accent : theme.raised)
+                                    .background(avatar == symbol ? (Studio.on ? theme.ink : theme.accent) : theme.raised)
                             }
                             .buttonStyle(CardButtonStyle(radius: 46))
+                            .accessibilityAddTraits(avatar == symbol ? .isSelected : [])
                         }
                     }
                     .padding(.vertical, 18).padding(.horizontal, 12)
                 }
                 .scrollClipDisabled()
                 .focusSection()
+                .settingsBlock()
 
                 SettingsHeading("Color")
                 HStack(spacing: 20) {
@@ -154,13 +161,14 @@ struct SettingsProfileEditor: View {
                         Button { colorIndex = index } label: {
                             Profile.avatarColors[index]
                                 .frame(width: 76, height: 76)
-                                .overlay { if colorIndex == index { Image(systemName: "checkmark").font(.system(size: 30, weight: .bold)).foregroundStyle(.black.opacity(0.75)) } }
+                                .overlay { if colorIndex == index { Image(systemName: "checkmark").font(.system(size: 30, weight: Studio.on ? .semibold : .bold)).foregroundStyle(.black.opacity(0.75)) } }
                         }
                         .buttonStyle(CardButtonStyle(radius: 38))
                     }
                 }
                 .padding(.vertical, 12).padding(.horizontal, 12)
                 .focusSection()
+                .settingsBlock()
 
                 SettingsHeading("Access")
                 ToggleRow(symbol: "figure.and.child.holdinghands", title: "Kid profile",
@@ -186,6 +194,7 @@ struct SettingsProfileEditor: View {
                 }
                 .padding(.top, 26)
                 .focusSection()
+                .settingsBlock()
             }
             .frame(maxWidth: 1240, alignment: .leading)
             .padding(.horizontal, Metrics.gutter)
@@ -205,7 +214,8 @@ struct SettingsProfileEditor: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Its settings, sign-ins and history on this Apple TV are removed. Accounts on Stremio, Trakt and other services are not touched.")
+            Text("Its settings, sign-ins and history on this Apple TV are removed." + (CloudSync.shared.isSignedIn && existing?.id != TVCloudHome.shared.firstID ? " The profile goes on your other devices too." : "")
+                 + " Accounts on Stremio, Trakt and other services are not touched.")
         }
     }
 

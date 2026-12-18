@@ -42,7 +42,7 @@ final class DiscoveryQueueModel {
     }
 
     private func advance() {
-        withAnimation(.easeInOut(duration: 0.3)) { index += 1 }
+        withAnimation(browseMotion(0.3)) { index += 1 }
         if remaining < 6 { Task { await extend() } }
     }
 
@@ -120,29 +120,29 @@ struct DiscoveryQueueView: View {
                     hint("arrow.right", "Add to watchlist")
                     hint("playpause.fill", "Play")
                     if let next = model.next {
-                        Text("Next: \(next.item.title)").font(.harborCaption).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                        Text("Next: \(next.item.title)").font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle).lineLimit(1)
                     }
                 }
             }
-            .padding(.horizontal, Metrics.gutter)
+            .padding(.horizontal, Metrics.gutter + (Studio.on ? Metrics.roomInset : 0))
             .padding(.bottom, 90)
             if let notice = model.notice {
                 Text(notice)
-                    .font(.harborLabel).foregroundStyle(theme.onAccent)
+                    .font(.harborLabel).foregroundStyle(Studio.on ? .white : theme.onAccent)
                     .padding(.horizontal, 28).padding(.vertical, 14)
-                    .background(theme.accent, in: Capsule())
+                    .background(Studio.on ? Studio.onArt : theme.accent, in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.top, 90).padding(.trailing, Metrics.gutter)
                     .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: model.notice)
+        .animation(browseMotion(0.25), value: model.notice)
     }
 
     private func hint(_ symbol: String, _ text: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .bold)).foregroundStyle(theme.ink)
-                .frame(width: 44, height: 44).background(theme.raised.opacity(0.85), in: Circle())
+            Image(systemName: symbol).font(.system(size: 20, weight: Studio.on ? .medium : .bold)).foregroundStyle(theme.ink)
+                .frame(width: 44, height: 44).background(Studio.on ? theme.elevated : theme.raised.opacity(0.85), in: Circle())
             Text(text).font(.harborCaption).foregroundStyle(theme.inkMuted)
         }
     }

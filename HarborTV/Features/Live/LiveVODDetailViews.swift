@@ -25,6 +25,12 @@ struct LiveVODMovieView: View {
                         Text(facts.joined(separator: "  ·  ")).font(.harborLabel).foregroundStyle(theme.inkMuted)
                         if let plot = detail?.plot, !plot.isEmpty {
                             Text(plot).font(.harborBody).foregroundStyle(theme.inkMuted).lineSpacing(5).lineLimit(8)
+                        } else if loading, Studio.on {
+                            VStack(alignment: .leading, spacing: 14) {
+                                StudioSkeleton(radius: 8).frame(width: 860, height: 24)
+                                StudioSkeleton(radius: 8).frame(width: 780, height: 24)
+                                StudioSkeleton(radius: 8).frame(width: 480, height: 24)
+                            }
                         } else if loading {
                             ProgressView()
                         }
@@ -164,7 +170,11 @@ struct LiveVODSeriesView: View {
     private var list: some View {
         switch episodes {
         case .idle, .loading:
-            LoadingView(caption: "Loading episodes").frame(height: 300)
+            if Studio.on {
+                LiveRowsSkeleton(caption: "Loading episodes", rows: 4, height: 130).padding(.horizontal, Metrics.gutter)
+            } else {
+                LoadingView(caption: "Loading episodes").frame(height: 300)
+            }
         case .failed(let message):
             StatusView(symbol: "exclamationmark.triangle", title: "Episodes could not be loaded", message: message, actionTitle: "Try again") {
                 Task { await load() }
@@ -173,19 +183,27 @@ struct LiveVODSeriesView: View {
             if all.isEmpty {
                 StatusView(symbol: "tv", title: "No episodes", message: "The provider lists this series without episodes.")
             } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(shown) { episode in
-                        Button {
-                            if !LiveVODPlayback.play(episode, in: series, episodes: all) { notice = "That episode has no playable address." }
-                        } label: {
-                            LiveVODEpisodeLabel(episode: episode)
-                        }
-                        .buttonStyle(ListRowButtonStyle())
+                Group {
+                    if Studio.on {
+                        StudioGroup { rows(of: all) }
+                    } else {
+                        VStack(alignment: .leading, spacing: 10) { rows(of: all) }
                     }
                 }
                 .padding(.horizontal, Metrics.gutter)
                 .focusSection()
             }
+        }
+    }
+
+    private func rows(of all: [IPTVVodEpisode]) -> some View {
+        ForEach(shown) { episode in
+            Button {
+                if !LiveVODPlayback.play(episode, in: series, episodes: all) { notice = "That episode has no playable address." }
+            } label: {
+                LiveVODEpisodeLabel(episode: episode)
+            }
+            .buttonStyle(ListRowButtonStyle())
         }
     }
 
@@ -213,7 +231,7 @@ private struct LiveVODEpisodeLabel: View {
             if episode.imageURL != nil {
                 RemoteImage(url: episode.imageURL, maxPixel: 420) { ArtPlaceholder(symbol: "play.rectangle") }
                     .frame(width: 200, height: 112)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Studio.on ? Studio.cardRadius : 10, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(episode.episode > 0 ? "\(episode.episode). \(episode.title)" : episode.title).font(.harborLabel).lineLimit(1)

@@ -4,6 +4,8 @@ import SwiftUI
 
 extension SportsEsportsTitle {
     var accent: Color { SportsRGB(hex: accentHex)?.color ?? .accentColor }
+    /// The game's name and numbers: its own colour in the classic look, quiet in Studio.
+    func mark(_ theme: HarborTheme) -> Color { Studio.on ? theme.inkMuted : accent }
 }
 
 /// Twitch and YouTube only play in their own apps on Apple TV, so Harbor opens them there at the right place.
@@ -19,7 +21,9 @@ enum SportsHandoff {
     }
     @MainActor static func stream(_ stream: SportsEsportsStream, navigate: @escaping (Route) -> Void) {
         let last = stream.url.components(separatedBy: CharacterSet(charactersIn: "/=")).last ?? ""
-        if stream.platform == .youtube { youtube(id: last, start: 0, title: stream.title, navigate: navigate) } else {
+        if stream.platform == .kick {
+            navigate(SportsRoutes.scan(title: stream.title.isEmpty ? last : stream.title, app: "Kick", url: stream.url))
+        } else if stream.platform == .youtube { youtube(id: last, start: 0, title: stream.title, navigate: navigate) } else {
             twitch(SportsTwitchChannel(login: last, name: stream.title.isEmpty ? last : stream.title, titles: []), navigate: navigate)
         }
     }
@@ -40,7 +44,7 @@ struct SportsScanView: View {
         HStack(spacing: 80) {
             QRCodeView(string: url, size: 360)
             VStack(alignment: .leading, spacing: 20) {
-                Text(app).font(.harborTiny).textCase(.uppercase).tracking(2.5).foregroundStyle(theme.accent)
+                Text(app).font(.harborTiny).textCase(Studio.on ? nil : .uppercase).tracking(Studio.on ? 0 : 2.5).foregroundStyle(theme.sportsTag)
                 Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 Text("\(app) didn't open. If it isn't on this Apple TV yet, get it from the App Store and this opens with one press. Or scan the code to watch on your phone.")
                     .font(.harborBody).foregroundStyle(theme.inkMuted)
@@ -128,7 +132,7 @@ struct SportsEsportsBanner: View {
             LinearGradient(colors: [theme.canvas.opacity(0.85), .clear], startPoint: .leading, endPoint: .center)
             VStack(alignment: .leading, spacing: 8) {
                 Text(title?.name ?? "Esports").font(.harborHero).foregroundStyle(theme.ink)
-                Text(line).font(.harborBody).foregroundStyle(theme.ink.opacity(0.85)).lineLimit(2).frame(maxWidth: 1100, alignment: .leading)
+                Text(line).font(.harborBody).foregroundStyle(Studio.on ? theme.inkMuted : theme.ink.opacity(0.85)).lineLimit(2).frame(maxWidth: 1100, alignment: .leading)
             }
             .padding(.horizontal, Metrics.gutter + Metrics.roomInset).padding(.bottom, 24)
         }
@@ -184,7 +188,7 @@ struct SportsEsportsRail: View {
     @Environment(\.navigate) private var navigate
 
     var body: some View {
-        CardRow(title: name, subtitle: subtitle, items: matches, id: \.id, spacing: 30) { match in
+        CardRow(title: name, subtitle: subtitle, items: matches, id: \.id, spacing: SportsLook.gap(30)) { match in
             SportsEsportsCard(match: match) { navigate(SportsRoutes.esports(match)) }
         }
     }
@@ -207,14 +211,14 @@ struct SportsEsportsTeamsRail: View {
         if mine.isEmpty || isPicking {
             let offers = store.suggestions(title.map { [$0] } ?? board.esportsTitles)
             if !offers.isEmpty {
-                CardRow(title: isPicking ? "Esports teams" : "Follow your teams", subtitle: "Press a team to follow it", items: Array(offers.prefix(30)), id: \.id, spacing: 28) { SportsEsportsFollowTile(club: $0) }
+                CardRow(title: isPicking ? "Esports teams" : "Follow your teams", subtitle: "Press a team to follow it", items: Array(offers.prefix(30)), id: \.id, spacing: SportsLook.gap(28)) { SportsEsportsFollowTile(club: $0) }
             }
         } else {
-            CardRow(title: "Your esports teams", items: mine.map { Slot(club: $0) } + [Slot(club: nil)], id: \.id, spacing: 34) { slot in
+            CardRow(title: "Your esports teams", items: mine.map { Slot(club: $0) } + [Slot(club: nil)], id: \.id, spacing: SportsLook.gap(34)) { slot in
                 if let club = slot.club { SportsEsportsTeamTile(club: club) } else {
                     Button { navigate(SportsRoutes.esportsPicker(title ?? board.esportsTitles.first)) } label: {
                         VStack(spacing: 16) {
-                            Image(systemName: "plus").font(.system(size: 54, weight: .semibold))
+                            Image(systemName: "plus").font(.system(size: Studio.on ? 40 : 54, weight: Studio.on ? .medium : .semibold))
                             Text("Add teams").font(.harborLabel)
                         }
                         .foregroundStyle(theme.inkMuted).frame(width: 260, height: SportsTeamTile.size.height).background(theme.surface)
@@ -235,21 +239,21 @@ struct SportsEsportsFollowTile: View {
 
     var body: some View {
         let on = store.follows(club)
-        VStack(spacing: 12) {
+        VStack(spacing: Studio.on ? 20 : 12) {
             Button { store.toggle(club) } label: {
-                SportsLogo(url: club.logoURL, name: club.name, size: 116).frame(width: width, height: 180).background(on ? theme.accentSoft : theme.surface)
+                SportsLogo(url: club.logoURL, name: club.name, size: Studio.on ? 96 : 116).offset(y: Studio.on ? 14 : 0).frame(width: width, height: 180).background(on ? (Studio.on ? theme.raised : theme.accentSoft) : theme.surface)
                     .overlay(alignment: .topTrailing) {
-                        Image(systemName: on ? "star.fill" : "star").font(.system(size: 24)).foregroundStyle(on ? theme.accent : theme.inkSubtle).padding(12)
+                        Image(systemName: on ? "star.fill" : "star").font(.system(size: 24)).foregroundStyle(on ? theme.sportsMark : theme.inkSubtle).padding(12)
                     }
                     .overlay(alignment: .topLeading) {
-                        Text(club.title.shortName).font(.system(size: 15, weight: .bold)).foregroundStyle(club.title.accent).padding(12)
+                        Text(club.title.shortName).font(.system(size: Studio.on ? Studio.microSize : 15, weight: Studio.on ? .medium : .bold)).foregroundStyle(club.title.mark(theme)).padding(12)
                     }
             }
             .buttonStyle(CardButtonStyle())
             .accessibilityLabel("\(club.name), \(club.title.name), \(on ? "following" : "not following")")
             VStack(spacing: 2) {
                 Text(club.name).font(.harborTiny).foregroundStyle(on ? theme.ink : theme.inkMuted)
-                if !club.region.isEmpty { Text(club.region).font(.system(size: 16)).foregroundStyle(theme.inkSubtle) }
+                if !club.region.isEmpty { Text(club.region).font(.system(size: Studio.on ? Studio.microSize : 16)).foregroundStyle(theme.sportsQuiet) }
             }
             .lineLimit(1).frame(width: width)
         }
@@ -270,17 +274,17 @@ struct SportsEsportsTeamTile: View {
                 HStack(spacing: 20) {
                     SportsLogo(url: store.filled(club).logoURL, name: club.name, size: 92)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(club.name).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.8)
+                        Text(club.name).font(.harborLabel).fontWeight(.sportsBold).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.8)
                         Text([club.title.shortName, row.map { "#\($0.rank) in the world" }].compactMap { $0 }.joined(separator: " · ")).font(.harborTiny).foregroundStyle(theme.inkMuted).lineLimit(1)
                         SportsEsportsForm(club: club, results: Array(results.prefix(5)))
                     }
                 }
                 Spacer(minLength: 10)
-                Rectangle().fill(.white.opacity(0.14)).frame(height: 1)
+                Rectangle().fill(Studio.on ? theme.edgeSoft : .white.opacity(0.14)).frame(height: 1)
                 Spacer(minLength: 10)
                 VStack(alignment: .leading, spacing: 8) {
                     if let next, let side = next.side(of: club) {
-                        line(side.other, next.state == .live ? "\(side.mine.score ?? 0)–\(side.other.score ?? 0) vs \(side.other.name)" : "vs \(side.other.name)", next.state == .live ? "LIVE" : SportsFormat.start(next.start))
+                        line(side.other, next.state == .live ? "\(side.mine.score ?? 0)–\(side.other.score ?? 0) vs \(side.other.name)" : "vs \(side.other.name)", next.state == .live ? (Studio.on ? "Live" : "LIVE") : SportsFormat.start(next.start))
                     } else { Text("No match scheduled yet").font(.harborTiny).foregroundStyle(theme.inkMuted) }
                     if let last = results.first, let side = last.side(of: club) {
                         line(side.other, "\(side.mine.winner == true ? "W" : "L") \(side.mine.score ?? 0)–\(side.other.score ?? 0) vs \(side.other.name)", SportsFormat.day(last.start))
@@ -291,9 +295,12 @@ struct SportsEsportsTeamTile: View {
             .frame(width: SportsTeamTile.size.width, height: SportsTeamTile.size.height, alignment: .topLeading)
             .background {
                 let tint = SportsRGB(hex: club.title.accentHex)?.backdrop.color ?? theme.raised
-                ZStack { theme.surface; LinearGradient(colors: [tint.opacity(0.7), tint.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+                ZStack {
+                    theme.surface
+                    if !Studio.on { LinearGradient(colors: [tint.opacity(0.7), tint.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+                }
             }
-            .overlay(alignment: .top) { if next?.state == .live { Rectangle().fill(theme.danger).frame(height: 5) } }
+            .overlay(alignment: .top) { if next?.state == .live, !Studio.on { Rectangle().fill(theme.danger).frame(height: 5) } }
         }
         .buttonStyle(CardButtonStyle(focusScale: 1.06))
         .contextMenu { Button("Unfollow \(club.name)", role: .destructive) { store.toggle(club) } }
@@ -304,7 +311,11 @@ struct SportsEsportsTeamTile: View {
             SportsLogo(url: other.logoURL, name: other.name, size: 32)
             Text(text).font(.harborCaption).foregroundStyle(theme.ink).lineLimit(1)
             Spacer(minLength: 8)
-            Text(detail).font(.harborTiny).foregroundStyle(detail == "LIVE" ? theme.danger : theme.inkMuted).lineLimit(1).fixedSize()
+            if Studio.on, detail == "Live" {
+                SportsLivePill()
+            } else {
+                Text(detail).font(.harborTiny).foregroundStyle(detail == "LIVE" ? theme.danger : theme.inkMuted).lineLimit(1).fixedSize()
+            }
         }
     }
 }
@@ -317,8 +328,12 @@ struct SportsEsportsForm: View {
         HStack(spacing: 7) {
             ForEach(results) { match in
                 let won = match.side(of: club)?.mine.winner == true
-                Text(won ? "W" : "L").font(.system(size: 17, weight: .heavy)).foregroundStyle(.white).frame(width: 28, height: 28)
-                    .background(won ? Color(red: 0.16, green: 0.55, blue: 0.33) : Color(red: 0.72, green: 0.22, blue: 0.22), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                if Studio.on {
+                    SportsResultMark(letter: won ? "W" : "L", won: won)
+                } else {
+                    Text(won ? "W" : "L").font(.system(size: 17, weight: .heavy)).foregroundStyle(.white).frame(width: 28, height: 28)
+                        .background(won ? Color(red: 0.16, green: 0.55, blue: 0.33) : Color(red: 0.72, green: 0.22, blue: 0.22), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
             }
         }
     }
@@ -334,20 +349,24 @@ struct SportsTwitchRail: View {
     var body: some View {
         let channels = SportsTwitch.channels.filter { store.liveChannels?.contains($0.login) == true && !Set($0.titles).isDisjoint(with: titles) }
         if !channels.isEmpty {
-            CardRow(title: "On Twitch now", subtitle: "Official channels, sometimes with reruns. Opens the Twitch app", items: channels, id: \.id, spacing: 34) { channel in
-                VStack(alignment: .leading, spacing: 14) {
+            CardRow(title: "On Twitch now", subtitle: "Official channels, sometimes with reruns. Opens the Twitch app", items: channels, id: \.id, spacing: SportsLook.gap(34)) { channel in
+                VStack(alignment: .leading, spacing: Studio.on ? 22 : 14) {
                     Button { SportsHandoff.twitch(channel) { navigate($0) } } label: {
                         RemoteImage(url: channel.preview(), maxPixel: 880, contentMode: .fill) { theme.raised }
                             .frame(width: 440, height: 248)
                             .overlay(alignment: .topLeading) {
-                                Text("ON AIR").font(.harborTiny).fontWeight(.heavy).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 5).background(theme.danger, in: Capsule()).padding(14)
+                                if Studio.on {
+                                    SportsLivePill(text: "On air").padding(14)
+                                } else {
+                                    Text("ON AIR").font(.harborTiny).fontWeight(.heavy).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 5).background(theme.danger, in: Capsule()).padding(14)
+                                }
                             }
                     }
                     .buttonStyle(CardButtonStyle()).accessibilityLabel("Watch \(channel.name) on Twitch")
                     .contextMenu { Button(SportsAlerts.shared.follows(channel) ? "Stop telling me when it goes live" : "Tell me when it goes live") { SportsAlerts.shared.toggle(channel) } }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(channel.name).font(.harborCaption).foregroundStyle(theme.ink)
-                        Text(channel.titles.map(\.name).joined(separator: ", ")).font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                        Text(channel.titles.map(\.name).joined(separator: ", ")).font(.harborTiny).foregroundStyle(theme.sportsQuiet)
                     }
                 }
             }
@@ -366,25 +385,25 @@ struct SportsEsportsRankRail: View {
 
     var body: some View {
         if let ranking = store.rankings[title] {
-            CardRow(title: "\(title.name) rankings", subtitle: ranking.source, items: ranking.rows.prefix(10).map { Slot(row: $0) } + [Slot(row: nil)], id: \.id, spacing: 28) { slot in
+            CardRow(title: "\(title.name) rankings", subtitle: ranking.source, items: ranking.rows.prefix(10).map { Slot(row: $0) } + [Slot(row: nil)], id: \.id, spacing: SportsLook.gap(28)) { slot in
                 if let row = slot.row {
                     Button { navigate(SportsRoutes.esportsTeam(store.filled(row.club))) } label: {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .top) {
-                                Text("\(row.rank)").font(.system(size: 60, weight: .black)).monospacedDigit().foregroundStyle(title.accent)
+                                Text("\(row.rank)").font(.system(size: Studio.on ? 48 : 60, weight: Studio.on ? .semibold : .black)).monospacedDigit().foregroundStyle(Studio.on ? theme.ink : title.accent)
                                 Spacer()
                                 SportsLogo(url: store.filled(row.club).logoURL, name: row.club.name, size: 84)
                             }
                             Spacer(minLength: 0)
-                            Text(row.club.name).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(row.club.name).font(.harborLabel).fontWeight(.sportsBold).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                             HStack(spacing: 10) {
                                 Text("\(row.points) pts").monospacedDigit()
                                 SportsRankChange(change: row.change)
-                                if store.follows(row.club) { Image(systemName: "star.fill").foregroundStyle(theme.accent) }
+                                if store.follows(row.club) { Image(systemName: "star.fill").foregroundStyle(theme.sportsTag) }
                             }
                             .font(.harborTiny).foregroundStyle(theme.inkMuted)
                         }
-                        .padding(22).frame(width: 290, height: 250).background(LinearGradient(colors: [theme.elevated, theme.surface], startPoint: .top, endPoint: .bottom))
+                        .padding(22).frame(width: 290, height: 250).background(SportsCardFill())
                     }
                     .buttonStyle(CardButtonStyle(focusScale: 1.06))
                 } else {
@@ -418,10 +437,11 @@ struct SportsEsportsEventRail: View {
 
     var body: some View {
         if let events = store.events[title], !events.isEmpty {
-            CardRow(title: "\(title.name) events", subtitle: "Tables and brackets", items: events, id: \.id, spacing: 28) { event in
+            CardRow(title: "\(title.name) events", subtitle: "Tables and brackets", items: events, id: \.id, spacing: SportsLook.gap(28)) { event in
                 Button { navigate(SportsRoutes.esportsEvent(event)) } label: {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(event.isOn ? "ON NOW" : event.isOver ? "FINISHED" : "NEXT").font(.harborTiny).tracking(2).foregroundStyle(event.isOn ? theme.danger : event.isOver ? theme.inkSubtle : title.accent)
+                        Text(Studio.on ? (event.isOn ? "On now" : event.isOver ? "Finished" : "Next") : event.isOn ? "ON NOW" : event.isOver ? "FINISHED" : "NEXT")
+                            .font(.harborTiny).tracking(Studio.on ? 0 : 2).foregroundStyle(event.isOn ? theme.danger : event.isOver ? theme.sportsQuiet : title.mark(theme))
                         Text(event.name).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.8)
                         Spacer(minLength: 0)
                         Text("\(event.start.formatted(.dateTime.month(.abbreviated).day())) to \(event.end.formatted(.dateTime.month(.abbreviated).day().year()))").font(.harborTiny).foregroundStyle(theme.inkMuted)
@@ -429,7 +449,7 @@ struct SportsEsportsEventRail: View {
                     .padding(24).frame(width: 420, height: 200, alignment: .topLeading)
                     .background {
                         let tint = SportsRGB(hex: title.accentHex)?.backdrop.color ?? theme.raised
-                        ZStack { theme.surface; LinearGradient(colors: [tint.opacity(event.isOver ? 0.2 : 0.65), .clear], startPoint: .topLeading, endPoint: .bottomTrailing) }
+                        ZStack { theme.surface; if !Studio.on { LinearGradient(colors: [tint.opacity(event.isOver ? 0.2 : 0.65), .clear], startPoint: .topLeading, endPoint: .bottomTrailing) } }
                     }
                 }
                 .buttonStyle(CardButtonStyle(focusScale: 1.06))
@@ -447,8 +467,23 @@ struct SportsEsportsStatus: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on, match.state == .live {
+            SportsLivePill(large: large)
+        } else if Studio.on {
+            Text(when).font(.studio(large ? Studio.labelSize : Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted).lineLimit(1)
+        } else {
+            classic
+        }
+    }
+
+    private var when: String {
+        let known = match.start > Date(timeIntervalSince1970: 0)
+        return match.state == .upcoming ? (known ? SportsFormat.start(match.start) : "Time not set") : known ? SportsFormat.day(match.start) : "Final"
+    }
+
+    private var classic: some View {
         let live = match.state == .live, known = match.start > Date(timeIntervalSince1970: 0)
-        Text(live ? "LIVE" : match.state == .upcoming ? (known ? SportsFormat.start(match.start) : "Time not set") : known ? SportsFormat.day(match.start) : "Final")
+        return Text(live ? "LIVE" : match.state == .upcoming ? (known ? SportsFormat.start(match.start) : "Time not set") : known ? SportsFormat.day(match.start) : "Final")
             .font(large ? .harborCaption : .harborTiny).fontWeight(live ? .heavy : .regular).lineLimit(1)
             .foregroundStyle(live ? .white : theme.inkMuted)
             .padding(.horizontal, large ? 16 : 12).padding(.vertical, large ? 8 : 5)
@@ -467,9 +502,9 @@ struct SportsEsportsCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    if compact { Text(match.stage).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1) } else {
-                        Text(match.title.shortName).font(.harborTiny).fontWeight(.bold).foregroundStyle(match.title.accent).lineLimit(1)
-                        if store.follows(match) { Image(systemName: "star.fill").font(.system(size: 18)).foregroundStyle(theme.accent) }
+                    if compact { Text(match.stage).font(.harborTiny).foregroundStyle(theme.sportsQuiet).lineLimit(1) } else {
+                        Text(match.title.shortName).font(.harborTiny).fontWeight(Studio.on ? .medium : .bold).foregroundStyle(match.title.mark(theme)).lineLimit(1)
+                        if store.follows(match) { Image(systemName: "star.fill").font(.system(size: 18)).foregroundStyle(theme.sportsTag) }
                     }
                     Spacer(minLength: 8)
                     SportsEsportsStatus(match: match)
@@ -480,22 +515,22 @@ struct SportsEsportsCard: View {
                         let lost = match.state == .recent && team.winner == false
                         HStack(spacing: 14) {
                             SportsLogo(url: store.logo(team.club(match.title)).flatMap { URL(string: $0) }, name: team.name, size: compact ? 34 : 48)
-                            Text(team.name).font(compact ? .harborCaption : .harborLabel).fontWeight(team.winner == true ? .bold : .medium)
+                            Text(team.name).font(compact ? .harborCaption : .harborLabel).fontWeight(team.winner == true ? .sportsBold : .medium)
                                 .foregroundStyle(lost ? theme.inkMuted : theme.ink).lineLimit(1).minimumScaleFactor(0.75)
                             Spacer(minLength: 8)
                             if match.state != .upcoming, let score = team.score {
-                                Text("\(score)").font(.system(size: compact ? 26 : 34, weight: .bold)).monospacedDigit().foregroundStyle(lost ? theme.inkMuted : theme.ink)
+                                Text("\(score)").font(.system(size: compact ? 26 : 34, weight: .sportsBold)).monospacedDigit().foregroundStyle(lost ? theme.inkMuted : theme.ink)
                             }
                         }
                     }
                 }
                 Spacer(minLength: 8)
-                if !compact { Text(footer).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1) }
+                if !compact { Text(footer).font(.harborTiny).foregroundStyle(theme.sportsQuiet).lineLimit(1) }
             }
             .padding(compact ? 18 : 22)
             .frame(width: compact ? 400 : SportsGameCard.size.width, height: compact ? 170 : SportsGameCard.size.height, alignment: .topLeading)
-            .background(LinearGradient(colors: [theme.elevated, theme.surface], startPoint: .top, endPoint: .bottom))
-            .overlay(alignment: .top) { if match.state == .live { Rectangle().fill(theme.danger).frame(height: 4) } }
+            .background(SportsCardFill())
+            .overlay(alignment: .top) { if match.state == .live, !Studio.on { Rectangle().fill(theme.danger).frame(height: 4) } }
         }
         .buttonStyle(CardButtonStyle(focusScale: 1.06))
     }

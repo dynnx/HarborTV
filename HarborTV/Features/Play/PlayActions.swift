@@ -89,6 +89,7 @@ enum PlayActions {
         request.headers = resolved.headers
         request.subtitle = subtitle
         request.item = item
+        request.youtubeID = id
         PlayerPresenter.shared.play(request)
     }
 

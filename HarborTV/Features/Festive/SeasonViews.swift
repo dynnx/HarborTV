@@ -11,7 +11,7 @@ struct SeasonBanner: View {
         Button { navigate(Route(id: "season:\(season.rawValue)") { SeasonPage(season: season) }) } label: {
             SeasonBannerLabel(season: season)
         }
-        .buttonStyle(CardButtonStyle(radius: 26, focusScale: 1.02))
+        .buttonStyle(CardButtonStyle(radius: Studio.on ? Studio.groupRadius : 26, focusScale: 1.02))
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
     }
@@ -26,7 +26,29 @@ private struct SeasonBannerLabel: View {
     }
     private var glow: Color { season == .christmas ? Color(oklch: 0.45, 0.16, 25) : Color(oklch: 0.50, 0.15, 50) }
 
-    var body: some View {
+    var body: some View { if Studio.on { studio } else { classic } }
+
+    private var studio: some View {
+        HStack(spacing: 32) {
+            Text(season == .christmas ? "🎄" : "🎃").font(.system(size: 64)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(words.title).font(.studioTitle(Studio.sectionSize)).foregroundStyle(theme.ink)
+                Text(words.line).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted)
+            }
+            Spacer(minLength: 20)
+            HStack(spacing: 12) {
+                Text("Step inside").font(.studio(Studio.labelSize, .medium))
+                Image(systemName: "chevron.right").font(.system(size: 20, weight: .medium)).accessibilityHidden(true)
+            }
+            .foregroundStyle(theme.ink)
+        }
+        .padding(.horizontal, 40)
+        .padding(.top, season == .christmas ? 48 : 34).padding(.bottom, 34)
+        .background(theme.surface)
+        .overlay(alignment: .top) { if season == .christmas { ChristmasLights().frame(height: 30) } }
+    }
+
+    private var classic: some View {
         HStack(spacing: 34) {
             Text(season == .christmas ? "🎄" : "🎃").font(.system(size: 76)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
@@ -93,7 +115,11 @@ struct SeasonHomeRow: View {
     var body: some View {
         let collection = season == .christmas ? SeasonCollection.christmas : SeasonCollection.spooktober
         let items = collection.items(collection.home)
-        if !items.isEmpty { MediaRow(title: season == .christmas ? "Christmas films" : "Spooktober picks", items: items) }
+        if !items.isEmpty, Studio.on {
+            HomeSeasonRow(title: season == .christmas ? "Christmas picks" : "Spooktober picks", items: items)
+        } else if !items.isEmpty {
+            MediaRow(title: season == .christmas ? "Christmas films" : "Spooktober picks", items: items)
+        }
     }
 }
 
@@ -170,17 +196,28 @@ private struct ClosedDoor: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Button { tried = true } label: {
-            VStack(spacing: 14) {
-                Text("\(day)").font(.system(size: 92, weight: .bold, design: .serif)).foregroundStyle(theme.accent)
-                Text(tried ? "Opens on \(day) December" : "Closed").font(.harborTiny).foregroundStyle(theme.inkMuted)
-            }
-            .frame(width: Metrics.posterSize.width, height: Metrics.posterSize.height)
-            .background(LinearGradient(colors: [theme.raised, theme.surface], startPoint: .top, endPoint: .bottom))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.accent.opacity(0.35), lineWidth: 3).padding(14))
+        Button { tried = true } label: { if Studio.on { studio } else { classic } }
+            .buttonStyle(CardButtonStyle())
+            .accessibilityLabel("Door \(day), opens on \(day) December")
+    }
+
+    private var studio: some View {
+        VStack(spacing: 12) {
+            Text("\(day)").font(.studioTitle(84)).foregroundStyle(theme.ink)
+            Text(tried ? "Opens on \(day) December" : "Closed").font(.studio(Studio.microSize)).foregroundStyle(theme.inkMuted)
         }
-        .buttonStyle(CardButtonStyle())
-        .accessibilityLabel("Door \(day), opens on \(day) December")
+        .frame(width: Metrics.posterSize.width, height: Metrics.posterSize.height)
+        .background(theme.elevated)
+    }
+
+    private var classic: some View {
+        VStack(spacing: 14) {
+            Text("\(day)").font(.system(size: 92, weight: .bold, design: .serif)).foregroundStyle(theme.accent)
+            Text(tried ? "Opens on \(day) December" : "Closed").font(.harborTiny).foregroundStyle(theme.inkMuted)
+        }
+        .frame(width: Metrics.posterSize.width, height: Metrics.posterSize.height)
+        .background(LinearGradient(colors: [theme.raised, theme.surface], startPoint: .top, endPoint: .bottom))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.accent.opacity(0.35), lineWidth: 3).padding(14))
     }
 }
 
@@ -191,10 +228,9 @@ struct FestiveSettingsRows: View {
     var body: some View {
         SettingsHeading("Seasons")
         ToggleRow(symbol: "snowflake", title: "Falling snow", detail: "From 1 December to 6 January", isOn: settings.binding(.festiveSnow))
-        ToggleRow(symbol: "sparkles", title: "Santa's sleigh", detail: "Flies past every few minutes", isOn: settings.binding(.festiveSleigh))
         ToggleRow(symbol: "gift.fill", title: "Countdown and Christmas films on Home", isOn: settings.binding(.festiveHome))
         ToggleRow(symbol: "paintpalette", title: "Christmas colors", detail: "Your own theme comes back by itself on 7 January", isOn: settings.binding(.festiveTheme))
         ToggleRow(symbol: "moon.stars.fill", title: "Spooktober on Home", detail: "Halloween films and series, in October", isOn: settings.binding(.spooktoberHome))
-        SettingsNote("Nothing falls or flies over the player, Live TV or the manga reader, and Reduce motion stops it everywhere.")
+        SettingsNote("Nothing falls over the player, Live TV or the manga reader, and Reduce motion stops it everywhere.")
     }
 }

@@ -3,78 +3,194 @@ import SwiftUI
 extension Route {
     static var mangaExtensions: Route { Route(id: "manga-extensions") { MangaExtensionsView() } }
     static func mangaExtension(_ id: String) -> Route { Route(id: "manga-extension:\(id)") { MangaExtensionDetail(id: id) } }
-    static func mangaSource(_ source: MangaSource) -> Route { Route(id: "manga-source:\(source.id)") { MangaSourceBrowseView(source: source) } }
+    static func foreignAddon(_ id: String) -> Route { Route(id: "foreign-addon:\(id)") { ForeignAddonDetail(id: id) } }
+    static func mangaSource(_ source: MangaSource) -> Route {
+        // A feed is folders all the way down, so it opens as what it is.
+        if source.kind == .ownServer(.opds), let server = OwnServers.server(source.id) { return .bookFolder(server, nil) }
+        return Route(id: "manga-source:\(source.id)") { MangaSourceBrowseView(source: source) }
+    }
 }
 
-/// Extensions found at a link, waiting for the viewer to choose: typed here or sent from the phone.
+/// Where a link to extensions waits: first for a yes to its address, then for the viewer to choose from what is there.
+/// Links come from this Apple TV or from the phone.
 @MainActor
 @Observable
-final class MangaExtensionInbox {
-    static let shared = MangaExtensionInbox()
-    var found: [MangaExtensionManifest] = []
+final class ExtensionInbox {
+    static let shared = ExtensionInbox()
+    /// The address the viewer is asked about. Nothing is read from it before they agree.
+    var asking: String?
+    private(set) var address: String?
+    private(set) var manga: [MangaExtensionManifest] = []
+    private(set) var others: [ForeignEntry] = []
+    private(set) var sites: [ForeignSite.Entry] = []
+    /// A video site the viewer is asked about, with what it may do.
+    var site: ForeignSite.Offer?
+    private(set) var isLooking = false
+    private(set) var failure: String?
+
+    var isEmpty: Bool { manga.isEmpty && others.isEmpty && sites.isEmpty }
+
+    @discardableResult
+    func offer(_ link: String) async -> Bool {
+        failure = nil
+        guard let found = await ForeignAddons.formats.address(link) else { failure = "That isn't a web address."; return false }
+        // A video site is shown with its address and all it may do before anything of it is added, so one question is enough.
+        if link.lowercased().contains("grayjay:") || found.lowercased().hasSuffix("config.json") {
+            Task { if await !openSite(found) { asking = found } }
+        } else { asking = found }
+        return true
+    }
+
+    /// Shows the video site at an address. False when there is something else there.
+    private func openSite(_ address: String, text: String? = nil) async -> Bool {
+        guard !isLooking || text != nil else { return true }
+        if text == nil { isLooking = true }
+        defer { if text == nil { isLooking = false } }
+        do {
+            switch try await VideoSites.sites.look(address, text: text, installed: VideoSites.added) {
+            case .offer(let offer): site = offer
+            case .list(let list): (self.address, sites) = (address, list)
+            }
+            return true
+        } catch {
+            if error.localizedDescription == ForeignSites.notOne { return false }
+            failure = error.localizedDescription
+            return true
+        }
+    }
+    /// A site the paired iPhone has: it waits here until the viewer looks at it.
+    func hold(_ entry: ForeignSite.Entry) {
+        if !sites.contains(where: { $0.id == entry.id }) { sites.append(entry) }
+    }
+    func open(_ entry: ForeignSite.Entry) async throws {
+        if case .offer(let offer) = try await VideoSites.sites.look(entry.address, installed: VideoSites.added) { site = offer }
+        else { throw ForeignError(message: ForeignSites.notOne) }
+    }
+
+    func read(_ link: String) async {
+        guard !isLooking else { return }
+        isLooking = true
+        defer { isLooking = false }
+        (address, manga, others, sites, failure) = (nil, [], [], [], nil)
+        do {
+            let found = try await ForeignAddons.formats.lookUp(link, web: ForeignAddons.webForLinks)
+            var manga = (try? await MangaExtensions.lookUp(found.text)) ?? []
+            if manga.count == 1, manga[0].manifestURI?.nilIfEmpty == nil { manga[0].manifestURI = found.address }
+            (address, self.manga, others) = (found.address, manga, found.entries.sorted { $0.problem == nil && $1.problem != nil })
+            if isEmpty, await openSite(found.address, text: found.text) { return }
+            if isEmpty { failure = "There is nothing at that link that Harbor can run." }
+        } catch { failure = error.localizedDescription }
+    }
 }
 
-/// Installed Seanime manga extensions, the recommended ones, and adding more from a link.
+extension ForeignEntry {
+    /// What it adds, in a word or two.
+    var brings: String {
+        switch kind {
+        case .manga: return "Manga"
+        case .novels: return "Novels"
+        default: return format == "seanime-torrent" ? "Anime torrents" : animeOnly ? "Anime" : "Films and shows"
+        }
+    }
+    /// Lists give languages as codes or in words.
+    var languageName: String? {
+        lang.prefix(3).map { $0.count <= 3 || $0.contains("-") || $0.contains("_") ? MangaLanguage.name($0.replacingOccurrences(of: "_", with: "-")) : $0 }
+            .joined(separator: ", ").nilIfEmpty
+    }
+    var about: String {
+        [brings, languageName, author?.nilIfEmpty.map { "by " + $0 }, version.nilIfEmpty.map { "v" + $0 }].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// Added extensions, the recommended ones, and adding more from a link.
 struct MangaExtensionsView: View {
     @State private var link = ""
-    private var inbox: MangaExtensionInbox { .shared }
-    @State private var isLooking = false
+    @State private var search = ""
     @State private var isChecking = false
     @State private var busy: Set<String> = []
     @State private var errors: [String: String] = [:]
-    @State private var failure: String?
     @Environment(\.navigate) private var navigate
     @Environment(\.theme) private var theme
 
+    private var inbox: ExtensionInbox { .shared }
     private var picks: MangaRecommendations { .shared }
 
     var body: some View {
-        let installed = MangaExtensions.installed
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 44) {
-                RoomTitle(title: "Extensions", subtitle: "Manga sources made for Seanime, by other people. Each runs on its own: it can load web pages, but it can't see your accounts or your home network.")
+                RoomTitle(title: "Extensions", subtitle: "Sources for films, anime, manga, novels and video sites, made by other people for other apps. Each runs on its own: it can load web pages, but it can't see your accounts or your home network.")
                 if MangaExtensions.isBlocked {
                     StatusView(symbol: "lock", title: "Extensions are off in a kid profile", message: "Harbor can't check what they show.")
                 } else {
-                    if !installed.isEmpty { self.installed(installed) }
-                    if !picks.missing.isEmpty { recommended }
+                    if !MangaExtensions.installed.isEmpty || !ForeignAddons.installed.isEmpty || !VideoSites.added.isEmpty { installed }
                     add
-                    if !inbox.found.isEmpty { results }
+                    if !inbox.isEmpty { results }
+                    if !picks.missing.isEmpty { recommended }
                 }
             }
             .padding(.top, 40)
             .padding(.bottom, 80)
         }
-        .task { await MangaExtensions.checkForUpdates() }
+        .task { await MangaExtensions.checkForUpdates(); await ForeignAddons.checkForUpdates(); await VideoSites.checkForUpdates() }
+        .fullScreenCover(item: Binding(get: { MangaExtensions.isBlocked ? nil : inbox.site }, set: { inbox.site = $0 })) { VideoSiteOfferView(offer: $0).environment(\.theme, theme) }
+        .readingDialog("Look for extensions at this address?", isPresented: Binding(get: { inbox.asking != nil && !MangaExtensions.isBlocked }, set: { if !$0 { inbox.asking = nil } }),
+                       message: "\(inbox.asking ?? "")\n\nExtensions are small programs made by other people, and Harbor hasn't checked these. Only continue if you trust where the link came from. You choose what is added next.",
+                       choices: [ReadingChoice(title: "Continue") { [asking = inbox.asking] in
+                           guard let asking else { return }
+                           search = ""
+                           Task { await inbox.read(asking) }
+                       }, ReadingChoice(title: "Cancel", role: .cancel)])
     }
 
-    private func installed(_ list: [MangaExtension]) -> some View {
-        section("Added") {
-            ForEach(list) { item in
-                HStack(spacing: 16) {
+    // MARK: Added
+
+    private var installed: some View {
+        ReadingGroup(title: "Added") {
+            ForEach(MangaExtensions.installed) { item in
+                line(item.id, update: item.update != nil, { try await MangaExtensions.install(item.manifest) }) {
                     Button { navigate(.mangaExtension(item.id)) } label: {
-                        row(item.manifest, detail: item.needsSetup ? "Needs setting up" : !item.isEnabled ? "Off" : about(item.manifest), chevron: true)
-                    }
-                    .buttonStyle(ListRowButtonStyle())
-                    if item.update != nil {
-                        Button(busy.contains(item.id) ? "Updating…" : "Update") { install(item.manifest) }
-                            .buttonStyle(HarborButtonStyle(.secondary, compact: true)).disabled(busy.contains(item.id))
+                        row(item.manifest.icon, item.manifest.name, item.needsSetup ? "Needs setting up" : !item.isEnabled ? "Off" : about(item.manifest), chevron: true)
                     }
                 }
-                problem(errors[item.id])
+            }
+            ForEach(ForeignAddons.installed) { item in
+                line(item.id, update: item.update != nil, { try await ForeignAddons.update(item.id) }) {
+                    Button { navigate(.foreignAddon(item.id)) } label: {
+                        row(item.entry.icon, item.entry.name, ForeignAddons.needsSetup(item) ? "Needs setting up" : !item.isOn ? "Off" : item.isPaused ? "Paused: it failed three times in a row" : item.entry.about, chevron: true)
+                    }
+                }
+            }
+            ForEach(VideoSites.added) { site in
+                line(site.id, update: site.update != nil, { inbox.site = try await VideoSites.update(site.id) }) {
+                    Button { navigate(.videoSiteSettings(site.id)) } label: {
+                        row(site.icon, site.name, site.isOn ? "Video site, in the Video sites room · v\(site.version)" : "Off", chevron: true)
+                    }
+                }
             }
             Button {
                 isChecking = true
-                Task { await MangaExtensions.checkForUpdates(force: true); isChecking = false }
+                Task { await MangaExtensions.checkForUpdates(force: true); await ForeignAddons.checkForUpdates(force: true); await VideoSites.checkForUpdates(force: true); isChecking = false }
             } label: { ListRowLabel(symbol: "arrow.clockwise", title: isChecking ? "Checking…" : "Check for updates") }
                 .buttonStyle(ListRowButtonStyle()).disabled(isChecking)
         }
     }
 
+    @ViewBuilder
+    private func line<B: View>(_ id: String, update: Bool, _ work: @escaping () async throws -> Void, @ViewBuilder button: () -> B) -> some View {
+        HStack(spacing: 16) {
+            button().buttonStyle(ListRowButtonStyle())
+            if update {
+                Button(busy.contains(id) ? "Updating…" : "Update") { run(id, work) }
+                    .buttonStyle(HarborButtonStyle(.secondary, compact: true)).disabled(busy.contains(id))
+                    .padding(.trailing, Studio.on ? 16 : 0)
+            }
+        }
+        problem(errors[id])
+    }
+
     private var recommended: some View {
-        section("Recommended") {
-            Text("The community extensions that worked best when tried for Harbor. They load chapters from unofficial sites, which can change or go down.")
-                .font(.harborCaption).foregroundStyle(theme.inkMuted)
+        ReadingGroup(title: "Recommended for manga",
+                     note: "The community extensions that worked best when tried for Harbor. They load chapters from unofficial sites, which can change or go down.") {
             ForEach(picks.missing) { pick in
                 Button { Task { await picks.add(pick) } } label: {
                     HStack(spacing: 22) {
@@ -89,34 +205,75 @@ struct MangaExtensionsView: View {
         }
     }
 
+    // MARK: Adding
+
     private var add: some View {
         section("Add from a link") {
-            PhoneTextField(title: "https://example.com/manifest.json", text: $link, prompt: "Link to a manga extension") { _ in look() }
+            PhoneTextField(title: "https://example.com/extensions.json", text: $link, prompt: "Link to an extension or a list") { _ in look() }
                 .onSubmit(look)
             HStack(spacing: 24) {
-                Button(isLooking ? "Looking…" : "Continue", action: look)
+                Button(inbox.isLooking ? "Looking…" : "Continue", action: look)
                     .buttonStyle(HarborButtonStyle(.primary))
-                    .disabled(isLooking || link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Text("The link to a Seanime manga extension's manifest, or to a list of them. Nothing is added until you choose it.")
-                    .font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                    .disabled(inbox.isLooking || link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Text("One extension or a list of them, made for Harbor (books), Seanime, Nuvio, Sora, Mangayomi, Aidoku, LNReader or Grayjay. Nothing is added until you choose it.")
+                    .font(.harborCaption).foregroundStyle(theme.readingQuiet)
             }
-            problem(failure)
+            problem(inbox.failure)
         }
     }
 
+    private func matches(_ parts: String?...) -> Bool {
+        let words = search.split(separator: " ")
+        let text = parts.compactMap { $0 }.joined(separator: " ")
+        return words.allSatisfy { text.localizedStandardContains($0) }
+    }
+
     private var results: some View {
-        section(inbox.found.count == 1 ? "Manga extension" : "\(inbox.found.count) manga extensions") {
-            ForEach(inbox.found) { manifest in
-                let held = MangaExtensions.installed.first { $0.id == manifest.id }
-                Button {
-                    if held == nil { install(manifest) } else { navigate(.mangaExtension(manifest.id)) }
-                } label: {
-                    row(manifest, detail: [about(manifest), manifest.description?.nilIfEmpty].compactMap { $0 }.joined(separator: ". "),
-                        value: busy.contains(manifest.id) ? "Adding…" : held == nil ? "Add" : held?.needsSetup == true ? "Set up" : "Added")
+        let shown = inbox.others.filter { ParentalGate.includeAdult || !$0.nsfw }, hidden = inbox.others.count - shown.count
+        let manga = inbox.manga.filter { matches($0.name, $0.languageName, "Manga") }
+        let others = shown.filter { matches($0.name, $0.languageName, $0.brings) }
+        let sites = inbox.sites.filter { matches($0.name, $0.about, "Video site") }
+        let count = inbox.manga.count + shown.count + inbox.sites.count
+        return section(count == 1 ? "Found one extension" : "Found \(count) extensions") {
+            if let address = inbox.address { Text("From \(address)").font(.harborCaption).foregroundStyle(theme.readingQuiet).lineLimit(2) }
+            if count > 12 { PhoneTextField(title: "Search by name, language or kind", text: $search, prompt: "Search the extensions") }
+            LazyVStack(alignment: .leading, spacing: 16) {
+                ForEach(manga) { manifest in
+                    let held = MangaExtensions.installed.first { $0.id == manifest.id }
+                    Button {
+                        if held == nil { run(manifest.id) { try await MangaExtensions.install(manifest) } } else { navigate(.mangaExtension(manifest.id)) }
+                    } label: {
+                        row(manifest.icon, manifest.name, ["Manga · " + about(manifest), manifest.description?.nilIfEmpty].compactMap { $0 }.joined(separator: ". "),
+                            value: busy.contains(manifest.id) ? "Adding…" : held == nil ? "Add" : held?.needsSetup == true ? "Set up" : "Added")
+                    }
+                    .buttonStyle(ListRowButtonStyle())
+                    .disabled(busy.contains(manifest.id))
+                    problem(errors[manifest.id])
                 }
-                .buttonStyle(ListRowButtonStyle())
-                .disabled(busy.contains(manifest.id))
-                problem(errors[manifest.id])
+                ForEach(others, id: \.key) { entry in
+                    let held = ForeignAddons.addon(entry.key)
+                    Button {
+                        if held == nil { run(entry.key) { try await ForeignAddons.add(entry, from: inbox.address) } } else { navigate(.foreignAddon(entry.key)) }
+                    } label: {
+                        row(entry.icon, entry.name, entry.problem.map { entry.about + ". " + $0 } ?? entry.about,
+                            value: entry.problem != nil ? "Can't run" : busy.contains(entry.key) ? "Adding…" : held == nil ? "Add" : held.map(ForeignAddons.needsSetup) == true ? "Set up" : "Added")
+                    }
+                    .buttonStyle(ListRowButtonStyle())
+                    .disabled(busy.contains(entry.key) || entry.problem != nil)
+                    problem(errors[entry.key])
+                }
+                ForEach(sites) { entry in
+                    Button { run(entry.id) { try await inbox.open(entry) } } label: {
+                        row(entry.icon, entry.name, ["Video site", entry.about?.nilIfEmpty].compactMap { $0 }.joined(separator: " · "), value: busy.contains(entry.id) ? "Looking…" : "Look")
+                    }
+                    .buttonStyle(ListRowButtonStyle())
+                    .disabled(busy.contains(entry.id))
+                    problem(errors[entry.id])
+                }
+            }
+            if manga.isEmpty, others.isEmpty, sites.isEmpty, count > 0 { Text("No extension matches your search.").font(.harborCaption).foregroundStyle(theme.inkMuted) }
+            if hidden > 0 {
+                Text(hidden == 1 ? "One adult extension is hidden." : "\(hidden) adult extensions are hidden.").font(.harborCaption).foregroundStyle(theme.readingQuiet)
             }
         }
     }
@@ -129,10 +286,10 @@ struct MangaExtensionsView: View {
         [manifest.author?.nilIfEmpty.map { "by " + $0 }, manifest.languageName, manifest.version.nilIfEmpty.map { "v" + $0 }].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func row(_ manifest: MangaExtensionManifest, detail: String, value: String? = nil, chevron: Bool = false) -> some View {
+    private func row(_ icon: String?, _ name: String, _ detail: String, value: String? = nil, chevron: Bool = false) -> some View {
         HStack(spacing: 22) {
-            MangaExtensionIcon(url: manifest.icon)
-            ListRowLabel(title: manifest.name, detail: detail, value: value, showsChevron: chevron)
+            MangaExtensionIcon(url: icon)
+            ListRowLabel(title: name, detail: detail, value: value, showsChevron: chevron)
         }
     }
 
@@ -147,23 +304,16 @@ struct MangaExtensionsView: View {
     }
 
     private func look() {
-        let text = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isLooking, !text.isEmpty else { return }
-        isLooking = true
-        failure = nil
-        inbox.found = []
-        Task {
-            do { inbox.found = try await MangaExtensions.lookUp(text) } catch { failure = error.localizedDescription }
-            isLooking = false
-        }
+        guard !inbox.isLooking, !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        Task { await inbox.offer(link) }
     }
 
-    private func install(_ manifest: MangaExtensionManifest) {
-        guard busy.insert(manifest.id).inserted else { return }
-        errors[manifest.id] = nil
+    private func run(_ id: String, _ work: @escaping () async throws -> Void) {
+        guard busy.insert(id).inserted else { return }
+        errors[id] = nil
         Task {
-            do { try await MangaExtensions.install(manifest) } catch { errors[manifest.id] = error.localizedDescription }
-            busy.remove(manifest.id)
+            do { try await work() } catch { errors[id] = error.localizedDescription }
+            busy.remove(id)
         }
     }
 }
@@ -183,6 +333,43 @@ struct MangaExtensionIcon: View {
     }
 }
 
+/// Rows on an extension's page: one card in Studio, loose rows in the classic look.
+private struct ExtensionRows<Rows: View>: View {
+    var isSettings = false
+    @ViewBuilder var rows: () -> Rows
+    @Environment(\.theme) private var theme
+    private let warning = "These are given to the extension, so only enter what its author asks for."
+
+    var body: some View {
+        if Studio.on {
+            StudioGroup(isSettings ? "Settings" : nil, footer: isSettings ? warning : nil, rows: rows)
+        } else {
+            if isSettings {
+                Text("Settings").font(.harborRowTitle).foregroundStyle(theme.ink).padding(.top, 20)
+                Text(warning).font(.harborCaption).foregroundStyle(theme.inkSubtle)
+            }
+            rows()
+        }
+    }
+}
+
+/// A text setting with its name above it.
+private struct ExtensionField<Field: View>: View {
+    let label: String
+    @ViewBuilder var field: () -> Field
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if Studio.on {
+            VStack(alignment: .leading, spacing: 10) { name; field() }.padding(.horizontal, 24).padding(.vertical, 18)
+        } else {
+            name
+            field()
+        }
+    }
+    private var name: some View { Text(label).font(.harborCaption).foregroundStyle(theme.inkMuted) }
+}
+
 /// One extension: who made it, its own settings, and removal.
 struct MangaExtensionDetail: View {
     let id: String
@@ -195,7 +382,7 @@ struct MangaExtensionDetail: View {
     var body: some View {
         if let item = MangaExtensions.installed.first(where: { $0.id == id }) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Studio.on ? 28 : 16) {
                     HStack(spacing: 24) {
                         MangaExtensionIcon(url: item.manifest.icon)
                         VStack(alignment: .leading, spacing: 4) {
@@ -206,24 +393,24 @@ struct MangaExtensionDetail: View {
                     ForEach([item.manifest.description, item.manifest.notes].compactMap { $0?.nilIfEmpty }, id: \.self) {
                         Text($0).font(.harborLabel).foregroundStyle(theme.inkMuted)
                     }
-                    ToggleRow(symbol: "power", title: "Use this extension", isOn: Binding(get: { item.isEnabled }, set: { MangaExtensions.setEnabled(id, $0) }))
+                    ExtensionRows { ToggleRow(symbol: "power", title: "Use this extension", isOn: Binding(get: { item.isEnabled }, set: { MangaExtensions.setEnabled(id, $0) })) }
                     if let fields = item.manifest.userConfig?.fields, !fields.isEmpty {
-                        Text("Settings").font(.harborRowTitle).foregroundStyle(theme.ink).padding(.top, 20)
-                        Text("These are given to the extension, so only enter what its author asks for.").font(.harborCaption).foregroundStyle(theme.inkSubtle)
-                        ForEach(fields) { field($0) }
+                        ExtensionRows(isSettings: true) { ForEach(fields) { field($0) } }
                         Button("Save settings") { MangaExtensions.setValues(id, values) }
                             .buttonStyle(HarborButtonStyle(.primary)).disabled(values == item.preferences)
                     }
-                    if let site = item.manifest.website, site.hasPrefix("http") {
-                        Button { navigate(.webLink(item.manifest.name, "Scan this with your phone to open the extension's website.", url: site)) } label: {
-                            ListRowLabel(symbol: "qrcode", title: "Website", showsChevron: true)
+                    ExtensionRows {
+                        if let site = item.manifest.website, site.hasPrefix("http") {
+                            Button { navigate(.webLink(item.manifest.name, "Scan this with your phone to open the extension's website.", url: site)) } label: {
+                                ListRowLabel(symbol: "qrcode", title: "Website", showsChevron: true)
+                            }
+                            .buttonStyle(ListRowButtonStyle())
+                        }
+                        Button { confirmRemove = true } label: {
+                            ListRowLabel(symbol: "trash", title: "Remove extension", detail: "The titles you follow and your reading history stay.")
                         }
                         .buttonStyle(ListRowButtonStyle())
                     }
-                    Button { confirmRemove = true } label: {
-                        ListRowLabel(symbol: "trash", title: "Remove extension", detail: "The titles you follow and your reading history stay.")
-                    }
-                    .buttonStyle(ListRowButtonStyle())
                 }
                 .frame(maxWidth: 1200, alignment: .leading)
                 .padding(.horizontal, Metrics.gutter)
@@ -231,10 +418,8 @@ struct MangaExtensionDetail: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .onAppear { if values.isEmpty { values = item.preferences } }
-            .confirmationDialog("Remove \(item.manifest.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
-                Button("Remove", role: .destructive) { dismiss(); MangaExtensions.remove(id) }
-                Button("Cancel", role: .cancel) {}
-            }
+            .readingDialog("Remove \(item.manifest.name)?", isPresented: $confirmRemove,
+                           choices: [ReadingChoice(title: "Remove", role: .destructive) { dismiss(); MangaExtensions.remove(id) }, ReadingChoice(title: "Cancel", role: .cancel)])
         }
     }
 
@@ -249,8 +434,102 @@ struct MangaExtensionDetail: View {
                 field.options.first { $0.value == code }?.label ?? (code.isEmpty ? "Choose" : code)
             }
         default:
-            Text(field.label).font(.harborCaption).foregroundStyle(theme.inkMuted)
-            PhoneTextField(title: field.default.isEmpty ? "Not set" : field.default, text: value, prompt: field.label)
+            ExtensionField(label: field.label) {
+                PhoneTextField(title: field.default.isEmpty ? "Not set" : field.default, text: value, prompt: field.label)
+            }
+        }
+    }
+}
+
+/// One extension from another app: whether it works, its own settings, updating and removal.
+struct ForeignAddonDetail: View {
+    let id: String
+    @State private var values: [String: ForeignJSON] = [:]
+    @State private var confirmRemove = false
+    @State private var isUpdating = false
+    @State private var failure: String?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if let item = ForeignAddons.addon(id) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Studio.on ? 28 : 16) {
+                    HStack(spacing: 24) {
+                        MangaExtensionIcon(url: item.entry.icon)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.entry.name).font(.harborTitle).foregroundStyle(theme.ink)
+                            Text(item.entry.about).font(.harborCaption).foregroundStyle(theme.inkMuted)
+                        }
+                    }
+                    if let text = item.entry.description?.nilIfEmpty { Text(text).font(.harborLabel).foregroundStyle(theme.inkMuted) }
+                    if item.entry.format == "seanime-torrent" {
+                        Text("It finds torrents, which play through your debrid account.").font(.harborLabel).foregroundStyle(theme.inkMuted)
+                    }
+                    if let problem = item.lastProblem { SettingsOutcomeLine(outcome: .failed("Last problem: " + problem)) }
+                    ExtensionRows {
+                        if item.isPaused {
+                            Button { ForeignAddons.tryAgain(id) } label: {
+                                ListRowLabel(symbol: "play.circle", title: "Try again", detail: "It is paused, because it failed three times in a row.")
+                            }
+                            .buttonStyle(ListRowButtonStyle())
+                        }
+                        ToggleRow(symbol: "power", title: "Use this extension", isOn: Binding(get: { item.isOn }, set: { ForeignAddons.setOn(id, $0) }))
+                        if let version = item.update {
+                            Button(action: update) { ListRowLabel(symbol: "arrow.down.circle", title: isUpdating ? "Updating…" : "Update to v\(version)") }
+                                .buttonStyle(ListRowButtonStyle()).disabled(isUpdating)
+                        }
+                    }
+                    if let failure { SettingsOutcomeLine(outcome: .failed(failure)) }
+                    if !item.fields.isEmpty {
+                        ExtensionRows(isSettings: true) { ForEach(item.fields) { field($0) } }
+                        Button("Save settings") { ForeignAddons.setValues(id, values) }
+                            .buttonStyle(HarborButtonStyle(.primary)).disabled(values == ForeignAddons.values(item))
+                    }
+                    if let list = item.home { Text("Added from \(list)").font(.harborCaption).foregroundStyle(theme.readingQuiet).padding(.top, 20) }
+                    ExtensionRows {
+                        Button { confirmRemove = true } label: {
+                            ListRowLabel(symbol: "trash", title: "Remove extension", detail: "What you follow, your history and your place stay.")
+                        }
+                        .buttonStyle(ListRowButtonStyle())
+                    }
+                }
+                .frame(maxWidth: 1200, alignment: .leading)
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.vertical, 60)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onAppear { if values.isEmpty { values = ForeignAddons.values(item) } }
+            .readingDialog("Remove \(item.entry.name)?", isPresented: $confirmRemove,
+                           choices: [ReadingChoice(title: "Remove", role: .destructive) { dismiss(); ForeignAddons.remove(id) }, ReadingChoice(title: "Cancel", role: .cancel)])
+        }
+    }
+
+    private func update() {
+        isUpdating = true
+        failure = nil
+        Task {
+            do { try await ForeignAddons.update(id) } catch { failure = error.localizedDescription }
+            if let item = ForeignAddons.addon(id) { values = ForeignAddons.values(item).merging(values) { $1 } }
+            isUpdating = false
+        }
+    }
+
+    @ViewBuilder
+    private func field(_ field: ForeignField) -> some View {
+        let value = values[field.key] ?? field.defaultValue
+        let text = Binding(get: { (values[field.key] ?? field.defaultValue).text ?? "" }, set: { values[field.key] = .string($0) })
+        switch field.type {
+        case .toggle:
+            ToggleRow(title: field.label, detail: field.description, isOn: Binding(get: { value.isTrue }, set: { values[field.key] = .bool($0) }))
+        case .select:
+            PickerRow(title: field.label, options: (field.options ?? []).map(\.value), selection: text) { code in
+                field.options?.first { $0.value == code }?.label ?? (code.isEmpty ? "Choose" : code)
+            }
+        case .text:
+            ExtensionField(label: [field.label, field.description].compactMap { $0 }.joined(separator: ". ")) {
+                PhoneTextField(title: field.defaultValue.text ?? "Not set", text: text, prompt: field.label, isSecure: field.isSecret)
+            }
         }
     }
 }
@@ -278,7 +557,7 @@ struct MangaRecommendedCard: View {
                                 Text(pick.name).font(.harborLabel).foregroundStyle(theme.ink)
                                 Text(pick.pitch).font(.harborCaption).foregroundStyle(theme.inkMuted)
                                 Text(picks.failures[pick.id] ?? pick.languages).font(.harborTiny)
-                                    .foregroundStyle(picks.failures[pick.id] == nil ? theme.inkSubtle : theme.danger)
+                                    .foregroundStyle(picks.failures[pick.id] == nil ? theme.readingQuiet : theme.danger)
                             }
                             .fixedSize(horizontal: false, vertical: true)
                         }
@@ -287,7 +566,7 @@ struct MangaRecommendedCard: View {
                 }
                 HStack(spacing: 20) {
                     Button(picks.adding.isEmpty ? (missing.count == 1 ? "Add" : "Add all \(missing.count)") : "Adding…") { Task { await picks.addAll() } }
-                        .buttonStyle(HarborButtonStyle(.primary, compact: true))
+                        .buttonStyle(HarborButtonStyle(Studio.on ? .secondary : .primary, compact: true))
                         .disabled(!picks.adding.isEmpty)
                     Button("Choose") { navigate(.mangaExtensions) }.buttonStyle(HarborButtonStyle(.secondary, compact: true))
                     Button("Not now") { picks.isDismissed = true }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
@@ -295,7 +574,7 @@ struct MangaRecommendedCard: View {
                 .focusSection()
             }
             .padding(36)
-            .background(theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background(theme.surface.opacity(Studio.on ? 1 : 0.8), in: RoundedRectangle(cornerRadius: Studio.on ? Studio.groupRadius : 26, style: .continuous))
             .padding(.horizontal, Metrics.gutter)
             .focusSection()
         }
@@ -348,14 +627,21 @@ struct MangaSourceBrowseView: View {
     }
 
     /// MangaDex pages its popular list; a server merges its extensions into one.
-    private var popularTag: String? { source.kind == .mangaDex ? MangaID.qualify(source.id, "md:popular") : nil }
+    private var popularTag: String? {
+        switch source.kind {
+        case .mangaDex: return MangaID.qualify(source.id, "md:popular")
+        case .ownServer: return MangaID.qualify(source.id, "")
+        case .foreign: return MangaID.qualify(source.id, ForeignMangaProvider.popular)
+        default: return nil
+        }
+    }
 
     private var chips: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 14) {
-                Chip(title: "Popular", symbol: "flame", selected: selected == nil) { selected = nil }
+                Chip(title: "Popular", symbol: Studio.on ? nil : "flame", selected: selected == nil) { selected = nil }
                 ForEach(tags) { tag in
-                    Chip(title: tag.name, symbol: tag.group == "Categories" ? "folder" : nil, selected: selected == tag) { selected = tag }
+                    Chip(title: tag.name, symbol: tag.group == "Categories" && !Studio.on ? "folder" : nil, selected: selected == tag) { selected = tag }
                 }
             }
             .padding(.horizontal, Metrics.gutter)

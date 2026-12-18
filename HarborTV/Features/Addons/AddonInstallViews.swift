@@ -1,6 +1,12 @@
 import SwiftUI
 
 extension AddonsRoomModel {
+    static var removalNote: String {
+        StremioAccount.shared.isSignedIn
+            ? "It is also removed from your Stremio account, so it disappears from your other devices."
+            : "Its catalogs, streams and subtitles stop showing up. You can install it again at any time."
+    }
+
     /// Install from something a person typed or scanned. Refuses a link that still needs configuring, because
     /// installing an unconfigured manifest gives an addon that answers nothing.
     func installTyped(_ input: String) async -> String? {
@@ -76,7 +82,7 @@ struct AddonURLEntryView: View {
             }
             .frame(maxWidth: 620, alignment: .leading)
             .padding(30)
-            .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(theme.addonPanelFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .padding(.horizontal, Metrics.gutter)
         .padding(.top, 70)
@@ -103,9 +109,9 @@ struct AddonHelpLine: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
-            Image(systemName: symbol).font(.system(size: 32, weight: .medium)).foregroundStyle(theme.accent).frame(width: 44)
+            Image(systemName: symbol).font(.system(size: 32, weight: Studio.on ? .regular : .medium)).foregroundStyle(theme.addonSymbolInk).frame(width: 44)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink)
+                Text(title).font(.harborLabel).fontWeight(Studio.on ? .semibold : .bold).foregroundStyle(theme.ink)
                 Text(text).font(.harborCaption).foregroundStyle(theme.inkMuted).lineSpacing(3)
             }
         }
@@ -149,12 +155,12 @@ struct AddonInstallConfirmView: View {
         let blockedAdult = addon.isAdult && !settings[.showAdult]
         let alreadyInstalled = AddonStore.shared.isInstalled(manifestURL: addon.manifestURL)
         return VStack(spacing: 28) {
-            Text("INSTALL ADDON").font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
-            AddonLogoView(addon: addon, size: 170)
+            AddonEyebrow(text: "Install addon")
+            AddonLogoView(addon: addon, size: Studio.on ? 140 : 170)
             VStack(spacing: 10) {
                 Text(addon.name).font(.harborTitle).foregroundStyle(theme.ink).multilineTextAlignment(.center)
                 Text([addon.version.map { "v\($0)" }, addon.host, addon.providesLabels.joined(separator: " · ").nilIfEmpty]
-                    .compactMap { $0 }.joined(separator: "   ·   "))
+                    .compactMap { $0 }.joined(separator: Studio.on ? " · " : "   ·   "))
                     .font(.harborLabel).foregroundStyle(theme.inkMuted)
                 if let description = addon.description {
                     Text(description).font(.harborBody).foregroundStyle(theme.inkMuted)
@@ -172,7 +178,7 @@ struct AddonInstallConfirmView: View {
                     Text("Only install addons from sources you trust. An addon can see what you browse and play through it.")
                 }
             }
-            .font(.harborCaption).foregroundStyle(theme.inkSubtle).multilineTextAlignment(.center).frame(maxWidth: 900)
+            .font(.harborCaption).foregroundStyle(theme.addonHintInk).multilineTextAlignment(.center).frame(maxWidth: 900)
             if let failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").font(.harborLabel).foregroundStyle(theme.danger)
             }
@@ -251,7 +257,7 @@ struct AddonConfigurePanel: View {
             VStack(spacing: 14) {
                 QRCodeView(string: addon.configureURL, size: 300)
                 Text("Scan with your phone's camera").font(.harborCaption).foregroundStyle(theme.inkMuted)
-                Text(addon.host).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                Text(addon.host).font(.harborTiny).foregroundStyle(theme.addonHintInk).lineLimit(1)
             }
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -300,25 +306,22 @@ struct AddonConfigurePanel: View {
                 .padding(.top, 6)
                 if let status {
                     Label(status, systemImage: statusIsError ? "info.circle.fill" : "checkmark.circle.fill")
-                        .font(.harborLabel).foregroundStyle(statusIsError ? theme.inkMuted : theme.accent).lineLimit(3)
+                        .font(.harborLabel).foregroundStyle(statusIsError ? theme.inkMuted : theme.addonGoodInk).lineLimit(3)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(40)
-        .background(theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: 1))
+        .background(theme.surface.opacity(Studio.on ? 1 : 0.75), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: Studio.on ? 0 : 1))
         .focusSection()
     }
 
     private func step(_ number: Int, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 18) {
-            Text("\(number)")
-                .font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.onAccent)
-                .frame(width: 44, height: 44)
-                .background(theme.accent, in: Circle())
+            AddonStepNumber(number: number)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink)
+                Text(title).font(.harborLabel).fontWeight(Studio.on ? .semibold : .bold).foregroundStyle(theme.ink)
                 Text(text).font(.harborCaption).foregroundStyle(theme.inkMuted)
             }
         }
@@ -372,7 +375,7 @@ struct AddonConfigureView: View {
                 HStack(spacing: 24) {
                     AddonLogoView(addon: addon, size: 96)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("CONFIGURE").font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+                        AddonEyebrow(text: "Configure")
                         Text(addon.name).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1)
                     }
                 }
@@ -382,5 +385,66 @@ struct AddonConfigureView: View {
             .padding(.top, 50)
             .padding(.bottom, 80)
         }
+    }
+}
+
+// MARK: - Are you sure?
+
+extension View {
+    /// Asks before something goes away: the system alert in the classic look, a Studio dialog otherwise.
+    func confirmsStep(_ title: String, message: String? = nil, yes: String = "Remove", no: String = "Cancel",
+                  isPresented: Binding<Bool>, perform: @escaping () -> Void) -> some View {
+        modifier(ConfirmStep(title: title, message: message, yes: yes, no: no, isPresented: isPresented, perform: perform))
+    }
+}
+
+private struct ConfirmStep: ViewModifier {
+    let title: String
+    let message: String?
+    let yes: String
+    let no: String
+    @Binding var isPresented: Bool
+    let perform: () -> Void
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        let studio = Studio.on
+        content
+            .alert(title, isPresented: Binding(get: { isPresented && !studio }, set: { isPresented = $0 })) {
+                Button(yes, role: .destructive, action: perform)
+                Button(no, role: .cancel) {}
+            } message: {
+                if let message { Text(message) }
+            }
+            .fullScreenCover(isPresented: Binding(get: { isPresented && studio }, set: { isPresented = $0 })) {
+                ConfirmDialog(title: title, message: message, yes: yes, no: no, isPresented: $isPresented, perform: perform)
+                    .environment(\.theme, theme)
+                    .presentationBackground(.clear)
+            }
+    }
+}
+
+private struct ConfirmDialog: View {
+    /// State, so the words stay as they were while the dialog closes.
+    @State var title: String
+    @State var message: String?
+    let yes: String
+    let no: String
+    @Binding var isPresented: Bool
+    let perform: () -> Void
+    @FocusState private var noFocused: Bool
+
+    var body: some View {
+        StudioDialog(title: title, message: message) {
+            HStack(spacing: 18) {
+                Button(no) { isPresented = false }.buttonStyle(.studio()).focused($noFocused)
+                Button(yes, role: .destructive) {
+                    perform()
+                    isPresented = false
+                }
+                .buttonStyle(.studio(.danger))
+            }
+        }
+        .defaultFocus($noFocused, true)
     }
 }

@@ -36,20 +36,17 @@ struct DetailRatingGrid: View {
         let episodes = Dictionary(model.allEpisodes.map { ("\($0.season):\($0.number)", $0) }, uniquingKeysWith: { first, _ in first })
         DetailSheetPanel(width: 1640) {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("EPISODE RATINGS ON IMDB").font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
-                    Text(model.item.title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                }
+                DetailSheetHeader(title: model.item.title, about: "Episode ratings on IMDb")
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         ForEach(seasons) { season in
                             HStack(alignment: .top, spacing: 24) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Season \(season.id)").font(.harborLabel).foregroundStyle(theme.ink)
-                                    Text("\(season.average.formatted(.number.precision(.fractionLength(1)))) average").font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                                    Text("\(season.average.formatted(.number.precision(.fractionLength(1)))) average").font(.harborTiny).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
                                 }
                                 .frame(width: 170, height: Self.side, alignment: .leading)
-                                LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.side), spacing: 10), count: 15), alignment: .leading, spacing: 10) {
+                                LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.side), spacing: Self.gap), count: 15), alignment: .leading, spacing: Self.gap) {
                                     ForEach(season.cells) { cell in
                                         Button { if let episode = episodes[cell.id] { open(episode) } } label: { EmptyView() }
                                             .buttonStyle(RatingSquareStyle(rating: cell.rating))
@@ -61,7 +58,7 @@ struct DetailRatingGrid: View {
                             .focusSection()
                         }
                     }
-                    .padding(12)
+                    .padding(Studio.on ? 20 : 12)
                 }
                 .frame(maxHeight: 560)
                 HStack(spacing: 30) {
@@ -73,7 +70,9 @@ struct DetailRatingGrid: View {
         .defaultFocus($focused, seasons.first?.cells.first?.id)
     }
 
-    fileprivate static let side: CGFloat = 76
+    // Smaller in Studio, so the ring around a square stays clear of its neighbours.
+    fileprivate static var side: CGFloat { Studio.on ? 72 : 76 }
+    private static var gap: CGFloat { Studio.on ? 14 : 10 }
 
     private func caption(_ episodes: [String: Episode]) -> some View {
         let parts = (focused ?? "").split(separator: ":")
@@ -104,14 +103,19 @@ private struct RatingSquareStyle: ButtonStyle {
         var body: some View {
             // Most episodes sit between 6 and 9.5, so that is where the colors change.
             let place = min(1, max(0, (rating - 6) / 3.5))
-            Text(rating.formatted(.number.precision(.fractionLength(1))))
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
+            let square = Text(rating.formatted(.number.precision(.fractionLength(1))))
+                .font(.system(size: 24, weight: .semibold, design: Studio.on ? .default : .rounded))
                 .foregroundStyle(.black.opacity(0.85))
                 .frame(width: DetailRatingGrid.side, height: DetailRatingGrid.side)
-                .background(Color(oklch: 0.70 + 0.08 * place, 0.15, 25 + 125 * place), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? theme.ink : .clear, lineWidth: 5))
-                .scaleEffect(pressed ? 1 : focused ? 1.12 : 1)
-                .animation(.easeOut(duration: 0.15), value: focused)
+                .background(Color(oklch: 0.70 + 0.08 * place, 0.15, 25 + 125 * place), in: RoundedRectangle(cornerRadius: Studio.on ? 12 : 14, style: .continuous))
+            if Studio.on {
+                square.studioFocus(focused, pressed: pressed, radius: 12)
+            } else {
+                square
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? theme.ink : .clear, lineWidth: 5))
+                    .scaleEffect(pressed ? 1 : focused ? 1.12 : 1)
+                    .animation(.easeOut(duration: 0.15), value: focused)
+            }
         }
     }
 }

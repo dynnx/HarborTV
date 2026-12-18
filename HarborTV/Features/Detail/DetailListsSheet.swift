@@ -18,7 +18,7 @@ struct DetailListsSheet: View {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Add to list").font(.harborTitle).foregroundStyle(theme.ink)
-                    Text(item.title).font(.harborLabel).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                    Text(item.title).font(.harborLabel).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle).lineLimit(1)
                 }
                 if lists.isEmpty {
                     Text("You have no lists yet. Make one and \(item.title) goes straight into it.")

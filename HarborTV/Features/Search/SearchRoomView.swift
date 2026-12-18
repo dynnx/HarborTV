@@ -60,12 +60,12 @@ struct SearchIdleView: View {
     }
 
     private var recent: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
             RowHeader(title: "Recent searches")
             ScrollView(.horizontal) {
                 HStack(spacing: 16) {
                     ForEach(model.recent, id: \.self) { text in
-                        Chip(title: text, symbol: "clock.arrow.circlepath") { model.query = text }
+                        Chip(title: text, symbol: Studio.on ? "clock" : "clock.arrow.circlepath") { model.query = text }
                             .contextMenu {
                                 Button("Remove from recent searches", role: .destructive) { model.removeRecent(text) }
                             }
@@ -82,7 +82,7 @@ struct SearchIdleView: View {
     }
 
     private var genres: some View {
-        CardRow(title: "Browse by genre", items: model.genreShortcuts, id: \.id, spacing: 28) { genre in
+        CardRow(title: "Browse by genre", items: model.genreShortcuts, id: \.id, spacing: Studio.on ? Metrics.cardSpacing : 28) { genre in
             TileCard(title: genre.name, symbol: genre.symbol, size: CGSize(width: 280, height: 158)) { open(genre) }
         }
     }
@@ -100,18 +100,24 @@ struct SearchIdleView: View {
     }
 
     private var keyHint: some View {
-        HStack(spacing: 24) {
-            Image(systemName: "key.fill").font(.system(size: 30, weight: .semibold)).foregroundStyle(theme.accent)
+        let studio = Studio.on
+        return HStack(spacing: 24) {
+            if studio {
+                Image(systemName: "key").font(.system(size: 26)).foregroundStyle(theme.inkMuted)
+                    .frame(width: 64, height: 64).background(theme.raised, in: Circle())
+            } else {
+                Image(systemName: "key.fill").font(.system(size: 30, weight: .semibold)).foregroundStyle(theme.accent)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Searching Cinemeta and your addons").font(.harborLabel).foregroundStyle(theme.ink)
                 Text("Add a free TMDB key in Settings to also find people and many more titles.")
-                    .font(.harborCaption).foregroundStyle(theme.inkMuted)
+                    .font(studio ? .studio(Studio.metaSize) : .harborCaption).foregroundStyle(theme.inkMuted)
             }
             Spacer(minLength: 20)
             Button("Open Settings") { navigate(.settings()) }.buttonStyle(HarborButtonStyle(.secondary, compact: true))
         }
         .padding(28)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: studio ? Studio.groupRadius : 22, style: .continuous))
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
     }

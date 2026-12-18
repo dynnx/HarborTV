@@ -13,9 +13,16 @@ struct LibraryRoomView: View {
         let section = model.activeSection
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 36) {
-                header
-                sectionChips(section)
-                controls(section)
+                if Studio.on {
+                    studioHeader
+                    StudioTabs(options: model.sections.map { ($0, model.title(for: $0)) },
+                               selection: Binding(get: { section }, set: { model.section = $0 }))
+                    studioControls(section)
+                } else {
+                    header
+                    sectionChips(section)
+                    controls(section)
+                }
                 content(section)
             }
             .padding(.top, 40)
@@ -72,11 +79,45 @@ struct LibraryRoomView: View {
         .focusSection()
     }
 
+    private var studioHeader: some View {
+        let library = LibraryStore.shared
+        let account = StremioAccount.shared
+        let failed = account.isSignedIn && !library.isSyncing && library.lastSyncError != nil
+        return VStack(alignment: .leading, spacing: 10) {
+            StudioPageHeader(title: "My Library", subtitle: failed ? countLine : syncLine) {
+                if account.isSignedIn {
+                    if library.isSyncing { ProgressView() }
+                    Button {
+                        Task {
+                            await library.flush()
+                            await library.refresh(force: true)
+                        }
+                    } label: {
+                        Label(library.isSyncing ? "Syncing" : "Sync now", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(.studio(size: .small))
+                    .disabled(library.isSyncing)
+                } else {
+                    Button { navigate(.settings("account")) } label: { Label("Sign in to Stremio", systemImage: "person.crop.circle") }
+                        .buttonStyle(.studio(size: .small))
+                }
+            }
+            if failed {
+                Text(syncLine).font(.studio(Studio.metaSize)).foregroundStyle(theme.danger).lineLimit(2).padding(.horizontal, Metrics.gutter)
+            }
+        }
+        .focusSection()
+    }
+
+    private var countLine: String {
+        let saved = LibraryStore.shared.watchlist.count
+        return saved == 1 ? "1 saved title" : "\(saved) saved titles"
+    }
+
     private var syncLine: String {
         let library = LibraryStore.shared
         let account = StremioAccount.shared
-        let saved = library.watchlist.count
-        let count = saved == 1 ? "1 saved title" : "\(saved) saved titles"
+        let count = countLine
         guard account.isSignedIn else { return "\(count) · kept on this Apple TV only" }
         if library.isSyncing { return "Syncing with Stremio" }
         if let error = library.lastSyncError { return "Sync failed: \(error)" }
@@ -113,15 +154,7 @@ struct LibraryRoomView: View {
                 }
             }
             if section.supportsSort {
-                Menu {
-                    ForEach(LibraryRoomSort.allCases) { sort in
-                        Button {
-                            model.sort = sort
-                        } label: {
-                            if sort == model.sort { Label(sort.title, systemImage: "checkmark") } else { Text(sort.title) }
-                        }
-                    }
-                } label: {
+                Menu { sortChoices } label: {
                     Label(model.sort.title, systemImage: "arrow.up.arrow.down")
                 }
                 .buttonStyle(ChipButtonStyle())
@@ -130,6 +163,37 @@ struct LibraryRoomView: View {
         }
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
+    }
+
+    private func studioControls(_ section: LibraryRoomSection) -> some View {
+        HStack(spacing: 20) {
+            if section.supportsFilter {
+                StudioSegments(options: LibraryRoomFilter.allCases.map { ($0, $0.title) }, selection: $model.filter)
+            }
+            if section.supportsSort {
+                Menu { sortChoices } label: { StudioMenuLabel(title: model.sort.title, symbol: "arrow.up.arrow.down") }
+                    .buttonStyle(.studio(.quiet, size: .small))
+            }
+            if section.supportsFilter { Spacer(minLength: 0) }
+            TextField("Search \(model.title(for: section))", text: $model.query,
+                      prompt: Text("Search \(model.title(for: section))").foregroundStyle(theme.inkSubtle))
+                .font(.studio(Studio.labelSize))
+                .autocorrectionDisabled()
+                .frame(width: 420)
+            if !section.supportsFilter { Spacer(minLength: 0) }
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .focusSection()
+    }
+
+    private var sortChoices: some View {
+        ForEach(LibraryRoomSort.allCases) { sort in
+            Button {
+                model.sort = sort
+            } label: {
+                if sort == model.sort { Label(sort.title, systemImage: "checkmark") } else { Text(sort.title) }
+            }
+        }
     }
 
     // MARK: Content
@@ -142,6 +206,8 @@ struct LibraryRoomView: View {
             }
         } else if section == .lists {
             LibraryListsSection(model: model)
+        } else if section == .traktLists {
+            TraktListsSection(model: model)
         } else if section == .aniList {
             AniListLibrarySection(query: model.query)
         } else if section == .myAnimeList {
@@ -150,7 +216,7 @@ struct LibraryRoomView: View {
             LetterboxdLibrarySection(model: model)
         } else if let state = remoteState(section), state.loading {
             RowSkeleton(title: model.title(for: section))
-            RowSkeleton()
+            RowSkeleton().libraryRowGap()
         } else if let failure = remoteState(section)?.failure {
             StatusView(symbol: "exclamationmark.triangle", title: "Couldn't load \(model.title(for: section))", message: failure,
                        actionTitle: "Try again") { Task { await model.load(section, force: true) } }
@@ -208,6 +274,7 @@ struct LibraryRoomView: View {
                     MediaServerEntryCard(entry: entry, connection: connection, landscape: true)
                 }
             }
+            .libraryRowGap()
         }
     }
 
@@ -259,7 +326,7 @@ struct LibraryRoomView: View {
             case .simklWatching:
                 StatusView(symbol: "eye", title: "Nothing on your Simkl watching list",
                            message: "Shows you are in the middle of on Simkl are listed here.")
-            case .lists, .aniList, .myAnimeList, .letterboxd, .server:
+            case .lists, .aniList, .myAnimeList, .letterboxd, .traktLists, .server:
                 EmptyView()
             }
         }

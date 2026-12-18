@@ -105,7 +105,7 @@ struct PlayerSeekPreviewOverlay: View {
                     .interpolation(.medium)
                     .frame(width: Self.width, height: height)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 2))
+                    .overlay { if !Studio.on { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 2) } }
                     .shadow(color: .black.opacity(0.55), radius: 14, y: 6)
                     .offset(x: x, y: -(height + Self.lift))
                     .transition(.opacity)
@@ -113,7 +113,7 @@ struct PlayerSeekPreviewOverlay: View {
             }
         }
         .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.15), value: model.image != nil)
+        .animation(.player(0.15), value: model.image != nil)
         .onChange(of: scrubTarget, initial: true) { _, target in
             model.update(target: target, session: session)
         }

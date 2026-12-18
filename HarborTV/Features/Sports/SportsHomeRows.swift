@@ -23,18 +23,22 @@ struct SportsClipRail: View {
 
     var body: some View {
         if !clips.isEmpty {
-            CardRow(title: title, subtitle: subtitle, items: clips, id: \.id, spacing: 34) { clip in
-                VStack(alignment: .leading, spacing: 16) {
+            CardRow(title: title, subtitle: subtitle, items: clips, id: \.id, spacing: SportsLook.gap(34)) { clip in
+                VStack(alignment: .leading, spacing: Studio.on ? 22 : 16) {
                     Button { clip.play() } label: {
                         RemoteImage(url: clip.imageURL, maxPixel: 880, contentMode: .fill) { theme.raised }
                             .frame(width: Self.size.width, height: Self.size.height)
-                            .overlay { LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom) }
+                            .overlay { if !Studio.on { LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom) } }
                             .overlay(alignment: .bottomLeading) {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "play.fill").font(.system(size: 22, weight: .bold))
-                                    Text(clip.length).font(.harborTiny).monospacedDigit()
+                                if Studio.on {
+                                    StudioBadge(text: clip.length, symbol: "play.fill").padding(12)
+                                } else {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "play.fill").font(.system(size: 22, weight: .bold))
+                                        Text(clip.length).font(.harborTiny).monospacedDigit()
+                                    }
+                                    .foregroundStyle(.white).padding(16)
                                 }
-                                .foregroundStyle(.white).padding(16)
                             }
                             .overlay(alignment: .topTrailing) {
                                 if let league = clip.leagueDef {
@@ -45,7 +49,7 @@ struct SportsClipRail: View {
                     }
                     .buttonStyle(CardButtonStyle())
                     .accessibilityLabel("Play \(clip.headline)")
-                    Text(clip.headline).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(2, reservesSpace: true)
+                    Text(clip.headline).font(Studio.on ? .studio(Studio.labelSize, .medium) : .harborCaption).foregroundStyle(Studio.on ? theme.ink : theme.inkMuted).lineLimit(2, reservesSpace: true)
                         .frame(width: Self.size.width, alignment: .leading)
                 }
             }
@@ -70,23 +74,27 @@ struct SportsTeamTile: View {
                 HStack(spacing: 20) {
                     SportsLogo(url: team.logoURL, name: team.name, size: 92)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(team.name).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.8)
+                        Text(team.name).font(.harborLabel).fontWeight(.sportsBold).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.8)
                         if let line = [card?.record.nilIfEmpty, card?.standing.nilIfEmpty].compactMap({ $0 }).first {
                             Text(card?.standing.nilIfEmpty ?? line).font(.harborTiny).foregroundStyle(theme.inkMuted).lineLimit(1)
                         }
                         if let form = card?.form, !form.isEmpty {
                             HStack(spacing: 7) {
                                 ForEach(form) { game in
-                                    Text(game.result.rawValue).font(.system(size: 17, weight: .heavy)).foregroundStyle(.white).frame(width: 28, height: 28)
-                                        .background(game.result == .win ? Color(red: 0.16, green: 0.55, blue: 0.33) : game.result == .loss ? Color(red: 0.72, green: 0.22, blue: 0.22) : Color(white: 0.38),
-                                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    if Studio.on {
+                                        SportsResultMark(letter: game.result.rawValue, won: game.result == .win ? true : game.result == .loss ? false : nil)
+                                    } else {
+                                        Text(game.result.rawValue).font(.system(size: 17, weight: .heavy)).foregroundStyle(.white).frame(width: 28, height: 28)
+                                            .background(game.result == .win ? Color(red: 0.16, green: 0.55, blue: 0.33) : game.result == .loss ? Color(red: 0.72, green: 0.22, blue: 0.22) : Color(white: 0.38),
+                                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    }
                                 }
                             }
                         }
                     }
                 }
                 Spacer(minLength: 10)
-                Rectangle().fill(.white.opacity(0.14)).frame(height: 1)
+                Rectangle().fill(Studio.on ? theme.edgeSoft : .white.opacity(0.14)).frame(height: 1)
                 Spacer(minLength: 10)
                 footer
             }
@@ -95,10 +103,10 @@ struct SportsTeamTile: View {
             .background {
                 ZStack {
                     theme.surface
-                    LinearGradient(colors: [tint.opacity(0.75), tint.opacity(0.18)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if !Studio.on { LinearGradient(colors: [tint.opacity(0.75), tint.opacity(0.18)], startPoint: .topLeading, endPoint: .bottomTrailing) }
                 }
             }
-            .overlay(alignment: .top) { if live != nil { Rectangle().fill(theme.danger).frame(height: 5) } }
+            .overlay(alignment: .top) { if live != nil, !Studio.on { Rectangle().fill(theme.danger).frame(height: 5) } }
         }
         .buttonStyle(CardButtonStyle(focusScale: 1.06))
     }
@@ -113,7 +121,7 @@ struct SportsTeamTile: View {
             let other = live.opponent(of: team), mine = other.id == live.away.id ? live.home : live.away
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 14) {
-                    Text(SportsSettings.shared.shows(live) ? "\(mine.score)–\(other.score)" : "Live").font(.system(size: 38, weight: .heavy)).monospacedDigit().foregroundStyle(theme.ink)
+                    Text(SportsSettings.shared.shows(live) ? "\(mine.score)–\(other.score)" : "Live").font(.system(size: 38, weight: .sportsHeavy)).monospacedDigit().foregroundStyle(theme.ink)
                     SportsLogo(url: other.logoURL, name: other.name, size: 34)
                     Text(other.shortName).font(.harborCaption).foregroundStyle(theme.ink).lineLimit(1)
                     Spacer(minLength: 8)
@@ -158,7 +166,7 @@ struct SportsTeamsRail: View {
     private struct Slot: Identifiable { var team: SportsTeam?; var club: SportsEsportsClub?; var id: String { team?.uid ?? club?.id ?? "add" } }
 
     var body: some View {
-        CardRow(title: "Your teams", items: favorites.teams.map { Slot(team: $0) } + esports.teams.map { Slot(club: $0) } + [Slot()], id: \.id, spacing: 34) { slot in
+        CardRow(title: "Your teams", items: favorites.teams.map { Slot(team: $0) } + esports.teams.map { Slot(club: $0) } + [Slot()], id: \.id, spacing: SportsLook.gap(34)) { slot in
             if let team = slot.team {
                 SportsTeamTile(team: team, card: home.cards[team.uid], live: board.live.first { favorites.followedTeam(in: $0)?.uid == team.uid }) { navigate(SportsRoutes.team(team)) }
                     .contextMenu { Button("Unfollow \(team.name)", role: .destructive) { favorites.toggle(team: team) } }
@@ -167,7 +175,7 @@ struct SportsTeamsRail: View {
             } else {
                 Button { navigate(SportsRoutes.manage) } label: {
                     VStack(spacing: 16) {
-                        Image(systemName: "plus").font(.system(size: 54, weight: .semibold))
+                        Image(systemName: "plus").font(.system(size: Studio.on ? 40 : 54, weight: Studio.on ? .medium : .semibold))
                         Text("Add teams").font(.harborLabel)
                     }
                     .foregroundStyle(theme.inkMuted).frame(width: 260, height: SportsTeamTile.size.height).background(theme.surface)
@@ -202,13 +210,13 @@ struct SportsTeamStarter: View {
                 Button("All leagues and teams") { navigate(SportsRoutes.manage) }.buttonStyle(HarborButtonStyle(.secondary, compact: true))
             }
             .padding(.horizontal, Metrics.gutter).focusSection()
-            CardRow(title: nil, items: offered, id: \.uid, spacing: 28) { team in
+            CardRow(title: nil, items: offered, id: \.uid, spacing: SportsLook.gap(28)) { team in
                 let on = favorites.follows(teamID: team.id, leagueKey: team.leagueKey)
-                VStack(spacing: 12) {
+                VStack(spacing: Studio.on ? 20 : 12) {
                     Button { favorites.toggle(team: team) } label: {
-                        SportsLogo(url: team.logoURL, name: team.name, size: 120).frame(width: 220, height: 180).background(on ? theme.accentSoft : theme.surface)
+                        SportsLogo(url: team.logoURL, name: team.name, size: 120).frame(width: 220, height: 180).background(on ? (Studio.on ? theme.raised : theme.accentSoft) : theme.surface)
                             .overlay(alignment: .topTrailing) {
-                                Image(systemName: on ? "star.fill" : "star").font(.system(size: 24)).foregroundStyle(on ? theme.accent : theme.inkSubtle).padding(12)
+                                Image(systemName: on ? "star.fill" : "star").font(.system(size: 24)).foregroundStyle(on ? theme.sportsMark : theme.inkSubtle).padding(12)
                             }
                     }
                     .buttonStyle(CardButtonStyle())
@@ -229,8 +237,8 @@ struct SportsWatchRail: View {
     @Environment(\.navigate) private var navigate
 
     var body: some View {
-        CardRow(title: "Watch now", subtitle: "On your Live TV channels", items: items, id: \.id, spacing: 30) { item in
-            VStack(alignment: .leading, spacing: 14) {
+        CardRow(title: "Watch now", subtitle: "On your Live TV channels", items: items, id: \.id, spacing: SportsLook.gap(30)) { item in
+            VStack(alignment: .leading, spacing: Studio.on ? 22 : 14) {
                 SportsGameCard(game: item.game, followed: favorites.involvesFollowedTeam(item.game)) {
                     favorites.noteOpened(leagueKey: item.game.leagueDef?.key)
                     SportsWatchHooks.playChannel(item.match.channel, item.game)
@@ -250,7 +258,7 @@ struct SportsChannelsPrompt: View {
 
     var body: some View {
         HStack(spacing: 40) {
-            Image(systemName: "tv.badge.wifi").font(.system(size: 60)).foregroundStyle(theme.accent)
+            Image(systemName: "tv.badge.wifi").font(.system(size: Studio.on ? 44 : 60)).foregroundStyle(theme.sportsMark)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Watch live games here").font(.harborRowTitle).foregroundStyle(theme.ink)
                 Text("Add your TV provider's playlist, or pick a free channel list, and games on your channels get a Watch button. Free lists rarely carry the big leagues.")
@@ -260,7 +268,7 @@ struct SportsChannelsPrompt: View {
             Button("Add channels") { navigate(.liveSources) }.buttonStyle(HarborButtonStyle(.primary, compact: true))
         }
         .padding(36)
-        .background(theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background(Studio.on ? theme.surface : theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: Studio.on ? Studio.groupRadius : 26, style: .continuous))
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
     }

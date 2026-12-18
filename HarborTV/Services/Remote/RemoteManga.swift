@@ -125,7 +125,7 @@ enum RemoteManga {
             },
             "follows": library.follows.compactMap { describe($0.id, title: $0.title, cover: $0.cover, at: $0.followedAt ?? Date(timeIntervalSince1970: 0)) },
             "removed": removals,
-            "extensions": MangaExtensions.installed.map(\.id),
+            "extensions": extensionIDs,
         ]
     }
 
@@ -239,9 +239,25 @@ enum RemoteManga {
 
     // MARK: Extensions
 
-    /// Installs extensions from their manifests' addresses, as the phone page does.
-    static func install(_ addresses: [String]) async -> [String: Any] {
-        var added: [String] = [], failed: [[String: Any]] = []
+    /// Everything this Apple TV has: Seanime's manga extensions and video sites by their own id, the others by `ForeignEntry.key`.
+    private static var extensionIDs: [String] {
+        MangaExtensions.installed.map(\.id) + ForeignAddons.installed.map(\.id) + VideoSites.added.map(\.id)
+    }
+
+    /// An extension of another app as the iPhone sends it. One address can hold a whole list, so it says which one it means.
+    struct Sent {
+        var url: String, format: String, id: String, name: String?
+        @MainActor init?(_ raw: Any) {
+            guard let raw = raw as? [String: Any], let url = raw["url"] as? String, (1...4000).contains(url.count),
+                  let format = RemoteServer.text(raw["format"], max: 40), let id = raw["id"] as? String, (1...400).contains(id.count) else { return nil }
+            (self.url, self.format, self.id, name) = (url, format, id, RemoteServer.text(raw["name"], max: 120))
+        }
+    }
+
+    /// Installs extensions the iPhone's owner added there: Seanime's manga ones from their manifests' addresses, the others
+    /// from where the iPhone has them. A video site only waits here, as this Apple TV first shows what it may reach.
+    static func install(_ addresses: [String], _ others: [Sent] = []) async -> [String: Any] {
+        var added: [String] = [], failed: [[String: Any]] = [], waiting: [String] = []
         for address in addresses {
             do {
                 guard let url = URL(string: address), url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else {
@@ -255,7 +271,23 @@ enum RemoteManga {
                 failed.append(["url": address, "message": error.localizedDescription])
             }
         }
-        return ["added": added, "failed": failed, "extensions": MangaExtensions.installed.map(\.id)]
+        for one in others {
+            do {
+                if one.format == "grayjay" {
+                    guard let address = await ForeignAddons.formats.address(one.url), address.hasPrefix("https://") else { throw ForeignError(message: "That isn't a web address.") }
+                    ExtensionInbox.shared.hold(.init(name: one.name ?? address, address: address, about: nil, icon: nil))
+                    waiting.append(one.name ?? address)
+                } else {
+                    let (entry, list) = try await ForeignAddons.formats.sent(one.url, format: one.format, id: one.id, web: ForeignAddons.webForLinks)
+                    guard ParentalGate.includeAdult || !entry.nsfw else { throw ForeignError(message: "Adult extensions are hidden on this Apple TV.") }
+                    try await ForeignAddons.add(entry, from: list)
+                    added.append(entry.name)
+                }
+            } catch {
+                failed.append(["url": one.url, "id": one.id, "message": error.localizedDescription])
+            }
+        }
+        return ["added": added, "waiting": waiting, "failed": failed, "extensions": extensionIDs]
     }
 }
 

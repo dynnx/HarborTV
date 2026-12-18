@@ -6,6 +6,9 @@ struct HomeRoomView: View {
     /// Continue Watching is re-pulled this often while Home is on screen, as upstream polls it.
     private static let continueWatchingPoll: Duration = .seconds(30)
     private static let continueWatchingCards = 16
+    private static let season = "season"
+    /// Where the Streaming row rests when its tabs are focused: low on the screen, its cards in full.
+    private static let low = UnitPoint(x: 0.5, y: 0.9)
 
     @State private var model = HomeModel.shared
     @Environment(\.navigate) private var navigate
@@ -22,78 +25,144 @@ struct HomeRoomView: View {
         let needsAccount = !StremioAccount.shared.isSignedIn
         let showBanner = (needsKey || needsAccount) && !settings[.homeSetupBannerDismissed]
 
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-                header
-                if showBanner {
-                    HomeSetupBanner(needsKey: needsKey, needsAccount: needsAccount)
-                }
-                if Festive.homeOn {
-                    SeasonBanner(season: .christmas)
-                } else if Festive.spooktoberOn {
-                    SeasonBanner(season: .spooktober)
-                }
-                if !resume.isEmpty {
-                    HomeContinueWatchingRow(items: resume)
-                }
-                if ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.continueReading) {
-                    ContinueReadingRow()
-                }
-                if ParentalGate.allows(room: .sports), !HomeLayout.isHidden(HomeRowID.sports) {
-                    HomeSportsRow()
-                }
-                if !model.newEpisodes.isEmpty {
-                    HomeNewEpisodesRow(episodes: model.newEpisodes)
-                }
-                if ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.newChapters) {
-                    MangaUpdatesRail()
-                }
-                if Festive.homeOn {
-                    SeasonHomeRow(season: .christmas)
-                } else if Festive.spooktoberOn {
-                    SeasonHomeRow(season: .spooktober)
-                }
-                ForEach(sections) { section in
-                    Group {
-                        if let items = section.items {
-                            HomeRail(section: section, items: items)
-                        } else {
-                            RowSkeleton(title: section.title, style: .poster)
+        ScrollViewReader { page in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+                    header(HomeHeroSlide.slides(resume: Studio.on ? resume : [], featured: model.hero))
+                    if showBanner {
+                        HomeSetupBanner(needsKey: needsKey, needsAccount: needsAccount)
+                    }
+                    if Festive.homeOn {
+                        SeasonBanner(season: .christmas)
+                    } else if Festive.spooktoberOn {
+                        SeasonBanner(season: .spooktober)
+                    }
+                    if !resume.isEmpty {
+                        HomeContinueWatchingRow(items: resume)
+                    }
+                    if Studio.on {
+                        studioRows(sections, page: page)
+                    } else {
+                        if ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.continueReading) {
+                            ContinueReadingRow()
+                        }
+                        if ParentalGate.allows(room: .sports), !HomeLayout.isHidden(HomeRowID.sports) {
+                            HomeSportsRow()
+                        }
+                        if !model.newEpisodes.isEmpty {
+                            HomeNewEpisodesRow(episodes: model.newEpisodes)
+                        }
+                        if ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.newChapters) {
+                            MangaUpdatesRail()
+                        }
+                        if Festive.homeOn {
+                            SeasonHomeRow(season: .christmas)
+                        } else if Festive.spooktoberOn {
+                            SeasonHomeRow(season: .spooktober)
+                        }
+                        ForEach(sections) { section in
+                            Group {
+                                if let items = section.items {
+                                    HomeRail(section: section, items: items)
+                                } else {
+                                    RowSkeleton(title: section.title, style: .poster)
+                                }
+                            }
+                            .onAppear { model.request(section.id) }
                         }
                     }
-                    .onAppear { model.request(section.id) }
+                    if sections.isEmpty, model.hasContent || model.failed {
+                        emptyState(hasResume: !resume.isEmpty)
+                    }
+                    footer
                 }
-                if sections.isEmpty, model.hasContent || model.failed {
-                    emptyState(hasResume: !resume.isEmpty)
-                }
-                footer
+                .padding(.bottom, 80)
             }
-            .padding(.bottom, 80)
-        }
-        .ignoresSafeArea(edges: .top)
-        .task {
-            // Looks for new manga chapters while Harbor is open, after Home has loaded.
-            try? await Task.sleep(for: .seconds(12))
-            guard !Task.isCancelled, ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.newChapters) else { return }
-            await MangaUpdates.shared.checkIfStale()
-        }
-        .task {
-            model.start()
-            while !Task.isCancelled {
-                await LibraryStore.shared.refresh()
-                await AniListLibrary.shared.refreshIfStale()
-                try? await Task.sleep(for: Self.continueWatchingPoll)
+            .ignoresSafeArea(edges: .top)
+            .task {
+                // Looks for new manga chapters while Harbor is open, after Home has loaded.
+                try? await Task.sleep(for: .seconds(12))
+                guard !Task.isCancelled, ParentalGate.allows(room: .manga), !HomeLayout.isHidden(HomeRowID.newChapters) else { return }
+                await MangaUpdates.shared.checkIfStale()
+            }
+            .task {
+                model.start()
+                while !Task.isCancelled {
+                    await LibraryStore.shared.refresh()
+                    await AniListLibrary.shared.refreshIfStale()
+                    model.refreshStaleEpisodes()
+                    try? await Task.sleep(for: Self.continueWatchingPoll)
+                }
             }
         }
     }
 
+    /// Harbor's own rows and the rails in one list, each where the viewer put it.
     @ViewBuilder
-    private var header: some View {
+    private func studioRows(_ sections: [HomeRailSection], page scroll: ScrollViewProxy) -> some View {
+        let rails = Dictionary(sections.map { ($0.id, $0) }) { a, _ in a }
+        let page = model.page
+        // The streaming services share one row, where the first of them stands.
+        let services = page.filter(HomeRowID.isService).compactMap { rails[$0] }
+        ForEach(entries(page, streaming: services.first?.id) { rails[$0] != nil }, id: \.self) { id in
+            if id == Self.season {
+                seasonRow
+            } else if id == services.first?.id {
+                HomeStreamingRow(services: services) {
+                    withAnimation(.studio()) { scroll.scrollTo(id, anchor: Self.low) }
+                }
+            } else if let section = rails[id] {
+                Group {
+                    if let items = section.items {
+                        HomeRail(section: section, items: items)
+                    } else {
+                        RowSkeleton(title: section.title, style: .poster)
+                    }
+                }
+                .onAppear { model.request(id) }
+            } else {
+                ownRow(id)
+            }
+        }
+    }
+
+    /// The rows to draw: one entry for all streaming services, and the season's row before the first rail, or after it
+    /// when that is Streaming.
+    private func entries(_ page: [String], streaming: String?, isRail: (String) -> Bool) -> [String] {
+        var rows = page.filter { !HomeRowID.isService($0) || $0 == streaming }
+        let first = rows.firstIndex(where: isRail)
+        rows.insert(Self.season, at: first.map { rows[$0] == streaming ? $0 + 1 : $0 } ?? rows.count)
+        return rows
+    }
+
+    @ViewBuilder
+    private func ownRow(_ id: String) -> some View {
+        switch id {
+        case HomeRowID.continueReading: ContinueReadingRow(title: HomeLayout.name(id) ?? "Continue reading")
+        case HomeRowID.newEpisodes: if !model.newEpisodes.isEmpty { HomeNewEpisodesRow(episodes: model.newEpisodes) }
+        case HomeRowID.comingUp: if !model.comingUp.isEmpty { HomeComingUpRow(entries: model.comingUp) }
+        case HomeRowID.sports: HomeSportsRow()
+        case HomeRowID.newChapters: MangaUpdatesRail()
+        default: EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var seasonRow: some View {
+        if Festive.homeOn {
+            SeasonHomeRow(season: .christmas)
+        } else if Festive.spooktoberOn {
+            SeasonHomeRow(season: .spooktober)
+        }
+    }
+
+    @ViewBuilder
+    private func header(_ slides: [HomeHeroSlide]) -> some View {
         if model.isClassic {
             RoomTitle(title: "Home", subtitle: "Classic Stremio: your addon catalogs")
                 .padding(.top, 70)
-        } else if !model.hero.isEmpty {
-            HomeHeroView(slides: model.hero)
+        } else if !slides.isEmpty {
+            HomeHeroView(slides: slides)
         } else if !model.hasContent {
             HomeHeroSkeleton()
         } else {

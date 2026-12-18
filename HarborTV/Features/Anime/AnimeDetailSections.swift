@@ -28,7 +28,7 @@ struct AnimeScoreRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 26) {
+        HStack(alignment: .top, spacing: Studio.on ? 56 : 26) {
             if let score = detail.mal?.score, score > 0 {
                 stat(symbol: "star.fill", value: String(format: "%.2f", score), label: "MAL score")
             } else if let rating = detail.kitsuRating, rating > 0 {
@@ -40,7 +40,20 @@ struct AnimeScoreRow: View {
         }
     }
 
+    @ViewBuilder
     private func stat(symbol: String, value: String, label: String) -> some View {
+        if Studio.on {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(value).font(.studio(30, .semibold)).foregroundStyle(theme.ink).monospacedDigit()
+                Text(label).font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            classicStat(symbol: symbol, value: value, label: label)
+        }
+    }
+
+    private func classicStat(symbol: String, value: String, label: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(symbol == "star.fill" ? Color(red: 0.96, green: 0.77, blue: 0.19) : theme.inkSubtle)
@@ -88,10 +101,36 @@ struct AnimeCharacterCard: View {
     @FocusState private var focused: Bool
     @Environment(\.theme) private var theme
 
+    private var flipped: Bool { showsActor && character.voiceActorImage != nil }
+
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        let size = Self.studioSize, role = flipped ? "Voice" : character.role
+        return VStack(alignment: .leading, spacing: 20) {
+            Button { if character.voiceActorImage != nil { withAnimation(.studio()) { showsActor.toggle() } } } label: {
+                theme.elevated
+                    .overlay {
+                        RemoteImage(url: flipped ? character.voiceActorImage : character.image, maxPixel: size.height * 2) { ArtPlaceholder(symbol: "person.fill") }
+                            .id(flipped)
+                            .transition(.opacity)
+                    }
+                    .overlay { StudioCardMarks(badge: role == "Background" ? nil : role) }
+                    .frame(width: size.width, height: size.height)
+            }
+            .buttonStyle(StudioCardStyle())
+            .accessibilityLabel([character.name, role, character.voiceActor?.nilIfEmpty].compactMap { $0 }.joined(separator: ", "))
+            StudioCardText(title: character.name, detail: character.voiceActor?.nilIfEmpty, width: size.width).accessibilityHidden(true)
+        }
+    }
+
+    static let studioSize = CGSize(width: 218, height: 290)
+
+    private var classic: some View {
         let size = CGSize(width: 190, height: 260)
-        let flipped = showsActor && character.voiceActorImage != nil
-        VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
             Button { if character.voiceActorImage != nil { showsActor.toggle() } } label: {
                 ZStack(alignment: .topLeading) {
                     RemoteImage(url: flipped ? character.voiceActorImage : character.image, maxPixel: size.height * 2) {
@@ -124,7 +163,10 @@ struct AnimeCharacterCard: View {
 struct AnimeAboutSection: View {
     let detail: AnimeDetail
     @FocusState private var focused: Bool
+    @FocusState private var card: StudioCard?
     @Environment(\.theme) private var theme
+
+    private enum StudioCard: Hashable { case synopsis, facts, awards }
 
     private var facts: [(label: String, value: String)] {
         var out: [(String, String)] = []
@@ -137,7 +179,7 @@ struct AnimeAboutSection: View {
         if let length = detail.episodeLength, length > 0 { out.append((detail.isMovie ? "Runtime" : "Episode length", "\(length) min")) }
         if !detail.studios.isEmpty { out.append(("Studios", detail.studios.prefix(4).joined(separator: ", "))) }
         if !detail.genres.isEmpty { out.append(("Genres", detail.genres.prefix(6).joined(separator: ", "))) }
-        if let guide = detail.ageRatingGuide?.nilIfEmpty { out.append(("Rated", [detail.ageRating, guide].compactMap { $0 }.joined(separator: " · "))) }
+        if let guide = detail.ageRatingGuide?.nilIfEmpty { out.append(("Rated", [detail.ageRating, guide].compactMap { $0 }.joined(separator: Studio.on ? ", " : " · "))) }
         let known = Set([detail.titles.display, detail.titles.english, detail.titles.romaji, detail.titles.native].compactMap { $0 })
         let other = detail.titles.alternatives.filter { !known.contains($0) }
         if !other.isEmpty { out.append(("Also known as", other.prefix(3).joined(separator: ", "))) }
@@ -145,8 +187,62 @@ struct AnimeAboutSection: View {
     }
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    /// The Details tab: one card each for the text, the facts and the awards, so a long page can be read step by step.
+    private var studio: some View {
         let awards = AnimeAwards.winsBySource(title: detail.titles.display, year: detail.year)
-        VStack(alignment: .leading, spacing: 18) {
+        var facts = facts
+        if !detail.streaming.isEmpty {
+            facts.append(("Streaming on", detail.streaming.prefix(6).map { $0.dubs.isEmpty ? $0.name : "\($0.name) (Dub)" }.joined(separator: ", ")))
+        }
+        return VStack(alignment: .leading, spacing: 28) {
+            AnimeScoreRow(detail: detail).padding(.horizontal, Metrics.gutter).padding(.bottom, 8)
+            if !detail.synopsis.isEmpty {
+                studioCard(.synopsis) {
+                    Text(detail.synopsis).font(.studio(Studio.bodySize)).foregroundStyle(theme.ink.opacity(0.85)).lineSpacing(7)
+                        .frame(maxWidth: 1300, alignment: .leading)
+                }
+            }
+            if !facts.isEmpty {
+                studioCard(.facts) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 400), spacing: 40, alignment: .topLeading)], alignment: .leading, spacing: 30) {
+                        ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in LabeledFact(label: fact.0, value: fact.1) }
+                    }
+                }
+            }
+            if !awards.isEmpty {
+                studioCard(.awards) {
+                    VStack(alignment: .leading, spacing: 22) {
+                        Text("Awards").font(.studio(Studio.bodySize, .semibold)).foregroundStyle(theme.ink)
+                        ForEach(awards, id: \.source) { group in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(group.source.name).font(.studio(Studio.labelSize, .medium)).foregroundStyle(theme.ink)
+                                Text(group.wins.prefix(6).map { "\($0.categoryName) (\(String($0.year)))" }.joined(separator: ", "))
+                                    .font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted).lineLimit(3)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func studioCard<Content: View>(_ id: StudioCard, @ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(36)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.surface, in: RoundedRectangle(cornerRadius: Studio.groupRadius, style: .continuous))
+            .studioFocus(card == id, radius: Studio.groupRadius, scale: 1)
+            .focusable()
+            .focused($card, equals: id)
+            .padding(.horizontal, Metrics.gutter)
+    }
+
+    private var classic: some View {
+        let awards = AnimeAwards.winsBySource(title: detail.titles.display, year: detail.year)
+        return VStack(alignment: .leading, spacing: 18) {
             RowHeader(title: "About")
             VStack(alignment: .leading, spacing: 26) {
                 if !detail.synopsis.isEmpty {
@@ -216,7 +312,11 @@ struct AnimeTrailerScreen: View {
         HStack(spacing: 80) {
             QRCodeView(string: "https://youtu.be/\(youtubeID)", size: 360)
             VStack(alignment: .leading, spacing: 22) {
-                Text("Trailer").font(.harborTiny).textCase(.uppercase).tracking(2.5).foregroundStyle(theme.accent)
+                if Studio.on {
+                    Text("Trailer").font(.studio(Studio.labelSize, .medium)).foregroundStyle(theme.inkMuted)
+                } else {
+                    Text("Trailer").font(.harborTiny).textCase(.uppercase).tracking(2.5).foregroundStyle(theme.accent)
+                }
                 Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2)
                 Text(failed ? "YouTube isn't installed on this Apple TV. Scan the code to watch the trailer on your phone."
                             : "Play the trailer again, open it in the YouTube app, or scan the code to watch it on your phone.")

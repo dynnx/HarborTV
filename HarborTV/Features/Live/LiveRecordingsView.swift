@@ -24,7 +24,7 @@ struct LiveRecordingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 RoomTitle(title: "Recordings", subtitle: summary)
-                VStack(alignment: .leading, spacing: 34) {
+                VStack(alignment: .leading, spacing: Studio.on ? 48 : 34) {
                     Text("Harbor records while it is open and the Apple TV is awake. tvOS keeps recordings as temporary files and may delete them when storage runs low, even ones you chose to keep.")
                         .font(.harborCaption).foregroundStyle(theme.inkMuted).frame(maxWidth: 1300, alignment: .leading)
                     active
@@ -77,7 +77,7 @@ struct LiveRecordingsView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.harborRowTitle).foregroundStyle(theme.ink)
+            Text(title).font(Studio.on ? .studio(Studio.bodySize, .semibold) : .harborRowTitle).foregroundStyle(theme.ink)
             content()
         }
         .focusSection()
@@ -117,7 +117,7 @@ struct LiveRecordingsView: View {
                         Button("Stop") { stopping = job }.buttonStyle(HarborButtonStyle(.destructive, compact: true))
                     }
                 }
-                Text("Select one to watch it from the start while it records.").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                Text("Select one to watch it from the start while it records.").font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
             }
         }
     }
@@ -200,7 +200,7 @@ struct LiveRecordingsView: View {
                              detail: detail(recording), value: Self.size(recording.bytes))
             }
             .buttonStyle(ListRowButtonStyle())
-            Menu {
+            let menu = Menu {
                 Button { navigate(.liveRenameRecording(recording)) } label: { Label("Rename", systemImage: "pencil") }
                 Button { recorder.toggleKept(recording) } label: {
                     Label(recording.kept == true ? "Stop keeping" : "Keep", systemImage: recording.kept == true ? "lock.open" : "lock")
@@ -209,7 +209,7 @@ struct LiveRecordingsView: View {
             } label: {
                 Label("More", systemImage: "ellipsis")
             }
-            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            if Studio.on { menu.buttonStyle(StudioIconStyle(size: 56)) } else { menu.buttonStyle(HarborButtonStyle(.secondary, compact: true)) }
         }
     }
 
@@ -272,7 +272,7 @@ private struct LiveRenameRecordingView: View {
                 Button("Cancel") { dismiss() }.buttonStyle(HarborButtonStyle(.ghost))
             }
             .focusSection()
-            Text("Leave it empty to use the programme's own name.").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+            Text("Leave it empty to use the programme's own name.").font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
             Spacer()
         }
         .padding(.horizontal, Metrics.gutter)

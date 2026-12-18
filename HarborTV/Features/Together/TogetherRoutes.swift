@@ -15,8 +15,21 @@ struct TogetherSettingsSection: View {
     @State private var store = TogetherStore.shared
 
     var body: some View {
-        @Bindable var store = store
+        if Studio.on {
+            StudioGroup { room }
+            StudioGroup("While watching") { chat }.padding(.top, 26)
+            StudioGroup("Relay") { relay }.padding(.top, 26)
+        } else {
+            room
+            SettingsHeading("While watching")
+            chat
+            SettingsHeading("Relay")
+            relay
+        }
+    }
 
+    @ViewBuilder
+    private var room: some View {
         SettingsLinkRow(symbol: "person.2.fill",
                         title: store.isInRoom ? "Open room" : "Start or join a room",
                         detail: store.isInRoom ? TogetherFormat.people(store.participants.count) : "Watch in step with friends on their own devices.",
@@ -24,10 +37,15 @@ struct TogetherSettingsSection: View {
         if store.isInRoom {
             SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: "Leave room") { store.leave() }
         }
-        SettingsHeading("While watching")
-        ToggleRow(symbol: "bubble.left.fill", title: "Show chat over the video",
+    }
+
+    private var chat: some View {
+        @Bindable var store = store
+        return ToggleRow(symbol: "bubble.left.fill", title: "Show chat over the video",
                   detail: "New messages appear briefly while you watch.", isOn: $store.chatInPlayer)
-        SettingsHeading("Relay")
+    }
+
+    private var relay: some View {
         SettingsInfoRow(symbol: "antenna.radiowaves.left.and.right", title: "Relay",
                         detail: "Rooms run on a small relay. Change it from the Watch Together screen.",
                         value: store.hasRelay ? TogetherRelayURL.host(store.relayURL) : "Not set")

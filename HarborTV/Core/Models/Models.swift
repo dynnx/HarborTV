@@ -269,6 +269,13 @@ struct SubtitleOffer: Codable, Hashable, Identifiable {
 // MARK: - Playback
 
 /// Everything the player needs to start one thing. Feature code builds one and hands it to `PlayerPresenter.play`.
+struct PlaybackPart: Hashable { var url: URL; var duration: Double; var title = "" }
+struct PlaybackChapter: Hashable, Identifiable {
+    var id: Int
+    var title: String
+    var start: Double
+}
+
 struct PlaybackRequest: Hashable, Identifiable {
     enum Kind: String, Hashable { case video, live, trailer }
 
@@ -277,9 +284,17 @@ struct PlaybackRequest: Hashable, Identifiable {
     var url: URL
     /// A separate sound track played with `url` (YouTube serves HD video and its audio as two files).
     var audioURL: URL?
+    /// The files of something that comes in pieces, like an audiobook, played as one. `url` is the first of them.
+    var parts: [PlaybackPart] = []
+    /// Named places to jump to, for what is listened to.
+    var chapters: [PlaybackChapter] = []
+    /// Shown while there is only sound, and on the lock screen of a nearby iPhone.
+    var artwork: URL?
     var headers: [String: String] = [:]
     var title: String
     var subtitle: String?
+    /// The YouTube video this plays (a trailer), so SponsorBlock can mark its sponsor spans.
+    var youtubeID: String?
     /// The title being played; nil for live channels and loose URLs.
     var item: MediaItem?
     var episode: Episode?

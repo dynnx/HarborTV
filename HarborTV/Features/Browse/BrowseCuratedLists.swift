@@ -148,7 +148,7 @@ struct BrowseCuratedListView: View {
                     Task { await load() }
                 }
             } else {
-                LoadingView()
+                if Studio.on { BrowsePageSkeleton() } else { LoadingView() }
             }
         }
         .task { if list == nil { await load() } }

@@ -17,6 +17,16 @@ struct PosterCard: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        if Studio.on {
+            StudioPosterCard(title: item.title, image: item.poster, progress: progress, badge: badge, watched: watched,
+                             size: size, showsTitle: showsTitle, onFocus: { onFocus?(item) }, action: action)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 14) {
             Button(action: action) {
                 ZStack(alignment: .bottom) {
@@ -50,6 +60,9 @@ struct LandscapeCard: View {
     var badge: String? = nil
     /// Artwork override (episode still); defaults to the item's backdrop, then its poster.
     var image: URL? = nil
+    /// Studio only: "S2 E4" before the subtitle, and "23 min left" on the artwork.
+    var tag: String? = nil
+    var timeLeft: String? = nil
     var onFocus: ((MediaItem) -> Void)? = nil
     let action: () -> Void
 
@@ -57,6 +70,16 @@ struct LandscapeCard: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        if Studio.on {
+            StudioWideCard(title: item.title, tag: tag, detail: subtitle, image: image ?? item.backdrop, fallback: image == nil ? item.poster : item.backdrop ?? item.poster,
+                           progress: progress, timeLeft: timeLeft, badge: badge, watched: watched, size: size, onFocus: { onFocus?(item) }, action: action)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 14) {
             Button(action: action) {
                 ZStack(alignment: .bottom) {
@@ -100,6 +123,15 @@ struct RankedPosterCard: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            PosterCard(item: item, size: size, onFocus: onFocus, action: action).modifier(StudioRank(rank: rank, size: size))
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         HStack(alignment: .bottom, spacing: -28) {
             Text("\(rank)")
                 .font(.system(size: size.height * 0.72, weight: .black, design: .rounded))
@@ -125,7 +157,7 @@ struct PersonCard: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Studio.on ? 20 : 14) {
             Button(action: action) {
                 RemoteImage(url: credit.photo, maxPixel: diameter * 2) { ArtPlaceholder(symbol: "person.fill") }
                     .frame(width: diameter, height: diameter)
@@ -133,9 +165,9 @@ struct PersonCard: View {
             .buttonStyle(CardButtonStyle(radius: diameter / 2))
             .focused($focused)
             VStack(spacing: 2) {
-                Text(credit.name).font(.harborCaption).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
+                Text(credit.name).font(.harborCaption).foregroundStyle(focused || Studio.on ? theme.ink : theme.inkMuted).lineLimit(1)
                 if let role = credit.role, !role.isEmpty {
-                    Text(role).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                    Text(role).font(.harborTiny).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle).lineLimit(1)
                 }
             }
             .frame(width: diameter + 20)
@@ -156,6 +188,34 @@ struct TileCard: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            Button(action: action) {
+                theme.elevated
+                    .overlay {
+                        if let image {
+                            RemoteImage(url: image, maxPixel: size.width * 2) { Color.clear }
+                            Color.black.opacity(0.5)
+                        }
+                    }
+                    .overlay {
+                        VStack(spacing: 10) {
+                            if let symbol { Image(systemName: symbol).font(.system(size: 36, weight: .regular)) }
+                            Text(title).font(.studio(Studio.labelSize, .semibold)).multilineTextAlignment(.center).lineLimit(2)
+                            if let subtitle { Text(subtitle).font(.studio(Studio.microSize)).opacity(0.75).lineLimit(1) }
+                        }
+                        .foregroundStyle(image == nil ? theme.ink : .white)
+                        .padding(18)
+                    }
+                    .frame(width: size.width, height: size.height)
+            }
+            .buttonStyle(StudioCardStyle())
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         Button(action: action) {
             ZStack {
                 LinearGradient(colors: [(tint ?? theme.raised), (tint ?? theme.raised).opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -183,9 +243,19 @@ struct CardMarks: View {
     var watched: Bool
     var badge: String?
     var rating: Double?
+    var timeLeft: String? = nil
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            StudioCardMarks(progress: progress, timeLeft: timeLeft, badge: badge, watched: watched, rating: rating)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         ZStack {
             VStack {
                 HStack(alignment: .top) {
@@ -229,6 +299,15 @@ struct CardMarks: View {
 struct RatingPill: View {
     let rating: Double
     var body: some View {
+        if Studio.on {
+            StudioBadge(text: String(format: "%.1f", rating), symbol: "star.fill")
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         HStack(spacing: 5) {
             Image(systemName: "star.fill").font(.system(size: 14))
             Text(String(format: "%.1f", rating)).font(.harborTiny)
@@ -244,6 +323,18 @@ struct PosterFallback: View {
     let item: MediaItem
     @Environment(\.theme) private var theme
     var body: some View {
+        if Studio.on {
+            theme.elevated.overlay {
+                Text(item.title).font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted)
+                    .multilineTextAlignment(.center).lineLimit(4).padding(16)
+            }
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         ZStack {
             LinearGradient(colors: [theme.raised, theme.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(item.title)

@@ -16,7 +16,7 @@ struct PlayerSubtitlePanel: View {
         let toSubling = controls.cameFrom == .subling
 
         PlayerPanelRow(symbol: PlayerPanelKind.subling.symbol, title: "Subling", detail: "Translations, word look-up and subtitles made from the sound",
-                       value: controls.subling.isOn ? "On" : "Off", preferred: toSubling, scope: scope) { controls.open(.subling) }
+                       value: controls.subling.isOn ? "On" : "Off", opens: true, preferred: toSubling, scope: scope) { controls.open(.subling) }
         PlayerPanelHeader(title: "Subtitles")
         PlayerPanelRow(title: "Off", checked: off, preferred: off && !toSubling, scope: scope) { session.selectSubtitle(nil) }
 
@@ -60,21 +60,18 @@ struct PlayerSubtitlePanel: View {
         PlayerPanelRow(title: "Style", value: presetName, scope: scope) { cyclePreset() }
         PlayerPanelRow(title: "Styled subtitles", detail: session.subtitleStyle.assOverride.label, scope: scope) { cycleOverride() }
         PlayerPanelRow(title: "Hide sound descriptions", detail: "Removes [door slams] and speaker names from SDH subtitles",
-                       value: session.subtitleStyle.hideSDH ? "On" : "Off", scope: scope) {
+                       isOn: session.subtitleStyle.hideSDH, scope: scope) {
             session.updateSubtitleStyle { $0.hideSDH.toggle() }
         }
 
         if session.request.kind == .video {
             if session.subtitleOffersLoading {
-                HStack(spacing: 16) {
-                    ProgressView()
-                    PlayerPanelNote(text: "Searching for more subtitles…")
-                }
-                .padding(.top, 12)
+                PlayerPanelLoading(text: "Searching for more subtitles…")
+                    .padding(.top, 12)
             } else if session.subtitleOffers.isEmpty {
                 PlayerPanelNote(text: "No subtitles were found online for this title.")
             }
-            LazyVStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: PlayerLayout.rowSpacing) {
                 ForEach(groups, id: \.language) { group in
                     PlayerPanelHeader(title: group.language)
                     ForEach(Array(group.offers.enumerated()), id: \.element.url) { index, offer in
@@ -158,7 +155,7 @@ struct PlayerEpisodesPanel: View {
                         Chip(title: number == 0 ? "Specials" : "Season \(number)", selected: number == shown) { season = number }
                     }
                 }
-                .padding(.vertical, 12).padding(.horizontal, 4)
+                .padding(.vertical, 12).padding(.horizontal, Studio.on ? 24 : 4)
             }
             .scrollClipDisabled()
         }
@@ -170,10 +167,32 @@ struct PlayerEpisodesPanel: View {
                                    busy: session.busyChoiceID == episode.id)
             }
             .buttonStyle(ListRowButtonStyle(selected: isCurrent))
-            .prefersDefaultFocus(isCurrent, in: scope)
+            .opensFocused(isCurrent, in: scope)
             .disabled(!episode.isReleased)
         }
     }
+}
+
+/// The chapters of an audiobook or podcast.
+struct PlayerChaptersPanel: View {
+    let session: PlayerSession
+    let scope: Namespace.ID
+
+    var body: some View {
+        // Read once: the list shouldn't be rebuilt with every second that passes.
+        let current = session.request.chapter(at: session.state.position)?.id
+        ForEach(session.request.chapters) { chapter in
+            Button { session.seek(to: chapter.start + 0.05) } label: {
+                ListRowLabel(title: chapter.title, value: PlayerTimeFormat.clock(chapter.start), checked: chapter.id == current)
+            }
+            .buttonStyle(ListRowButtonStyle(selected: chapter.id == current))
+            .opensFocused(chapter.id == current, in: scope)
+        }
+    }
+}
+
+extension PlaybackRequest {
+    func chapter(at position: Double) -> PlaybackChapter? { chapters.last { $0.start <= position + 0.5 } ?? chapters.first }
 }
 
 private struct PlayerEpisodeLabel: View {
@@ -185,6 +204,34 @@ private struct PlayerEpisodeLabel: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        let quiet = focused ? theme.canvas.opacity(0.7) : theme.inkMuted
+        return HStack(spacing: 22) {
+            RemoteImage(url: episode.thumbnail, maxPixel: 480) { ArtPlaceholder(symbol: "play.rectangle") }
+                .frame(width: 208, height: 117)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay { StudioCardMarks(watched: watched) }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(isCurrent ? "\(episode.code) · Now playing" : episode.code).font(.studio(20, .medium))
+                    .foregroundStyle(isCurrent && !focused ? theme.ink : quiet)
+                Text(episode.title.isEmpty ? "Episode \(episode.number)" : episode.title)
+                    .font(.studio(Studio.labelSize, .medium)).lineLimit(2)
+                if !episode.isReleased {
+                    Text("Not yet released").font(.studio(20)).foregroundStyle(quiet)
+                } else if let minutes = episode.runtimeMinutes, minutes > 0 {
+                    Text("\(minutes) min").font(.studio(20)).foregroundStyle(quiet)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            if busy { PlayerRowSpinner() }
+        }
+    }
+
+    private var classic: some View {
         HStack(spacing: 22) {
             RemoteImage(url: episode.thumbnail, maxPixel: 480) { ArtPlaceholder(symbol: "play.rectangle") }
                 .frame(width: 208, height: 117)

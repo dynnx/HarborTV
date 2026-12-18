@@ -26,7 +26,7 @@ struct BrowseAwardsHubView: View {
                 RoomTitle(title: "Awards", subtitle: "Every winner on record, by year and category.")
                 switch bodies {
                 case .idle, .loading:
-                    LoadingView(caption: "Loading award history").frame(height: 500)
+                    if Studio.on { BrowseTileSkeletons() } else { LoadingView(caption: "Loading award history").frame(height: 500) }
                 case .failed(let message):
                     StatusView(symbol: "exclamationmark.triangle", title: "Couldn't load the awards", message: message, actionTitle: "Try again") {
                         Task { await load() }
@@ -35,7 +35,7 @@ struct BrowseAwardsHubView: View {
                     let columns = [GridItem(.adaptive(minimum: 400, maximum: 400), spacing: Metrics.cardSpacing, alignment: .top)]
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 44) {
                         ForEach(bodies) { info in
-                            TileCard(title: info.title, subtitle: "\(info.tagline) · since \(info.founded)", symbol: "trophy.fill",
+                            TileCard(title: info.title, subtitle: Studio.on && info.tagline.contains("since") ? info.tagline : "\(info.tagline) · since \(info.founded)", symbol: "trophy.fill",
                                      size: CGSize(width: 400, height: 225)) { navigate(BrowseRoutes.award(info.type)) }
                         }
                     }
@@ -150,7 +150,7 @@ struct BrowseAwardCategoryRow: View {
         let entries = all.compactMap { nominee in nominee.item.map { Entry(nominee: nominee, item: $0) } }
         let textOnly = all.filter { $0.item == nil }
         if entries.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Studio.on ? 14 : 10) {
                 RowHeader(title: result.category.name)
                 Text(names(textOnly)).font(.harborBody).foregroundStyle(theme.inkMuted).padding(.horizontal, Metrics.gutter)
             }

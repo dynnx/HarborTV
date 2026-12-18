@@ -117,14 +117,13 @@ private struct SettingsTrackerConnectLayout<Extra: View>: View {
         ScrollView {
             HStack(alignment: .top, spacing: 70) {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text(title).font(.harborTitle).foregroundStyle(theme.ink)
-                    Text(blurb).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
-                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                        HStack(alignment: .firstTextBaseline, spacing: 14) {
-                            Text("\(index + 1)").font(.harborLabel).foregroundStyle(theme.accent).frame(width: 30, alignment: .leading)
-                            Text(step).font(.harborLabel).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
-                        }
+                    if Studio.on {
+                        SettingsTitle(title, subtitle: blurb)
+                    } else {
+                        Text(title).font(.harborTitle).foregroundStyle(theme.ink)
+                        Text(blurb).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                     }
+                    SettingsSteps(steps: steps, font: .harborLabel, numberWidth: 30, color: theme.ink)
                     SettingsField(label: fieldLabel, text: $text, secure: true)
                         .padding(.top, 8)
                     HStack(spacing: 20) {
@@ -148,9 +147,10 @@ private struct SettingsTrackerConnectLayout<Extra: View>: View {
                         Text(address).font(.harborCaption).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
                     Text("Scan with a phone camera. The text to enter is long: when the keyboard opens here, your iPhone or iPad offers to type for the Apple TV, and you can paste there.")
-                        .font(.harborCaption).foregroundStyle(theme.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                        .font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle).fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(width: 520, alignment: .leading)
+                .frame(width: Studio.on ? 480 : 520, alignment: .leading)
+                .settingsPanel()
             }
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, 40)

@@ -30,12 +30,15 @@ struct LivePlaylistFormView: View {
 
     var body: some View {
         ScrollView {
-            HStack(alignment: .top, spacing: 60) {
-                form.frame(maxWidth: 980, alignment: .leading)
-                if editing == nil, let panel = LiveSetupHooks.phonePanel {
-                    panel().frame(maxWidth: 560)
+            VStack(alignment: .leading, spacing: 30) {
+                if headIsAbove { head }
+                HStack(alignment: .top, spacing: 60) {
+                    form.frame(maxWidth: 980, alignment: .leading)
+                    if editing == nil, let panel = LiveSetupHooks.phonePanel {
+                        panel().frame(maxWidth: Studio.on ? 700 : 560)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
             }
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, 50)
@@ -44,23 +47,34 @@ struct LivePlaylistFormView: View {
         .onAppear(perform: load)
     }
 
-    private var form: some View {
-        VStack(alignment: .leading, spacing: 30) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(editing == nil ? "Add a playlist" : "Edit playlist").font(.harborTitle).foregroundStyle(theme.ink)
-                Text(Self.kinds.first { $0.kind == kind }?.blurb ?? "").font(.harborBody).foregroundStyle(theme.inkMuted)
-            }
-            if editing == nil {
-                HStack(spacing: 16) {
-                    ForEach(Self.kinds, id: \.kind) { entry in
-                        Chip(title: entry.title, symbol: entry.symbol, selected: kind == entry.kind) {
-                            kind = entry.kind
-                            problem = nil
-                        }
+    /// Beside a menu that stays open the fields are too narrow for the three tabs.
+    private var headIsAbove: Bool { Studio.on && StudioMenu.isPinned }
+
+    @ViewBuilder
+    private var head: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(editing == nil ? "Add a playlist" : "Edit playlist").font(.harborTitle).foregroundStyle(theme.ink)
+            Text(Self.kinds.first { $0.kind == kind }?.blurb ?? "").font(.harborBody).foregroundStyle(theme.inkMuted)
+        }
+        if editing == nil, Studio.on {
+            StudioSegments(options: Self.kinds.map { ($0.kind, $0.title) },
+                           selection: Binding(get: { kind }, set: { kind = $0; problem = nil }))
+        } else if editing == nil {
+            HStack(spacing: 16) {
+                ForEach(Self.kinds, id: \.kind) { entry in
+                    Chip(title: entry.title, symbol: entry.symbol, selected: kind == entry.kind) {
+                        kind = entry.kind
+                        problem = nil
                     }
                 }
-                .focusSection()
             }
+            .focusSection()
+        }
+    }
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            if !headIsAbove { head }
             VStack(alignment: .leading, spacing: 22) {
                 field("Name", text: $name, prompt: "My provider", field: .name)
                 switch kind {
@@ -93,7 +107,7 @@ struct LivePlaylistFormView: View {
             }
             .focusSection()
             Text("Harbor does not provide channels. Addresses and sign-in details stay on this Apple TV.")
-                .font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                .font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
         }
     }
 

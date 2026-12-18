@@ -1,14 +1,13 @@
 import SwiftUI
 
-// Christmas and Halloween. From 1 December to 6 January snow falls, a sleigh flies past now and then and Home counts
-// down to Christmas; in October Home opens the Spooktober page. Each part has its own switch under Appearance, and
+// Christmas and Halloween. From 1 December to 6 January snow falls and Home counts down to
+// Christmas; in October Home opens the Spooktober page. Each part has its own switch under Appearance, and
 // nothing of it shows over the player, Live TV or the manga reader.
 
 extension SettingKey where Value == Bool {
     /// Christmas colours over the viewer's own theme. Off until chosen.
     static let festiveTheme = SettingKey("festive.theme", default: false)
     static let festiveSnow = SettingKey("festive.snow", default: true)
-    static let festiveSleigh = SettingKey("festive.sleigh", default: true)
     /// The countdown and the Christmas films on Home.
     static let festiveHome = SettingKey("festive.home", default: true)
     static let spooktoberHome = SettingKey("festive.spooktober", default: true)
@@ -42,7 +41,6 @@ enum Festive {
 
     static var themeOn: Bool { isSeason && AppSettings.shared[.festiveTheme] }
     static var snowOn: Bool { isSeason && AppSettings.shared[.festiveSnow] }
-    static var sleighOn: Bool { isSeason && AppSettings.shared[.festiveSleigh] }
     /// Kid profiles get the family shelves of Christmas, and no Spooktober.
     static var homeOn: Bool { isSeason && AppSettings.shared[.festiveHome] }
     static var spooktoberOn: Bool { isSpooktober && !ParentalGate.isActive && AppSettings.shared[.spooktoberHome] }

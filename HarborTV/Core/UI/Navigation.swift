@@ -51,6 +51,16 @@ extension Route {
     static func grid(_ spec: GridSpec) -> Route { Route(id: "grid:\(spec.id)") { MediaGridScreen(spec: spec) } }
 }
 
+extension Route {
+    /// The same screen, with `\.navigate` bound to the stack that pushed it.
+    fileprivate func pushed(by navigator: Navigator) -> Route {
+        let build = self.build
+        return Route(id: id) { [weak navigator] in
+            build().environment(\.navigate, NavigateAction { navigator?.push($0) })
+        }
+    }
+}
+
 private struct MissingDestination: View {
     let name: String
     @Environment(\.theme) private var theme
@@ -67,7 +77,7 @@ final class Navigator {
     var path: [Route] = []
     func push(_ route: Route) {
         if path.last == route { return }
-        path.append(route)
+        path.append(route.pushed(by: self))
     }
     func pop() { if !path.isEmpty { path.removeLast() } }
     func popToRoot() { path.removeAll() }
@@ -97,15 +107,19 @@ struct RoomStack<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        NavigationStack(path: $navigator.path) {
+        // Not `$navigator.path`: in the sidebar TabView that binding can write a Back pop into another room's navigator,
+        // leaving this one's path a screen too long. A binding on this room's own navigator object cannot.
+        let navigator = navigator
+        NavigationStack(path: Binding(get: { navigator.path }, set: { navigator.path = $0 })) {
             content()
                 .roomEdges()
                 .background(theme.background)
                 .navigationDestination(for: Route.self) { route in
+                    // Every room registers this destination and SwiftUI may run another room's copy of this closure,
+                    // so the screen's `\.navigate` comes with the route (`Navigator.push`), not from a capture here.
                     route.build()
                         .roomEdges()
                         .background(theme.background)
-                        .environment(\.navigate, NavigateAction { navigator.push($0) })
                 }
         }
         .environment(\.navigate, NavigateAction { navigator.push($0) })
@@ -116,7 +130,8 @@ struct RoomStack<Content: View>: View {
 
 /// The rooms in the sidebar.
 enum RoomID: String, CaseIterable, Identifiable, Codable {
-    case search, home, discover, movies, shows, anime, live, sports, manga, kids, calendar, library, collections, addons, settings
+    // Sidebar order, same as the other apps: Home, Anime, Manga (Kids); Watch; More; Library; Explore; then Addons, Settings.
+    case search, home, anime, manga, kids, movies, shows, sports, live, videos, books, library, collections, calendar, discover, addons, settings
 
     var id: String { rawValue }
     var title: String {
@@ -129,7 +144,9 @@ enum RoomID: String, CaseIterable, Identifiable, Codable {
         case .anime: return "Anime"
         case .live: return "Live TV"
         case .sports: return "Sports"
+        case .videos: return "Video sites"
         case .manga: return "Manga"
+        case .books: return "Books"
         case .kids: return "Kids"
         case .calendar: return "Calendar"
         case .library: return "My Library"
@@ -148,7 +165,9 @@ enum RoomID: String, CaseIterable, Identifiable, Codable {
         case .anime: return "sparkles.tv.fill"
         case .live: return "dot.radiowaves.left.and.right"
         case .sports: return "sportscourt.fill"
+        case .videos: return "play.rectangle.on.rectangle.fill"
         case .manga: return "book.pages.fill"
+        case .books: return "books.vertical.fill"
         case .kids: return "figure.and.child.holdinghands"
         case .calendar: return "calendar"
         case .library: return "books.vertical.fill"

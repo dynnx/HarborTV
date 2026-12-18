@@ -5,7 +5,7 @@ struct SettingsLanguagesSection: View {
     private var settings: AppSettings { .shared }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             SettingsHeading("Titles and descriptions")
             SettingsLinkRow(symbol: "character.book.closed", title: "Metadata language",
                             detail: "Titles, synopses and artwork text from TMDB", value: SettingsLocaleData.languageName(settings[.metadataLanguage])) {
@@ -72,7 +72,7 @@ struct SettingsSubtitlesSection: View {
     private var settings: AppSettings { .shared }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             SettingsHeading("Languages")
             SettingsLinkRow(symbol: "captions.bubble", title: "Subtitle languages",
                             detail: "The order subtitles are searched and offered in",

@@ -854,17 +854,27 @@ final class SportsEsportsStore {
     }
     func results(for club: SportsEsportsClub) -> [SportsEsportsMatch] { matches(club.title).filter { $0.state == .recent && $0.involves(club) }.sorted { $0.start > $1.start } }
 
-    /// Teams to offer: the best ranked of each shown game, taking turns.
+    /// Well-known teams for the games without a ranking Harbor can read. Between seasons their schedules are empty too.
+    private static let known: [SportsEsportsTitle: [String]] = [
+        .rocketleague: ["Karmine Corp", "Team Vitality", "Team Falcons", "NRG", "Dignitas", "FURIA", "Spacestation Gaming", "Gen.G", "Shopify Rebellion", "Twisted Minds", "Ninjas in Pyjamas", "FaZe Clan", "Team Heretics", "Manchester City Esports", "MIBR", "PWR", "Wolves Esports", "All Gamers Global"],
+        .r6: ["FaZe Clan", "Team Secret", "G2 Esports", "Team Falcons", "FURIA", "Ninjas in Pyjamas", "Spacestation Gaming", "Shopify Rebellion", "DarkZero", "M80", "Wildcard", "Virtus.pro"],
+        .overwatch: ["T1", "ZETA DIVISION", "Crazy Raccoon", "Dallas Fuel", "Team Falcons", "Team Liquid", "Spacestation Gaming", "Twisted Minds", "Virtus.pro", "Team Peps", "Disguised", "Weibo Gaming", "JD Gaming", "All Gamers", "Milk Tea"],
+        .cod: ["OpTic Texas", "Los Angeles Thieves", "FaZe Vegas", "Toronto KOI", "Boston Breach", "Carolina Royal Ravens", "Cloud9 New York", "G2 Minnesota", "Miami Heretics", "Paris Gentle Mates", "Riyadh Falcons", "Vancouver Surge"],
+    ]
+    private func known(_ title: SportsEsportsTitle) -> [SportsEsportsClub] { (Self.known[title] ?? []).map { filled(SportsEsportsClub(title: title, name: $0)) } }
+
+    /// Teams to offer: the best ranked of each shown game, or its well-known ones, taking turns.
     func suggestions(_ titles: [SportsEsportsTitle]) -> [SportsEsportsClub] {
-        (0..<12).flatMap { i in titles.compactMap { title in rankings[title].flatMap { i < $0.rows.count ? filled($0.rows[i].club) : nil } } }
+        let lists = titles.map { title in (rankings[title]?.rows.prefix(12).map { filled($0.club) }) ?? Array(known(title).prefix(12)) }
+        return (0..<12).flatMap { i in lists.compactMap { i < $0.count ? $0[i] : nil } }
     }
 
-    /// Every team that can be followed in a game: the ranking first, then teams on the schedule it leaves out.
+    /// Every team that can be followed in a game: the ranking first, then teams on the schedule it leaves out, then well-known ones.
     func clubs(_ title: SportsEsportsTitle) -> [SportsEsportsClub] {
         var seen = Set<String>()
         let ranked = (rankings[title]?.rows ?? []).map { filled($0.club) }
         let playing = matches(title).flatMap { match in match.teams.filter(\.isDecided).map { $0.club(title, region: title.isRiot ? match.eventName : "") } }
-        return (ranked + playing.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }).filter { seen.insert($0.id).inserted }
+        return (ranked + playing.sorted { $0.name.localizedCompare($1.name) == .orderedAscending } + known(title)).filter { seen.insert($0.id).inserted }
     }
 
     /// One day of the schedule. Matches whose teams aren't known yet are counted by event instead of listed.

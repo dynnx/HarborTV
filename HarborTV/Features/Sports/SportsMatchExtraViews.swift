@@ -43,25 +43,29 @@ struct SportsPlaysSection: View {
         // Basketball scores on most trips; only its big swings would be "key", so it starts on everything.
         let kept = everything || game.group == "basketball" ? source : source.filter(\.isKey)
         let rows = game.state == .post && !everything ? kept : kept.reversed()
-        LazyVStack(alignment: .leading, spacing: 10) {
+        LazyVStack(alignment: .leading, spacing: SportsLook.rowGap(10)) {
             if game.group != "basketball" {
-                HStack(spacing: 14) {
-                    Chip(title: "Key moments", selected: !everything) { everything = false }
-                    Chip(title: "Every play", selected: everything) { everything = true }
+                if Studio.on {
+                    StudioSegments(options: [(false, "Key moments"), (true, "Every play")], selection: $everything).padding(.bottom, 12)
+                } else {
+                    HStack(spacing: 14) {
+                        Chip(title: "Key moments", selected: !everything) { everything = false }
+                        Chip(title: "Every play", selected: everything) { everything = true }
+                    }
+                    .padding(.bottom, 12).focusSection()
                 }
-                .padding(.bottom, 12).focusSection()
             }
             if rows.isEmpty { Text("No key moments yet.").font(.harborLabel).foregroundStyle(theme.inkMuted) }
             ForEach(rows) { p in
                 SportsFocusBlock {
                     HStack(alignment: .firstTextBaseline, spacing: 18) {
-                        Text(p.time).font(.harborCaption).monospacedDigit().foregroundStyle(theme.inkSubtle).frame(width: 150, alignment: .leading)
+                        Text(p.time).font(.harborCaption).monospacedDigit().foregroundStyle(theme.sportsQuiet).frame(width: 150, alignment: .leading)
                         Image(systemName: game.group == "hockey" && p.kind == .goal ? "hockey.puck.fill" : game.group == "football" && p.isScoring ? "football.fill" : p.symbol)
                             .font(.system(size: p.kind == .other ? 12 : 24))
                             .foregroundStyle(p.kind == .yellowCard ? Color.yellow : p.kind == .redCard ? Color.red : style.color(p.side)).frame(width: 36)
                         Text(p.text).font(.harborLabel).fontWeight(p.isScoring ? .semibold : .regular).foregroundStyle(p.isScoring ? theme.ink : theme.inkMuted).lineLimit(3)
                         Spacer(minLength: 8)
-                        if p.isScoring, let h = p.homeScore, let a = p.awayScore { Text("\(h)–\(a)").font(.harborLabel).fontWeight(.bold).monospacedDigit().foregroundStyle(theme.ink) }
+                        if p.isScoring, let h = p.homeScore, let a = p.awayScore { Text("\(h)–\(a)").font(.harborLabel).fontWeight(.sportsBold).monospacedDigit().foregroundStyle(theme.ink) }
                     }
                 }
             }
@@ -88,7 +92,7 @@ struct SportsMeetingsSection: View {
                             if m.draws > 0 { tally(m.draws, m.draws == 1 ? "Draw" : "Draws", theme.inkMuted) }
                             tally(m.awayWins, game.away.shortName, theme.sportsStyle(game).color(.away))
                         }
-                        HStack { Text("\(m.homeScored)"); Spacer(); Text(SportsLeagueCatalog.scoreMetric(game.group)).foregroundStyle(theme.inkSubtle); Spacer(); Text("\(m.awayScored)") }
+                        HStack { Text("\(m.homeScored)"); Spacer(); Text(SportsLeagueCatalog.scoreMetric(game.group)).foregroundStyle(theme.sportsQuiet); Spacer(); Text("\(m.awayScored)") }
                             .font(.harborLabel).monospacedDigit().foregroundStyle(theme.ink)
                     }
                     .padding(.vertical, 10)
@@ -111,7 +115,7 @@ struct SportsMeetingsSection: View {
 
     private func tally(_ value: Int, _ name: String, _ color: Color) -> some View {
         VStack(spacing: 4) {
-            Text("\(value)").font(.system(size: 64, weight: .heavy)).monospacedDigit().foregroundStyle(theme.ink)
+            Text("\(value)").font(.system(size: 64, weight: .sportsHeavy)).monospacedDigit().foregroundStyle(theme.ink)
             Label { Text(name) } icon: { Circle().fill(color).frame(width: 14, height: 14) }.font(.harborCaption).foregroundStyle(theme.inkMuted)
         }
         .frame(maxWidth: .infinity)
@@ -190,13 +194,13 @@ struct SportsTeamMore: View {
                     HStack(spacing: 14) { ForEach(groups) { g in Chip(title: g.name, selected: g.id == group.id) { open = g.id } } }.padding(.horizontal, Metrics.gutter).padding(.vertical, 14)
                 }
                 .scrollClipDisabled().focusSection()
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 2), spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 2), spacing: SportsLook.rowGap(10)) {
                     ForEach(group.rows) { row in
                         SportsFocusBlock {
                             HStack {
                                 Text(row.label).foregroundStyle(theme.inkMuted).lineLimit(1)
                                 Spacer(minLength: 12)
-                                if !row.rank.isEmpty { Text(row.rank).font(.harborTiny).foregroundStyle(theme.accent) }
+                                if !row.rank.isEmpty { Text(row.rank).font(.harborTiny).foregroundStyle(theme.sportsTag) }
                                 Text(row.value).fontWeight(.semibold).monospacedDigit().foregroundStyle(theme.ink)
                             }
                             .font(.harborCaption)
@@ -219,7 +223,7 @@ struct SportsTeamMore: View {
                     ForEach(Array(facts.about.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.enumerated()), id: \.offset) { _, text in
                         SportsFocusBlock { Text(text).font(.harborCaption).foregroundStyle(theme.inkMuted) }
                     }
-                    if !facts.about.isEmpty { Text("From TheSportsDB, written by its readers.").font(.harborTiny).foregroundStyle(theme.inkSubtle).frame(maxWidth: .infinity, alignment: .leading) }
+                    if !facts.about.isEmpty { Text("From TheSportsDB, written by its readers.").font(.harborTiny).foregroundStyle(theme.sportsQuiet).frame(maxWidth: .infinity, alignment: .leading) }
                 }
                 .padding(.horizontal, Metrics.gutter).focusSection()
             }

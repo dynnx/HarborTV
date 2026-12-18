@@ -8,6 +8,8 @@ struct TitleDetailView: View {
     @State private var afterDismiss: (() -> Void)?
     @State private var playWhenReady = false
     @State private var playbackFailure: String?
+    /// The chosen tab in Studio; nil means the first one there is.
+    @State private var tab: TitleDetailTab?
 
     @Environment(\.navigate) private var navigate
     @Environment(\.theme) private var theme
@@ -21,13 +23,17 @@ struct TitleDetailView: View {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 TitleDetailHero(model: model, playPending: playWhenReady, onPlay: play, present: { sheet = $0 })
                 if let note = model.note { TitleDetailNoteRow(note: note) }
-                if model.isEpisodic {
-                    TitleDetailEpisodesSection(model: model, onPlay: play(episode:), present: { sheet = $0 })
-                }
-                if let detail = model.detail {
-                    rows(detail)
+                if Studio.on {
+                    studioTabs
                 } else {
-                    RowSkeleton(title: "Cast")
+                    if model.isEpisodic {
+                        TitleDetailEpisodesSection(model: model, onPlay: play(episode:), present: { sheet = $0 })
+                    }
+                    if let detail = model.detail {
+                        rows(detail)
+                    } else {
+                        RowSkeleton(title: "Cast")
+                    }
                 }
             }
             .padding(.bottom, 90)
@@ -53,24 +59,98 @@ struct TitleDetailView: View {
         }
     }
 
+    // MARK: Studio
+
+    @ViewBuilder
+    private var studioTabs: some View {
+        let shown = TitleDetailTab.allCases.filter(hasContent)
+        if let current = tab.flatMap({ shown.contains($0) ? $0 : nil }) ?? shown.first {
+            StudioTabs(options: shown.map { ($0, $0.title) }, selection: Binding(get: { current }, set: { tab = $0 }))
+            pane(current)
+        } else if model.isLoading {
+            StudioRowSkeleton(title: nil, size: Metrics.posterSize, showsTitles: false)
+        }
+    }
+
+    private func hasContent(_ tab: TitleDetailTab) -> Bool {
+        if tab == .episodes { return model.isEpisodic }
+        guard let detail = model.detail else { return false }
+        switch tab {
+        case .episodes: return true
+        case .details: return hasButtons || !providers(detail).isEmpty || !model.serverCopies.isEmpty || !facts(detail).isEmpty
+        case .cast: return !detail.cast.isEmpty || !TitleDetailPeopleRow.crew(of: detail).isEmpty
+        case .extras:
+            return !(detail.trailers.isEmpty && detail.extraVideos.isEmpty && detail.gallery.backdrops.isEmpty
+                && detail.gallery.posters.isEmpty && detail.gallery.logos.isEmpty)
+        case .related:
+            return !model.recommendations.isEmpty || !model.similar.isEmpty || (detail.collection != nil && !model.collectionParts.isEmpty)
+        }
+    }
+
+    @ViewBuilder
+    private func pane(_ tab: TitleDetailTab) -> some View {
+        if tab == .episodes {
+            TitleDetailEpisodesSection(model: model, onPlay: play(episode:), present: { sheet = $0 })
+        } else if let detail = model.detail {
+            switch tab {
+            case .episodes: EmptyView()
+            case .details:
+                buttonRow
+                sourceRows(detail)
+                factsRow(detail)
+            case .cast: peopleRows(detail)
+            case .extras:
+                videosRow(detail)
+                galleryRows(detail)
+            case .related: relatedRows(detail)
+            }
+        }
+    }
+
+    private var hasReviews: Bool { model.item.imdbID != nil && !ParentalGate.isActive }
+    private var hasGuide: Bool { model.item.imdbID?.hasPrefix("tt") == true }
+    private var hasGrid: Bool { model.ratedEpisodeCount > 3 }
+    private var hasButtons: Bool { hasReviews || hasGrid || hasGuide }
+
+    private func providers(_ detail: TitleDetail) -> [TMDBWatchProvider] {
+        detail.watchProviders.filter { $0.link != nil || StreamingServiceCatalog.service(forProviderID: $0.id) != nil }
+    }
+
+    private func facts(_ detail: TitleDetail) -> [DetailFactRow] {
+        DetailFacts.rows(for: detail, seasons: model.seasons.filter { !$0.isSpecials }.count)
+    }
+
     // MARK: Rows
 
     @ViewBuilder
     private func rows(_ detail: TitleDetail) -> some View {
-        let guide = model.item.imdbID?.hasPrefix("tt") == true
-        let reviews = model.item.imdbID != nil && !ParentalGate.isActive, grid = model.ratedEpisodeCount > 3
-        if reviews || grid || guide {
+        buttonRow
+        sourceRows(detail)
+        peopleRows(detail)
+        videosRow(detail)
+        relatedRows(detail)
+        factsRow(detail)
+        galleryRows(detail)
+    }
+
+    @ViewBuilder
+    private var buttonRow: some View {
+        if hasButtons {
             HStack(spacing: 18) {
-                if grid { Button { sheet = .ratingGrid } label: { Label("Episode ratings", systemImage: "square.grid.3x3.fill") } }
-                if reviews { Button { sheet = .reviews } label: { Label("Reviews", systemImage: "text.quote") } }
-                if guide { Button { sheet = .parentsGuide } label: { Label("Parents' guide", systemImage: "figure.and.child.holdinghands") } }
+                if hasGrid { Button { sheet = .ratingGrid } label: { Label("Episode ratings", systemImage: "square.grid.3x3.fill") } }
+                if hasReviews { Button { sheet = .reviews } label: { Label("Reviews", systemImage: "text.quote") } }
+                if hasGuide { Button { sheet = .parentsGuide } label: { Label("Parents' guide", systemImage: "figure.and.child.holdinghands") } }
             }
             .buttonStyle(HarborButtonStyle(.secondary))
             .padding(.horizontal, Metrics.gutter)
             .frame(maxWidth: .infinity, alignment: .leading)
             .focusSection()
         }
-        let providers = detail.watchProviders.filter { $0.link != nil || StreamingServiceCatalog.service(forProviderID: $0.id) != nil }
+    }
+
+    @ViewBuilder
+    private func sourceRows(_ detail: TitleDetail) -> some View {
+        let providers = providers(detail)
         if !providers.isEmpty {
             TitleDetailWatchOnRow(title: model.item.title, providers: providers, present: { sheet = $0 })
         }
@@ -79,19 +159,48 @@ struct TitleDetailView: View {
                 play(copy, episode: model.serverCopiesEpisode)
             }
         }
+    }
+
+    @ViewBuilder
+    private func peopleRows(_ detail: TitleDetail) -> some View {
         let cast = TitleDetailPeopleRow.unique(detail.cast)
-        if !cast.isEmpty { TitleDetailPeopleRow(title: "Cast", people: cast) }
+        // In Studio the tab above already says "Cast".
+        if !cast.isEmpty { TitleDetailPeopleRow(title: Studio.on ? nil : "Cast", people: cast) }
         let crew = TitleDetailPeopleRow.crew(of: detail)
         if !crew.isEmpty { TitleDetailPeopleRow(title: "Crew", people: crew) }
+    }
+
+    @ViewBuilder
+    private func videosRow(_ detail: TitleDetail) -> some View {
         let videos = detail.trailers + detail.extraVideos
         if !videos.isEmpty { TitleDetailVideosRow(videos: Array(videos.prefix(24)), present: { sheet = $0 }) }
+    }
+
+    @ViewBuilder
+    private func relatedRows(_ detail: TitleDetail) -> some View {
         if let collection = detail.collection, !model.collectionParts.isEmpty {
             TitleDetailCollectionRow(collection: collection, parts: model.collectionParts, currentID: model.item.id)
         }
-        if !model.recommendations.isEmpty { MediaRow(title: "More like this", items: model.recommendations) }
+        if !model.recommendations.isEmpty {
+            if Studio.on {
+                CardRow(title: nil, items: Array(model.recommendations.enumerated()), id: \.offset) { entry in
+                    PosterCard(item: entry.element) { navigate(.detail(entry.element)) }
+                }
+            } else {
+                MediaRow(title: "More like this", items: model.recommendations)
+            }
+        }
         if !model.similar.isEmpty { MediaRow(title: "You might also like", items: model.similar) }
-        let facts = DetailFacts.rows(for: detail, seasons: model.seasons.filter { !$0.isSpecials }.count)
+    }
+
+    @ViewBuilder
+    private func factsRow(_ detail: TitleDetail) -> some View {
+        let facts = facts(detail)
         if !facts.isEmpty { TitleDetailFactsTile(rows: facts) { sheet = .facts } }
+    }
+
+    @ViewBuilder
+    private func galleryRows(_ detail: TitleDetail) -> some View {
         if !detail.gallery.backdrops.isEmpty {
             TitleDetailGalleryRow(title: "Backdrops", urls: detail.gallery.backdrops, shape: .wide, present: { sheet = $0 })
         }
@@ -173,6 +282,21 @@ struct TitleDetailView: View {
             } catch {
                 playbackFailure = error.localizedDescription
             }
+        }
+    }
+}
+
+/// The tabs under the hero in Studio. A tab without content is left out.
+enum TitleDetailTab: CaseIterable, Hashable {
+    case episodes, details, cast, extras, related
+
+    var title: String {
+        switch self {
+        case .episodes: return "Episodes"
+        case .details: return "Details"
+        case .cast: return "Cast"
+        case .extras: return "Extras"
+        case .related: return "More like this"
         }
     }
 }

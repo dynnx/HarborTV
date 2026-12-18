@@ -190,7 +190,7 @@ struct BrowseFilterPageView: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                             if let kind = filter.kind {
-                                BrowseChipBar(options: [(TMDBKind.movie, "Movies"), (TMDBKind.tv, "Shows")], selection: kind) { filter = filter.with($0) }
+                                BrowseChipBar(options: [(TMDBKind.movie, "Movies"), (TMDBKind.tv, "Shows")], selection: kind, segmented: true) { filter = filter.with($0) }
                             }
                             if !BrowseTMDB.hasKey { BrowseKeyNotice() }
                             BrowseRailsList(model: model, onFocus: { focused.set($0) })
@@ -229,8 +229,12 @@ struct BrowsePageHeader: View {
                 AmbientHeader(focused: focused, eyebrow: "\(eyebrow) · \(title)", height: height)
             } else {
                 HeroBackdrop(url: fallback?.backdrop, height: height)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(eyebrow.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+                VStack(alignment: .leading, spacing: Studio.on ? 14 : 10) {
+                    if Studio.on {
+                        Text(eyebrow).font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.ink.opacity(0.88))
+                    } else {
+                        Text(eyebrow.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+                    }
                     Text(title).font(.harborHero).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.5)
                     if let subtitle { Text(subtitle).font(.harborBody).foregroundStyle(theme.inkMuted).lineLimit(3).frame(maxWidth: 1100, alignment: .leading) }
                 }
@@ -239,7 +243,7 @@ struct BrowsePageHeader: View {
             }
         }
         .frame(height: height)
-        .clipped()
+        .browseHeaderClip()
     }
 }
 
@@ -247,9 +251,21 @@ struct BrowsePageHeader: View {
 struct BrowseChipBar<Option: Hashable>: View {
     let options: [(Option, String)]
     let selection: Option
+    /// Studio draws a switch between a few kinds (Movies, Shows) as one segmented pill.
+    var segmented = false
     let select: (Option) -> Void
 
     var body: some View {
+        if Studio.on, segmented {
+            StudioSegments(options: options, selection: Binding(get: { selection }, set: { select($0) }))
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.vertical, 16)
+        } else {
+            chips
+        }
+    }
+
+    private var chips: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 16) {
                 ForEach(options, id: \.0) { option, label in

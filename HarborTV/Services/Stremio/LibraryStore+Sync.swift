@@ -61,6 +61,9 @@ extension LibraryStore {
         if !mirror.dirty.isEmpty { schedulePush(after: 1.5) }
     }
 
+    /// Shows what Trakt and Simkl know now, after they were asked. Nothing is pushed or saved for it.
+    func applyTrackers() { changed() }
+
     /// The account's position replaces the device's when it was written later (another device played further).
     private func adoptResume(from record: StremioLibraryItem) -> Bool {
         let state = record.state

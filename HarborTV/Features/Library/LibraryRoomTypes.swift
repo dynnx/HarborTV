@@ -9,6 +9,8 @@ enum LibraryRoomSection: Hashable, Identifiable {
     case aniList
     case myAnimeList, letterboxd
     case traktWatchlist, traktHistory, traktRecommended
+    /// The person's own Trakt lists and the ones they like, one rail each.
+    case traktLists
     case simklWatchlist, simklWatching
     /// One connected media server, by connection id.
     case server(String)
@@ -26,6 +28,7 @@ enum LibraryRoomSection: Hashable, Identifiable {
         case .traktWatchlist: return "trakt-watchlist"
         case .traktHistory: return "trakt-history"
         case .traktRecommended: return "trakt-recommended"
+        case .traktLists: return "trakt-lists"
         case .simklWatchlist: return "simkl-watchlist"
         case .simklWatching: return "simkl-watching"
         case .server(let id): return "server:\(id)"
@@ -36,7 +39,7 @@ enum LibraryRoomSection: Hashable, Identifiable {
         switch self {
         case .continueWatching: return "play.circle"
         case .saved: return "bookmark"
-        case .lists: return "list.star"
+        case .lists, .traktLists: return "list.star"
         case .aniList, .myAnimeList: return "checklist"
         case .letterboxd: return "film.stack"
         case .history: return "clock.arrow.circlepath"
@@ -55,7 +58,7 @@ enum LibraryRoomSection: Hashable, Identifiable {
     var isGroupedByDay: Bool { self == .history || self == .traktHistory }
     var supportsFilter: Bool {
         switch self {
-        case .server, .aniList, .myAnimeList, .letterboxd: return false
+        case .server, .aniList, .myAnimeList, .letterboxd, .traktLists: return false
         default: return true
         }
     }

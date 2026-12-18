@@ -40,6 +40,16 @@ enum TogetherWire {
         "\(mediaId)|\(episode.map { String($0.season) } ?? "")|\(episode.map { String($0.episode) } ?? "")"
     }
 
+    /// Computers and Google TV write "tmdb:movie:603" and only know a title by that; here it is "tmdb:603".
+    /// Rooms use the computer's form.
+    static func localId(_ id: String) -> String {
+        id.replacingOccurrences(of: #"^tmdb:(?:movie|tv|series):(?=\d)"#, with: "tmdb:", options: .regularExpression)
+    }
+
+    static func roomId(_ id: String, series: Bool) -> String {
+        id.replacingOccurrences(of: #"^tmdb:(?=\d+$)"#, with: series ? "tmdb:tv:" : "tmdb:movie:", options: .regularExpression)
+    }
+
     static func double(_ value: Any?) -> Double? {
         guard let n = value as? NSNumber else { return nil }
         let d = n.doubleValue
@@ -176,7 +186,7 @@ struct TogetherSyncState: Equatable {
         guard let o = json as? TogetherJSON,
               let position = TogetherWire.double(o["positionSeconds"]),
               let playing = o["playing"] as? Bool else { return nil }
-        mediaId = o["mediaId"] as? String
+        mediaId = (o["mediaId"] as? String).map(TogetherWire.localId)
         mediaTitle = o["mediaTitle"] as? String
         episode = TogetherEpisode(json: o["episode"])
         posterUrl = o["posterUrl"] as? String
@@ -198,7 +208,7 @@ struct TogetherSyncState: Equatable {
 
     var json: TogetherJSON {
         var o: TogetherJSON = [
-            "mediaId": mediaId ?? NSNull(),
+            "mediaId": mediaId.map { TogetherWire.roomId($0, series: episode != nil) } ?? NSNull(),
             "mediaTitle": mediaTitle ?? NSNull(),
             "episode": episode?.json ?? NSNull(),
             "posterUrl": posterUrl ?? NSNull(),
@@ -273,7 +283,7 @@ struct TogetherPlayInvite: Equatable {
 
     init?(json: Any?) {
         guard let o = json as? TogetherJSON, let id = o["mediaId"] as? String, !id.isEmpty else { return nil }
-        mediaId = id
+        mediaId = TogetherWire.localId(id)
         episode = TogetherEpisode(json: o["episode"])
         mediaType = (o["mediaType"] as? String) ?? (episode == nil ? "movie" : "series")
         mediaTitle = (o["mediaTitle"] as? String) ?? "Watch Together"
@@ -286,7 +296,7 @@ struct TogetherPlayInvite: Equatable {
     }
 
     var json: TogetherJSON {
-        var o: TogetherJSON = ["mediaId": mediaId, "mediaType": mediaType, "mediaTitle": String(mediaTitle.prefix(300))]
+        var o: TogetherJSON = ["mediaId": TogetherWire.roomId(mediaId, series: mediaType == "series"), "mediaType": mediaType, "mediaTitle": String(mediaTitle.prefix(300))]
         if let releaseInfo { o["releaseInfo"] = releaseInfo }
         if let posterUrl, posterUrl.count <= 2000 { o["posterUrl"] = posterUrl }
         if let backgroundUrl, backgroundUrl.count <= 2000 { o["backgroundUrl"] = backgroundUrl }
@@ -322,7 +332,7 @@ struct TogetherSummonTarget: Equatable {
 
     init?(json: Any?) {
         guard let o = json as? TogetherJSON else { return nil }
-        mediaId = o["mediaId"] as? String
+        mediaId = (o["mediaId"] as? String).map(TogetherWire.localId)
         mediaType = o["mediaType"] as? String
         mediaTitle = o["mediaTitle"] as? String
         posterUrl = o["posterUrl"] as? String
@@ -335,7 +345,7 @@ struct TogetherSummonTarget: Equatable {
 
     var json: TogetherJSON {
         var o: TogetherJSON = [:]
-        if let mediaId { o["mediaId"] = mediaId }
+        if let mediaId { o["mediaId"] = TogetherWire.roomId(mediaId, series: mediaType == "series") }
         if let mediaType { o["mediaType"] = mediaType }
         if let mediaTitle { o["mediaTitle"] = mediaTitle }
         if let posterUrl { o["posterUrl"] = posterUrl }

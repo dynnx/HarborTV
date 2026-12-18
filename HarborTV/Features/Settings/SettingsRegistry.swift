@@ -106,6 +106,8 @@ enum SettingsCatalog {
     private static var builtIn: [SettingsSectionEntry] {
         let settings = AppSettings.shared
         return [
+            entry("harbor", "Harbor account", "person.badge.key.fill", 5,
+                  summary: { CloudSync.shared.account?.login ?? "Sign in with GitHub" }) { SettingsHarborAccountSection() },
             entry("account", "Stremio account", "person.crop.circle", 10,
                   summary: { StremioAccount.shared.email ?? "Signed out" }) { SettingsAccountSection() },
             entry("profiles", "Profiles", "person.2.fill", 20,
@@ -148,6 +150,8 @@ enum SettingsCatalog {
                     "Row order and what Home shows are arranged here once Home is part of this build."),
 
             entry("advanced", "Advanced", "wrench.and.screwdriver.fill", 410) { SettingsAdvancedSection() },
+            entry("updates", "Updates", "arrow.down.circle.fill", 415,
+                  summary: { "\(UpdateChecker.shared.channel.title) · \(UpdateChecker.shared.summary)" }) { SettingsUpdatesSection() },
             entry("about", "About", "info.circle.fill", 420, summary: { "Version \(SettingsAppInfo.version)" }) { SettingsAboutSection() },
         ]
     }
@@ -166,9 +170,8 @@ struct SettingsPendingSection: View {
 }
 
 enum SettingsAppInfo {
-    static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
-    }
+    /// The full version, beta suffix included ("1.3.0-beta.2"), from Info.plist `HarborVersion`.
+    static var version: String { HarborVersion.current.description }
     static var build: String {
         Bundle.main.object(forInfoDictionaryKey: kCFBundleVersionKey as String) as? String ?? "1"
     }

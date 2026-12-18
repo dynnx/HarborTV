@@ -91,7 +91,7 @@ final class BrowseSurpriseModel {
         Self.remember(next.item)
         ranOut = false
         if animated {
-            withAnimation(.easeInOut(duration: 0.35)) { current = next }
+            withAnimation(browseMotion(0.35)) { current = next }
         } else {
             current = next
         }
@@ -155,7 +155,7 @@ struct BrowseSurpriseView: View {
         await model.load()
         guard model.current != nil else { return }
         focus = .play
-        withAnimation(.spring(response: 0.6, dampingFraction: 0.82)) { revealed = true }
+        withAnimation(Studio.on ? .studio(0.4) : .spring(response: 0.6, dampingFraction: 0.82)) { revealed = true }
     }
 
     private func card(_ entry: BrowseQueuePool.Entry) -> some View {
@@ -174,7 +174,7 @@ struct BrowseSurpriseView: View {
                         .focused($focus, equals: .details)
                     Button { model.another() } label: {
                         HStack(spacing: 12) {
-                            if model.isBusy { ProgressView() } else { Image(systemName: "dice.fill") }
+                            if model.isBusy { ProgressView() } else { Image(systemName: Studio.on ? "dice" : "dice.fill") }
                             Text("Another one")
                         }
                     }
@@ -183,15 +183,42 @@ struct BrowseSurpriseView: View {
                 }
                 .focusSection()
                 if model.ranOut {
-                    Text("That was every fresh pick for now.").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                    Text("That was every fresh pick for now.").font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
                 }
             }
-            .padding(.horizontal, Metrics.gutter)
+            .padding(.horizontal, Metrics.gutter + (Studio.on ? Metrics.roomInset : 0))
             .padding(.bottom, 90)
             .opacity(revealed ? 1 : 0)
-            .offset(y: revealed ? 0 : 40)
+            .offset(y: revealed || (Studio.on && Studio.reduceMotion) ? 0 : (Studio.on ? 14 : 40))
         }
         .defaultFocus($focus, .play)
+    }
+}
+
+/// Studio's flat band: a quiet icon over a name and one line.
+struct BrowseStudioBand: View {
+    let symbol: String
+    let title: String
+    let message: String
+    let width: CGFloat
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 28, weight: .regular)).foregroundStyle(theme.ink)
+                    .frame(width: 72, height: 72).background(theme.raised, in: Circle())
+                Spacer(minLength: 0)
+                Text(title).font(.studio(30, .semibold)).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                Text(message).font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted).lineLimit(2).multilineTextAlignment(.leading)
+            }
+            .padding(30)
+            .frame(width: width, height: 280, alignment: .leading)
+            .background(theme.surface)
+        }
+        .buttonStyle(StudioCardStyle(scale: 1.04))
+        .accessibilityLabel("\(title), \(message)")
     }
 }
 
@@ -202,6 +229,14 @@ struct BrowseSurpriseBand: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            BrowseStudioBand(symbol: "dice", title: "Surprise Me", message: "A random, well-rated pick you haven't seen.", width: width, action: action)
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         Button(action: action) {
             HStack(spacing: 24) {
                 Image(systemName: "dice.fill").font(.system(size: 56, weight: .semibold)).foregroundStyle(theme.accent)

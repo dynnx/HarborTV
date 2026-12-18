@@ -63,10 +63,7 @@ struct DetailParentsGuideSheet: View {
     var body: some View {
         DetailSheetPanel(width: 1360) {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("PARENTS' GUIDE ON IMDB").font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
-                    Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                }
+                DetailSheetHeader(title: title, about: "Parents' guide on IMDb")
                 content.frame(maxWidth: .infinity, minHeight: 300, maxHeight: 640)
                 Button("Close") { dismiss() }.buttonStyle(HarborButtonStyle(.secondary))
             }
@@ -87,9 +84,14 @@ struct DetailParentsGuideSheet: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(categories) { category in
-                        Button { reading = category } label: { row(category) }.buttonStyle(DetailParagraphStyle())
+                        if Studio.on {
+                            Button { reading = category } label: { StudioGuideRow(category: category) }.buttonStyle(ListRowButtonStyle())
+                        } else {
+                            Button { reading = category } label: { row(category) }.buttonStyle(DetailParagraphStyle())
+                        }
                     }
                 }
+                .padding(.horizontal, Studio.on ? 14 : 0)
                 .padding(.vertical, 8)
             }
         } else if categories != nil {
@@ -124,5 +126,34 @@ struct DetailParentsGuideSheet: View {
             Text(category.severity).font(.harborCaption).frame(width: 180, alignment: .trailing)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A subject of the guide: name, three thin steps, and the word for them.
+private struct StudioGuideRow: View {
+    let category: ParentsGuideCategory
+    @Environment(\.rowIsFocused) private var focused
+    @Environment(\.theme) private var theme
+
+    private var fill: Color {
+        if focused { return theme.canvas }
+        return category.level >= 3 ? theme.danger : theme.ink
+    }
+
+    var body: some View {
+        HStack(spacing: 24) {
+            Text(category.title).font(.studio(Studio.labelSize, .medium)).lineLimit(1)
+            Spacer(minLength: 16)
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { step in
+                    Capsule().fill(step < category.level ? fill : (focused ? theme.canvas.opacity(0.2) : theme.ink.opacity(0.16)))
+                        .frame(width: 44, height: 5)
+                }
+            }
+            .accessibilityHidden(true)
+            Text(category.severity).font(.studio(Studio.metaSize))
+                .foregroundStyle(focused ? theme.canvas.opacity(0.7) : theme.inkMuted)
+                .frame(width: 150, alignment: .trailing)
+        }
     }
 }

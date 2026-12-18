@@ -10,9 +10,13 @@ struct SettingsBackupScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Backup and restore").font(.harborTitle).foregroundStyle(theme.ink)
-                    Text("Profiles, settings, lists, themes, sports teams and manga, in one file on your phone.").font(.harborBody).foregroundStyle(theme.inkMuted)
+                if Studio.on {
+                    SettingsTitle("Backup and restore", subtitle: "Profiles, settings, lists, themes, sports teams and manga, in one file on your phone.")
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Backup and restore").font(.harborTitle).foregroundStyle(theme.ink)
+                        Text("Profiles, settings, lists, themes, sports teams and manga, in one file on your phone.").font(.harborBody).foregroundStyle(theme.inkMuted)
+                    }
                 }
                 PhoneLinkPanel(title: "Open this on your phone", message: "Scan the code, then choose Save a backup or Restore one. Your phone must be on the same Wi-Fi as this Apple TV.")
                 ToggleRow(symbol: "key", title: "Include addons, API keys and channel lists",
@@ -24,6 +28,7 @@ struct SettingsBackupScreen: View {
                         Text("Write this code down before you save. You need it to restore, and Harbor does not keep it.")
                             .font(.harborCaption).foregroundStyle(theme.inkMuted)
                     }
+                    .settingsPanel()
                 }
                 if let outcome { SettingsOutcomeLine(outcome: outcome) }
                 SettingsNote("Sign-ins and PINs are never in a backup. Restoring replaces the settings the file has and leaves the rest alone.")
@@ -31,7 +36,7 @@ struct SettingsBackupScreen: View {
             .frame(maxWidth: 1300, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Metrics.gutter)
-            .padding(.vertical, 60)
+            .padding(.top, Studio.on ? 40 : 60).padding(.bottom, Studio.on ? 80 : 60)
         }
         .onAppear { desk.code = nil; desk.isOpen = true }
         .onDisappear { desk.isOpen = false }

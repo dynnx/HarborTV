@@ -9,7 +9,7 @@ struct SettingsAddonsSection: View {
     var body: some View {
         let store = AddonStore.shared
         let addons = store.addons
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             SettingsActionRow(symbol: "plus.circle", title: "Find more addons", detail: "Open the Addons room") {
                 NotificationCenter.default.post(name: .harborOpenRoom, object: RoomID.addons.rawValue)
             }

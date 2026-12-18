@@ -16,18 +16,20 @@ struct SettingsDeviceCodePanel: View {
                 Text("On a phone or computer, open").font(.harborLabel).foregroundStyle(theme.inkMuted)
                 Text(address.replacingOccurrences(of: "https://", with: "")).font(.harborRowTitle).foregroundStyle(theme.ink)
                 Text("and enter this code").font(.harborLabel).foregroundStyle(theme.inkMuted)
-                Text(code).font(.system(size: 84, weight: .heavy, design: .monospaced)).tracking(8).foregroundStyle(theme.accent)
+                Text(code).font(.system(size: Studio.on ? 72 : 84, weight: Studio.on ? .semibold : .heavy, design: .monospaced))
+                    .tracking(Studio.on ? 4 : 8).foregroundStyle(Studio.on ? theme.ink : theme.accent)
                     .minimumScaleFactor(0.5).lineLimit(1)
                 HStack(spacing: 16) {
                     ProgressView()
-                    Text("Waiting for \(service)…").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                    Text("Waiting for \(service)…").font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
                 }
                 Button("Cancel", action: cancel).buttonStyle(HarborButtonStyle(.secondary)).padding(.top, 8)
             }
         }
-        .padding(34)
+        .padding(Studio.on ? 36 : 34)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(theme.surface.opacity(Studio.on ? 1 : 0.7), in: RoundedRectangle(cornerRadius: Studio.on ? Studio.groupRadius : 22, style: .continuous))
+        .settingsBlock()
     }
 }
 
@@ -36,7 +38,7 @@ struct SettingsIntegrationsSection: View {
     private var settings: AppSettings { .shared }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             SettingsHeading("Trakt")
             SettingsTraktPanel()
 
@@ -59,6 +61,10 @@ struct SettingsIntegrationsSection: View {
 
             SettingsHeading("Media servers")
             SettingsMediaServersPanel()
+
+            SettingsHeading("Books, comics and audiobooks")
+            SettingsLinkRow(symbol: "books.vertical", title: "Your servers", detail: "Komga, Kavita, OPDS and Audiobookshelf",
+                            value: settings[.ownServers].isEmpty ? "Add" : "\(settings[.ownServers].count) added") { .ownServers }
 
             SettingsHeading("Skip intro sources")
             ToggleRow(symbol: "forward.frame", title: "AniSkip", detail: "Anime openings and endings", isOn: settings.binding(.skipUseAniSkip))
@@ -84,6 +90,7 @@ struct SettingsTraktPanel: View {
                             detail: trakt.username.map { "@\($0)" + (trakt.profile?.isVIP == true ? " · VIP" : "") }, value: "Connected")
             ToggleRow(symbol: "dot.radiowaves.up.forward", title: "Scrobble to Trakt",
                       detail: "Send what you play so Trakt tracks progress and history", isOn: settings.binding(.traktScrobbleEnabled))
+            TrackerImportRows(service: "Trakt", problem: TrackerLibrary.shared.traktProblem, isOn: settings.binding(.traktImportEnabled))
             SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: "Disconnect Trakt") { trakt.signOut() }
         } else if case .waiting(let code) = trakt.signInState {
             SettingsDeviceCodePanel(service: "Trakt", code: code.userCode, address: code.verificationURL, qr: code.verificationURL) {
@@ -116,6 +123,26 @@ struct SettingsTraktPanel: View {
     }
 }
 
+/// Bringing what a tracker knows into the library: the switch, "Sync now" and how it went.
+private struct TrackerImportRows: View {
+    let service: String
+    let problem: String?
+    let isOn: Binding<Bool>
+
+    var body: some View {
+        let library = TrackerLibrary.shared
+        ToggleRow(symbol: "arrow.down.circle", title: "Bring in from \(service)",
+                  detail: "Shows your watchlist, what you watched and where you stopped. It stays in Harbor and isn't sent to your other accounts.", isOn: isOn)
+            .onChange(of: isOn.wrappedValue) { _, on in if on { Task { await library.sync(everything: true) } } else { LibraryStore.shared.applyTrackers() } }
+        if isOn.wrappedValue {
+            SettingsActionRow(symbol: "arrow.triangle.2.circlepath", title: "Sync now",
+                              detail: library.lastSync.map { "Last synced " + $0.formatted(date: .omitted, time: .shortened) },
+                              busy: library.isSyncing) { Task { await library.sync(everything: true) } }
+            if let problem { SettingsOutcomeLine(outcome: .failed(problem)) }
+        }
+    }
+}
+
 struct SettingsSimklPanel: View {
     @State private var problem: String?
     @State private var starting = false
@@ -128,6 +155,7 @@ struct SettingsSimklPanel: View {
                             detail: simkl.profile?.accountType?.nilIfEmpty.map { $0.uppercased() }, value: "Connected")
             ToggleRow(symbol: "dot.radiowaves.up.forward", title: "Scrobble to Simkl",
                       detail: "Send what you play so Simkl tracks progress and history", isOn: settings.binding(.simklScrobbleEnabled))
+            TrackerImportRows(service: "Simkl", problem: TrackerLibrary.shared.simklProblem, isOn: settings.binding(.simklImportEnabled))
             SettingsActionRow(symbol: "rectangle.portrait.and.arrow.right", title: "Disconnect Simkl") { simkl.signOut() }
         } else if case .waiting(let pin) = simkl.signInState {
             SettingsDeviceCodePanel(service: "Simkl", code: pin.userCode, address: pin.verificationURL, qr: pin.deepLinkURL) {

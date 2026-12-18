@@ -29,15 +29,17 @@ final class MangaPageLoader: @unchecked Sendable {
         session = URLSession(configuration: config)
     }
 
-    private func key(_ url: URL, _ maxWidth: CGFloat, _ crop: Bool) -> String { "\(url.absoluteString)#\(Int(maxWidth))\(crop ? "c" : "")" }
+    private func key(_ ref: MangaPageRef, _ maxWidth: CGFloat, _ crop: Bool) -> String {
+        "\(ref.url.absoluteString)#\(Int(maxWidth))\(crop ? "c" : "")" + (ref.paint.map { "p\($0.hashValue)" } ?? "")
+    }
 
     func cached(_ ref: MangaPageRef, maxWidth: CGFloat = pageWidth, crop: Bool = false) -> UIImage? {
-        memory.object(forKey: key(ref.url, maxWidth, crop) as NSString)
+        memory.object(forKey: key(ref, maxWidth, crop) as NSString)
     }
 
     /// `crop` cuts the blank border off a page.
     func load(_ ref: MangaPageRef, maxWidth: CGFloat = pageWidth, crop: Bool = false) async -> UIImage? {
-        let k = key(ref.url, maxWidth, crop)
+        let k = key(ref, maxWidth, crop)
         if let hit = memory.object(forKey: k as NSString) { return hit }
         let (task, isNew): (Task<UIImage?, Never>, Bool) = lock.withLock {
             if let running = inFlight[k] { return (running, false) }
@@ -47,20 +49,29 @@ final class MangaPageLoader: @unchecked Sendable {
                 let began = Date()
                 var bytes = 0, cached = false, result: UIImage?
                 defer {
-                    if !Task.isCancelled {
+                    if !Task.isCancelled, ref.url.scheme != OwnServerImage.scheme {
                         MangaDexProvider.reportImage(ref.url, ok: result != nil, bytes: bytes, ms: Int(Date().timeIntervalSince(began) * 1000), cached: cached)
                     }
                 }
                 // Extensions fetch pages lazily, so a first request can fail while the server is still downloading.
                 for attempt in 0..<2 {
                     if attempt > 0 { try? await Task.sleep(for: .milliseconds(900)) }
-                    guard !Task.isCancelled, let (data, response) = try? await session.data(for: request) else { continue }
+                    guard !Task.isCancelled else { continue }
+                    if ref.url.scheme == OwnServerImage.scheme {
+                        guard let data = await OwnServerImage.data(ref.url), let whole = Self.decode(data, maxWidth: maxWidth) else { continue }
+                        let image = crop ? Self.cropped(whole) : whole
+                        memory.setObject(image, forKey: k as NSString, cost: Int(image.size.width * image.size.height * 4))
+                        return image
+                    }
+                    guard let (data, response) = try? await session.data(for: request) else { continue }
                     bytes = data.count
                     if let http = response as? HTTPURLResponse {
                         cached = http.value(forHTTPHeaderField: "X-Cache")?.hasPrefix("HIT") ?? false
                         guard (200..<300).contains(http.statusCode) else { continue }
                     }
-                    guard let whole = Self.decode(data, maxWidth: maxWidth) else { continue }
+                    var picture: Data? = data
+                    if let paint = ref.paint { picture = try? await ForeignAddons.finished(data, paint) }
+                    guard let picture, let whole = Self.decode(picture, maxWidth: maxWidth) else { continue }
                     let image = crop ? Self.cropped(whole) : whole
                     memory.setObject(image, forKey: k as NSString, cost: Int(image.size.width * image.size.height * 4))
                     result = image

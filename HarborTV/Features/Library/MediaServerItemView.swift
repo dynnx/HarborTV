@@ -58,11 +58,7 @@ struct MediaServerItemView: View {
         .onChange(of: presenter.current == nil) { _, closed in
             if closed { Task { await refreshProgress() } }
         }
-        .alert("Couldn't play", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("OK") { failure = nil }
-        } message: {
-            Text(failure ?? "")
-        }
+        .mediaServerProblem($failure)
     }
 
     private var actions: some View {
@@ -96,16 +92,14 @@ struct MediaServerItemView: View {
         } else if entry.versions.isEmpty {
             StatusView(symbol: "play.slash", title: "No playable file", message: "\(connection.name) lists no media file for this title.")
         } else if entry.versions.count > 1 {
-            VStack(alignment: .leading, spacing: 14) {
-                RowHeader(title: "Versions", subtitle: "\(entry.versions.count) files on \(connection.name)").padding(.horizontal, -Metrics.gutter)
-                ForEach(entry.versions) { version in
-                    Button { play(version) } label: {
-                        ListRowLabel(symbol: busyVersion == version.id ? "hourglass" : "play.circle", title: version.qualityLabel,
-                                     detail: version.detailLabel.nilIfEmpty ?? version.filename,
-                                     value: connection.preferredQuality.fits(version) && version.directPlayable && connection.directPlay ? "Direct play" : "Transcode")
+            Group {
+                if Studio.on {
+                    StudioGroup("Versions", footer: "\(entry.versions.count) files on \(connection.name)") { versionRows }
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        RowHeader(title: "Versions", subtitle: "\(entry.versions.count) files on \(connection.name)").padding(.horizontal, -Metrics.gutter)
+                        versionRows
                     }
-                    .buttonStyle(ListRowButtonStyle())
-                    .disabled(busyVersion != nil)
                 }
             }
             .padding(.horizontal, Metrics.gutter)
@@ -118,6 +112,18 @@ struct MediaServerItemView: View {
                             ? "Direct play" : "Transcode to \(connection.preferredQuality.label)")
             }
             .padding(.horizontal, Metrics.gutter)
+        }
+    }
+
+    private var versionRows: some View {
+        ForEach(entry.versions) { version in
+            Button { play(version) } label: {
+                ListRowLabel(symbol: busyVersion == version.id ? "hourglass" : "play.circle", title: version.qualityLabel,
+                             detail: version.detailLabel.nilIfEmpty ?? version.filename,
+                             value: connection.preferredQuality.fits(version) && version.directPlayable && connection.directPlay ? "Direct play" : "Transcode")
+            }
+            .buttonStyle(ListRowButtonStyle())
+            .disabled(busyVersion != nil)
         }
     }
 

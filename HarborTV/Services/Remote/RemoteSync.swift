@@ -91,6 +91,7 @@ final class RemoteSync {
         books = nil
         watched = false
         switchedAt = Date()
+        CloudSync.shared.profileChanged()
         Task {
             try? await Task.sleep(for: .seconds(Self.profileSettles + 0.2))
             changed()
@@ -113,12 +114,46 @@ final class RemoteSync {
             // Who is watching isn't known yet.
             guard isSteady else { return retry() }
             let books = open()
-            guard !books.choices.lines.isEmpty || !books.sealed.lines.isEmpty else { return }
-            if !books.choices.lines.isEmpty { LinkSync.look(books.choices, choices, now: LinkSync.now) }
-            if !books.sealed.lines.isEmpty { LinkSync.look(books.sealed, sealed, now: LinkSync.now) }
+            let shares = !books.choices.lines.isEmpty || CloudSync.shared.isSignedIn
+            let seals = !books.sealed.lines.isEmpty || CloudSync.shared.isSealReady
+            guard shares || seals else { return }
+            if shares { lookAtChoices(books.choices) }
+            if seals { lookAtSealed(books.sealed) }
             save()
             watch()
         }
+    }
+
+    private func lookAtChoices(_ book: LinkBook) {
+        let before = book.items
+        LinkSync.look(book, choices, now: LinkSync.now)
+        if book.items != before { CloudSync.shared.changed() }
+    }
+    private func lookAtSealed(_ book: LinkBook) {
+        let before = book.items
+        LinkSync.look(book, sealed, now: LinkSync.now)
+        if book.items != before, CloudSync.shared.isSealReady { CloudSync.shared.changed() }
+    }
+
+    // MARK: The Harbor account
+
+    /// Nothing can be read or written yet: nobody is picked, or their things are still loading.
+    var isSettling: Bool { !AppGates.isPastGates || Date().timeIntervalSince(switchedAt) <= Self.profileSettles }
+    /// The open profile's choices as they are right now, for GitHub. Never the sealed ones.
+    func openForCloud() -> (book: LinkBook, table: LinkTable) {
+        let book = open().choices
+        lookAtChoices(book)
+        return (book, choices)
+    }
+    /// Keys, sign-ins, the PIN and addons as they are right now, for the sealed file on GitHub.
+    func openSealedForCloud() -> (book: LinkBook, table: LinkTable) {
+        let book = open().sealed
+        LinkSync.look(book, sealed, now: LinkSync.now)
+        return (book, sealed)
+    }
+    func closeForCloud() {
+        save()
+        watch()
     }
 
     private func retry() {
@@ -161,7 +196,9 @@ final class RemoteSync {
         if let refusal = refusal(device) { return refusal }
         guard let body = LinkValue(data: data) else { return .json(400, ["error": "invalid"]) }
         let host = LinkSync.Host(book: open().choices, table: choices, stremio: StremioAccount.shared.isSignedIn)
+        let before = host.book.items
         let given = LinkSync.answer(host, body)
+        if host.book.items != before { CloudSync.shared.changed() }
         save()
         if given.status == 200 {
             RemoteDevices.update(device.id) { $0.profile = Self.profile; $0.syncedAt = Date() }

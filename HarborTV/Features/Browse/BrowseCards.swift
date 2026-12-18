@@ -72,6 +72,9 @@ struct BrowseTitleCard: View {
     var size: CGSize? = nil
     var progress: Double? = nil
     var subtitle: String? = nil
+    /// Studio only: "S2 E4" before the subtitle, and "23 min left" on the artwork.
+    var tag: String? = nil
+    var timeLeft: String? = nil
     var badge: String? = nil
     var showsTitle = false
     /// Nil reads the watched state from the library.
@@ -88,6 +91,39 @@ struct BrowseTitleCard: View {
     private func select() { if let action { action() } else { navigate(.detail(item)) } }
 
     var body: some View {
+        Group {
+            if Studio.on { studio } else { classic }
+        }
+        .onChange(of: focused) { _, now in if now { onFocus?(item) } }
+    }
+
+    @ViewBuilder
+    private var studio: some View {
+        if case .ranked(let rank) = shape {
+            studioButton.modifier(StudioRank(rank: rank, size: cardSize))
+        } else {
+            VStack(alignment: .leading, spacing: 20) {
+                studioButton
+                if shape == .landscape || showsTitle {
+                    StudioCardText(title: item.title, tag: tag, detail: subtitle, width: cardSize.width).accessibilityHidden(true)
+                }
+            }
+        }
+    }
+
+    private var studioButton: some View {
+        Button(action: select) {
+            StudioArt(title: item.title, image: shape == .landscape ? ArtworkService.backdrop(for: item) : ArtworkService.poster(for: item),
+                      fallback: item.poster, size: cardSize)
+                .overlay { StudioCardMarks(progress: progress, timeLeft: timeLeft, badge: badge, watched: isWatched) }
+        }
+        .buttonStyle(StudioCardStyle())
+        .focused($focused)
+        .contextMenu { BrowseTitleMenu(item: item) { navigate(.detail(item)) } }
+        .accessibilityLabel([item.title, tag, subtitle, timeLeft, badge].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var classic: some View {
         Group {
             if case .ranked(let rank) = shape {
                 HStack(alignment: .bottom, spacing: -28) {
@@ -113,7 +149,6 @@ struct BrowseTitleCard: View {
                 }
             }
         }
-        .onChange(of: focused) { _, now in if now { onFocus?(item) } }
     }
 
     private var button: some View {
@@ -158,7 +193,7 @@ struct BrowseMediaRail: View {
     @Environment(\.navigate) private var navigate
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
             RowHeader(title: title, subtitle: subtitle)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: style == .ranked ? 28 : Metrics.cardSpacing) {

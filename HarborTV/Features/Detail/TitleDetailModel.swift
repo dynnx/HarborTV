@@ -375,7 +375,7 @@ final class TitleDetailModel {
     /// history on Trakt or a media server from one click is not something to do silently.
     func setAllWatched(_ watched: Bool) {
         let store = LibraryStore.shared
-        for episode in allEpisodes where episode.isReleased && store.isWatched(item: item, episode: episode) != watched {
+        for episode in allEpisodes where episode.isReleased && (watched ? !store.isOwnWatched(item: item, episode: episode) : store.isWatched(item: item, episode: episode)) {
             store.markWatched(item: item, episode: episode, watched: watched)
         }
     }
@@ -385,7 +385,7 @@ final class TitleDetailModel {
         let store = LibraryStore.shared
         let pool = episode.season > 0 ? allEpisodes.filter { $0.season > 0 } : allEpisodes
         guard let index = pool.firstIndex(where: { $0.id == episode.id }) else { return }
-        for earlier in pool[..<index] where earlier.isReleased && !store.isWatched(item: item, episode: earlier) {
+        for earlier in pool[..<index] where earlier.isReleased && !store.isOwnWatched(item: item, episode: earlier) {
             store.markWatched(item: item, episode: earlier, watched: true)
         }
     }

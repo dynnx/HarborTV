@@ -49,24 +49,36 @@ private struct SettingsOverview: View {
         let sections = SettingsCatalog.sections()
         let profile = AppSettings.shared.activeProfile
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 30) {
-                HStack(alignment: .center, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Settings").font(.harborTitle).foregroundStyle(theme.ink)
-                        Text("Everything here is saved for \(profile.name).").font(.harborBody).foregroundStyle(theme.inkMuted)
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 44 : 30) {
+                if Studio.on {
+                    StudioPageHeader(title: "Settings", subtitle: "Everything here is saved for \(profile.name).") {
+                        SettingsProfileAvatar(profile: profile, size: 72)
                     }
-                    Spacer()
-                    SettingsProfileAvatar(profile: profile, size: 84)
+                    .padding(.horizontal, -Metrics.gutter)
+                } else {
+                    HStack(alignment: .center, spacing: 28) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Settings").font(.harborTitle).foregroundStyle(theme.ink)
+                            Text("Everything here is saved for \(profile.name).").font(.harborBody).foregroundStyle(theme.inkMuted)
+                        }
+                        Spacer()
+                        SettingsProfileAvatar(profile: profile, size: 84)
+                    }
                 }
                 ForEach(SettingsSectionGroup.allCases) { group in
                     let rows = sections.filter { $0.group == group }
                     if !rows.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(group.title.uppercased()).font(.harborTiny).tracking(2).foregroundStyle(theme.inkSubtle).padding(.leading, 6)
+                        VStack(alignment: .leading, spacing: Studio.on ? 16 : 12) {
+                            if Studio.on {
+                                Text(group.title).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(theme.ink)
+                                    .padding(.leading, 8).accessibilityAddTraits(.isHeader)
+                            } else {
+                                Text(group.title.uppercased()).font(.harborTiny).tracking(2).foregroundStyle(theme.inkSubtle).padding(.leading, 6)
+                            }
                             LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                                 ForEach(rows) { entry in
                                     Button { navigate(.settingsSection(entry.id)) } label: {
-                                        ListRowLabel(symbol: entry.symbol, title: entry.title, value: entry.summary(), showsChevron: true)
+                                        ListRowLabel(symbol: Studio.on ? entry.symbol.replacingOccurrences(of: ".fill", with: "") : entry.symbol, title: entry.title, value: entry.summary(), showsChevron: true)
                                     }
                                     .buttonStyle(ListRowButtonStyle())
                                     .focused($focus, equals: entry.id)

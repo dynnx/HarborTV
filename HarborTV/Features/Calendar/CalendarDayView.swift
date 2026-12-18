@@ -75,6 +75,32 @@ private struct CalendarDayRowLabel: View {
     }
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(spacing: 28) {
+            StudioArt(title: item.title, image: ArtworkService.poster(for: item) ?? item.poster, fallback: item.poster ?? item.backdrop,
+                      size: CGSize(width: 120, height: 180))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(item.title).font(.studio(Studio.bodySize, .semibold)).lineLimit(1)
+                if entry.item.type != .movie, CalendarRoomText.episodeLine(entry) != nil {
+                    Text(CalendarRoomText.studioLine(entry)).font(.studio(Studio.labelSize, .medium)).lineLimit(1)
+                        .foregroundStyle(focused ? theme.canvas.opacity(0.85) : theme.ink.opacity(0.8))
+                }
+                Text(facts).font(.studio(20)).foregroundStyle(focused ? theme.canvas.opacity(0.7) : theme.inkMuted).lineLimit(1)
+                if let overview = item.overview?.nilIfEmpty {
+                    Text(overview).font(.studio(Studio.metaSize)).foregroundStyle(focused ? theme.canvas.opacity(0.78) : theme.inkMuted)
+                        .lineLimit(2).lineSpacing(3)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var classic: some View {
         HStack(alignment: .top, spacing: 30) {
             RemoteImage(url: ArtworkService.poster(for: item) ?? item.poster, maxPixel: 420) { PosterFallback(item: item) }
                 .frame(width: 130, height: 195)

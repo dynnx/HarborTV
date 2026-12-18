@@ -78,7 +78,7 @@ struct PlayerSoundRows: View {
         PlayerStepperRow(title: "Volume of this video", value: session.muted ? "Muted" : String(format: "%.0f%%", state.volume),
                          onReset: abs(state.volume - 100) < 0.5 ? nil : { session.resetVolume() },
                          onMinus: { session.stepVolume(-1) }, onPlus: { session.stepVolume(1) })
-        PlayerPanelRow(symbol: session.muted ? "speaker.slash" : "speaker.wave.2", title: "Mute", value: session.muted ? "On" : "Off", scope: scope) {
+        PlayerPanelRow(symbol: session.muted ? "speaker.slash" : "speaker.wave.2", title: "Mute", isOn: session.muted, scope: scope) {
             session.setMuted(!session.muted)
         }
         PlayerPanelHeader(title: "Sound")

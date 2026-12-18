@@ -10,27 +10,35 @@ struct AnimeDetailEpisodes: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            RowHeader(title: "Episodes", subtitle: subtitle)
+        VStack(alignment: .leading, spacing: Studio.on ? 26 : 22) {
+            // Studio shows this list under a tab of the same name.
+            if Studio.on {
+                Text(subtitle).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted).padding(.horizontal, Metrics.gutter)
+            } else {
+                RowHeader(title: "Episodes", subtitle: subtitle)
+            }
             if model.pageCount > 1 { rangeChips }
-            LazyVStack(spacing: 14) {
+            LazyVStack(spacing: Studio.on ? 6 : 14) {
                 ForEach(model.visibleEpisodes) { episode in
                     AnimeEpisodeRow(episode: episode, info: detail.episodeInfo[episode.id], item: item, fallbackArt: detail.item.backdrop,
                                     onSelect: { navigate(.streams(item, episode: episode, episodes: detail.episodes)) },
                                     onMarkThrough: { markThrough(episode) })
                 }
             }
-            .padding(.horizontal, Metrics.gutter)
+            // Flat rows whose pictures, not their focus fill, line up with the page.
+            .environment(\.studioGrouped, true)
+            .padding(.horizontal, Studio.on ? Metrics.gutter - 24 : Metrics.gutter)
             .focusSection()
         }
     }
 
     private var subtitle: String {
-        var parts = ["\(detail.episodes.count)"]
+        let count = detail.episodes.count
+        var parts = [Studio.on ? (count == 1 ? "1 episode" : "\(count) episodes") : "\(count)"]
         if let next = detail.nextAiringEpisode, let date = detail.nextAiring, date > Date() {
             parts.append("Episode \(next) airs \(date.formatted(date: .abbreviated, time: .omitted))")
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: Studio.on ? ", " : " · ")
     }
 
     private var rangeChips: some View {
@@ -120,20 +128,52 @@ private struct AnimeEpisodeRowLabel: View {
             parts.append("Not aired yet")
         }
         if let minutes = episode.runtimeMinutes, minutes > 0 { parts.append("\(minutes) min") }
-        if let minutesLeft, minutesLeft > 0 { parts.append("\(minutesLeft) min left") }
+        if let minutesLeft, minutesLeft > 0, !Studio.on { parts.append("\(minutesLeft) min left") }
         if info?.isFiller == true { parts.append("Filler") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: Studio.on ? ", " : " · ")
     }
 
     var body: some View {
-        let secondary = focused ? theme.canvas.opacity(0.72) : theme.inkMuted
-        HStack(alignment: .center, spacing: 28) {
-            ZStack(alignment: .bottom) {
-                RemoteImage(url: episode.thumbnail ?? info?.thumbnailFallback ?? fallbackArt, maxPixel: 640) {
-                    RemoteImage(url: episode.thumbnail == nil ? nil : (info?.thumbnailFallback ?? fallbackArt), maxPixel: 640) {
-                        ArtPlaceholder(symbol: "play.rectangle")
-                    }
+        if Studio.on { studio } else { classic }
+    }
+
+    private var still: some View {
+        RemoteImage(url: episode.thumbnail ?? info?.thumbnailFallback ?? fallbackArt, maxPixel: 640) {
+            RemoteImage(url: episode.thumbnail == nil ? nil : (info?.thumbnailFallback ?? fallbackArt), maxPixel: 640) {
+                ArtPlaceholder(symbol: "play.rectangle")
+            }
+        }
+    }
+
+    private var studio: some View {
+        let secondary = focused ? theme.canvas.opacity(0.7) : theme.inkMuted
+        return HStack(alignment: .center, spacing: 30) {
+            theme.elevated
+                .overlay { still }
+                .overlay { StudioCardMarks(progress: progress, timeLeft: minutesLeft.flatMap { $0 > 0 ? "\($0) min left" : nil }, watched: watched) }
+                .frame(width: 300, height: 169)
+                .clipShape(RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text(episode.season == 0 ? "Special \(episode.number)" : "E\(episode.number)").foregroundStyle(secondary)
+                    Text(episode.title.nilIfEmpty ?? "Episode \(episode.number)")
                 }
+                .font(.studio(Studio.bodySize, .medium)).lineLimit(1)
+                if !facts.isEmpty { Text(facts).font(.studio(Studio.metaSize)).foregroundStyle(secondary).lineLimit(1) }
+                if let overview = episode.overview?.nilIfEmpty {
+                    Text(overview).font(.studio(Studio.metaSize)).foregroundStyle(secondary).lineLimit(2).lineSpacing(3)
+                }
+            }
+            .frame(maxWidth: 1150, alignment: .leading)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var classic: some View {
+        let secondary = focused ? theme.canvas.opacity(0.72) : theme.inkMuted
+        return HStack(alignment: .center, spacing: 28) {
+            ZStack(alignment: .bottom) {
+                still
                 CardMarks(progress: progress, watched: watched, badge: nil, rating: nil)
             }
             .frame(width: 300, height: 169)

@@ -9,9 +9,10 @@ struct SettingsDebridSection: View {
 
     var body: some View {
         let accounts = DebridAccounts.shared
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             Text("Apple TV cannot run a torrent engine. A debrid service downloads torrents on its own servers and hands Harbor a normal video link, so results from torrent addons become playable.")
-                .font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                .font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                .settingsBlock()
 
             SettingsHeading("Services")
             ForEach(Self.order) { service in

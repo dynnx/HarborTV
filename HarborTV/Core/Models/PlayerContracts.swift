@@ -31,7 +31,7 @@ struct StreamChoice: Hashable, Identifiable {
 
 /// A span the player can offer to skip.
 struct SkipSegment: Hashable, Codable {
-    enum Kind: String, Codable { case intro, outro, recap, preview }
+    enum Kind: String, Codable { case intro, outro, recap, preview, sponsor }
     var kind: Kind
     var start: Double
     var end: Double

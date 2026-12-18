@@ -1,5 +1,19 @@
 import SwiftUI
 
+extension HarborTheme {
+    /// Small text people must read: a step brighter in Studio.
+    var quietInk: Color { Studio.on ? inkMuted : inkSubtle }
+}
+
+extension View {
+    /// Studio's extra room above every row but the first.
+    func libraryRowGap(_ on: Bool = true) -> some View { padding(.top, Studio.on && on ? 28 : 0) }
+}
+
+enum LibraryCardSize {
+    static var wide: CGSize { Metrics.landscapeSize }
+}
+
 /// A library card: poster or 16:9, with progress, a watched tick and the long-press menu.
 struct LibraryEntryCard: View {
     let entry: LibraryRoomEntry
@@ -10,9 +24,29 @@ struct LibraryEntryCard: View {
     @Environment(\.theme) private var theme
     @FocusState private var focused: Bool
 
-    private var size: CGSize { landscape ? Metrics.landscapeSize : Metrics.posterSize }
+    private var size: CGSize { landscape ? LibraryCardSize.wide : Metrics.posterSize }
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        let words = entry.studioWords
+        let spare = landscape ? entry.item.poster : (entry.item.poster ?? entry.item.backdrop)
+        return VStack(alignment: .leading, spacing: 20) {
+            Button { navigate(.detail(entry.item)) } label: {
+                StudioArt(title: entry.item.title, image: artwork, fallback: spare, size: size)
+                    .overlay { StudioCardMarks(progress: entry.progress, timeLeft: words.timeLeft, watched: entry.isWatched) }
+            }
+            .buttonStyle(StudioCardStyle())
+            .focused($focused)
+            .contextMenu { menu }
+            .accessibilityLabel([entry.item.title, words.tag, words.detail, words.timeLeft].compactMap { $0 }.joined(separator: ", "))
+            StudioCardText(title: entry.item.title, tag: words.tag, detail: words.detail, width: size.width).accessibilityHidden(true)
+        }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 14) {
             Button { navigate(.detail(entry.item)) } label: {
                 ZStack(alignment: .bottom) {
@@ -77,6 +111,29 @@ struct LibraryEntryCard: View {
     }
 }
 
+extension LibraryRoomEntry {
+    /// The card's words in Studio: "S2 E4", a quiet line, and what lies on the artwork.
+    var studioWords: (tag: String?, detail: String?, timeLeft: String?) {
+        let code = Self.episodeCode(season: season, episode: episode)
+        var rest = subtitle
+        if let code, let text = subtitle, text.hasPrefix(code) {
+            rest = String(text.dropFirst(code.count)).trimmingCharacters(in: CharacterSet(charactersIn: " —·")).nilIfEmpty
+        }
+        let tag = code?.replacingOccurrences(of: " · ", with: " ")
+        let kind: String? = switch item.type {
+        case .movie: "Movie"
+        case .series: "Show"
+        case .anime: "Anime"
+        default: nil
+        }
+        let year = item.year.map(String.init)
+        let facts = [year, kind].compactMap { $0 }.joined(separator: ", ").nilIfEmpty
+        if origin == .continueWatching { return (tag, tag == nil ? facts : nil, rest) }
+        if let rest, rest != year { return (tag, rest, nil) }
+        return (tag, tag == nil ? facts : nil, nil)
+    }
+}
+
 /// A lazy grid of library cards. Embed inside a vertical ScrollView.
 struct LibraryEntryGrid: View {
     let entries: [LibraryRoomEntry]
@@ -84,7 +141,7 @@ struct LibraryEntryGrid: View {
     let model: LibraryRoomModel
 
     var body: some View {
-        let width = landscape ? Metrics.landscapeSize.width : Metrics.posterSize.width
+        let width = landscape ? LibraryCardSize.wide.width : Metrics.posterSize.width
         LazyVGrid(columns: [GridItem(.adaptive(minimum: width, maximum: width), spacing: Metrics.cardSpacing, alignment: .top)],
                   alignment: .leading, spacing: 48) {
             ForEach(entries) { entry in
@@ -103,11 +160,12 @@ struct LibraryDayRails: View {
 
     var body: some View {
         let groups = LibraryRoomDates.groupByDay(entries)
-        ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+        ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
             CardRow(title: group.label, subtitle: group.entries.count == 1 ? "1 title" : "\(group.entries.count) titles",
                     items: group.entries, id: \.id) { entry in
                 LibraryEntryCard(entry: entry, model: model)
             }
+            .libraryRowGap(index > 0)
         }
     }
 }
@@ -123,7 +181,7 @@ struct LibraryConnectFooter: View {
         if needsTracker || needsServer {
             VStack(alignment: .leading, spacing: 18) {
                 Text(message(needsTracker: needsTracker, needsServer: needsServer))
-                    .font(.harborCaption).foregroundStyle(theme.inkSubtle).frame(maxWidth: 1100, alignment: .leading)
+                    .font(.harborCaption).foregroundStyle(theme.quietInk).frame(maxWidth: 1100, alignment: .leading)
                 HStack(spacing: 20) {
                     if needsTracker {
                         Button { navigate(.settings("integrations")) } label: { Label("Connect Trakt or Simkl", systemImage: "link") }

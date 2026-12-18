@@ -18,13 +18,13 @@ struct CollectionPageView: View {
             } else {
                 switch collection {
                 case .idle, .loading:
-                    LoadingView(caption: name)
+                    if Studio.on { BrowsePageSkeleton(cover: true) } else { LoadingView(caption: name) }
                 case .failed(let message):
                     StatusView(symbol: "exclamationmark.triangle", title: "Couldn't load \(name)", message: message, actionTitle: "Try again") {
                         Task { await load() }
                     }
                 case .loaded(let collection):
-                    page(collection)
+                    if Studio.on { studioPage(collection) } else { page(collection) }
                 }
             }
         }
@@ -43,6 +43,82 @@ struct CollectionPageView: View {
 
     private func released(_ collection: TMDBCollection) -> [MediaItem] {
         collection.parts.filter { ($0.releaseDate ?? .distantFuture) <= Date() }
+    }
+
+    private func studioPage(_ collection: TMDBCollection) -> some View {
+        let parts = collection.parts
+        let watched = parts.filter { BrowseLibraryActions.isWatched($0) }.count
+        let next = released(collection).first { !BrowseLibraryActions.isWatched($0) }
+        let columns = [GridItem(.adaptive(minimum: Metrics.posterSize.width, maximum: Metrics.posterSize.width), spacing: Metrics.cardSpacing, alignment: .top)]
+        return ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+                HStack(alignment: .center, spacing: 48) {
+                    cover(collection)
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Collection").font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted)
+                        Text(collection.name).font(.studioTitle(Studio.titleSize)).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.7)
+                        Text(summary(parts: parts, watched: watched)).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted)
+                        if !collection.overview.isEmpty {
+                            Text(collection.overview).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted).lineLimit(3).lineSpacing(4)
+                        }
+                        HStack(spacing: 20) {
+                            if let next {
+                                Button { navigate(.streams(next)) } label: {
+                                    Label(watched == 0 ? "Start with \(next.title)" : "Continue with \(next.title)", systemImage: "play.fill").lineLimit(1)
+                                }
+                                .buttonStyle(.studio(.primary))
+                                .focused($playFocused)
+                            }
+                            Button { parts.forEach(BrowseLibraryActions.addToLibrary) } label: { Label("Add all to library", systemImage: "bookmark") }
+                                .buttonStyle(.studio(.secondary))
+                        }
+                        .padding(.top, 14)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, Metrics.gutter)
+                .focusSection()
+                VStack(alignment: .leading, spacing: Studio.headerGap) {
+                    StudioRowHeader(title: "In release order")
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 48) {
+                        ForEach(Array(parts.enumerated()), id: \.element.id) { index, part in
+                            BrowseTitleCard(item: part, subtitle: part.yearText ?? "Coming soon", badge: String(index + 1), showsTitle: true)
+                        }
+                    }
+                    .padding(.horizontal, Metrics.gutter)
+                    .focusSection()
+                }
+            }
+            .padding(.top, 60)
+            .padding(.bottom, 80)
+        }
+        .defaultFocus($playFocused, true)
+    }
+
+    /// Four of the posters in a square, or the collection's own.
+    private func cover(_ collection: TMDBCollection) -> some View {
+        let posters = collection.parts.compactMap(\.poster)
+        let side: CGFloat = 300
+        return theme.elevated
+            .overlay {
+                if posters.count >= 4 {
+                    VStack(spacing: 0) {
+                        ForEach(0..<2, id: \.self) { row in
+                            HStack(spacing: 0) {
+                                ForEach(0..<2, id: \.self) { column in
+                                    RemoteImage(url: posters[row * 2 + column], maxPixel: side) { Color.clear }
+                                        .frame(width: side / 2, height: side / 2).clipped()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    RemoteImage(url: collection.poster ?? posters.first, maxPixel: side * 2) { Color.clear }
+                }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: Studio.groupRadius, style: .continuous))
+            .accessibilityHidden(true)
     }
 
     private func page(_ collection: TMDBCollection) -> some View {

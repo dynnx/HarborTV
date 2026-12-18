@@ -103,7 +103,7 @@ struct AddonsBrowsePane: View {
     private func controls(showAdult: Bool) -> some View {
         HStack(spacing: 18) {
             HStack(spacing: 14) {
-                Image(systemName: "magnifyingglass").font(.system(size: 26, weight: .semibold)).foregroundStyle(theme.inkSubtle)
+                Image(systemName: "magnifyingglass").font(.system(size: 26, weight: Studio.on ? .regular : .semibold)).foregroundStyle(theme.addonHintInk)
                 TextField("Search addons", text: $state.query)
                     .font(.harborLabel)
                     .autocorrectionDisabled()
@@ -115,8 +115,12 @@ struct AddonsBrowsePane: View {
                     .buttonStyle(HarborButtonStyle(.ghost, compact: true))
             }
             Spacer(minLength: 20)
-            Chip(title: "Most starred", symbol: "star", selected: state.sort == .stars) { state.sort = .stars }
-            Chip(title: "Newest", symbol: "clock", selected: state.sort == .createdAt) { state.sort = .createdAt }
+            if Studio.on {
+                StudioSegments(options: [(.stars, "Most starred"), (.createdAt, "Newest")], selection: $state.sort)
+            } else {
+                Chip(title: "Most starred", symbol: "star", selected: state.sort == .stars) { state.sort = .stars }
+                Chip(title: "Newest", symbol: "clock", selected: state.sort == .createdAt) { state.sort = .createdAt }
+            }
             // Kids profiles never get the switch; everyone else passes the age check to turn it on.
             if !settings.activeProfile.isKid {
                 Chip(title: showAdult ? "Adult shown" : "Adult hidden", symbol: showAdult ? "eye" : "eye.slash", selected: showAdult) {
@@ -149,8 +153,8 @@ struct AddonsBrowsePane: View {
     @ViewBuilder
     private func results(showAdult: Bool) -> some View {
         if !state.hasLoaded || (state.isLoading && state.addons.isEmpty) {
-            RowSkeleton(style: .landscape)
-            RowSkeleton(style: .landscape)
+            AddonsLoading()
+            AddonsLoading()
         } else if state.addons.isEmpty {
             StatusView(symbol: "magnifyingglass",
                        title: state.trimmedQuery.isEmpty ? "Nothing in this category" : "No addon matches \"\(state.trimmedQuery)\"",
@@ -161,7 +165,7 @@ struct AddonsBrowsePane: View {
             }
         } else {
             Text(state.total == 1 ? "1 addon" : "\(max(state.total, state.addons.count).formatted()) addons")
-                .font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                .font(.harborCaption).foregroundStyle(theme.addonHintInk)
                 .padding(.horizontal, Metrics.gutter)
             AddonGrid(addons: state.addons) {
                 Task { await state.loadMore(showAdult: showAdult) }

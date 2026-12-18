@@ -79,6 +79,38 @@ extension Route {
     }
 }
 
+extension View {
+    /// "Couldn't play" with the reason, until it is closed.
+    func mediaServerProblem(_ text: Binding<String?>) -> some View { modifier(MediaServerProblem(text: text)) }
+}
+
+private struct MediaServerProblem: ViewModifier {
+    @Binding var text: String?
+    /// Keeps the words on screen while the dialog closes.
+    @State private var shown = ""
+
+    private var isUp: Binding<Bool> { Binding(get: { text != nil }, set: { if !$0 { text = nil } }) }
+
+    func body(content: Content) -> some View {
+        if Studio.on {
+            content
+                .onChange(of: text) { _, now in if let now { shown = now } }
+                .fullScreenCover(isPresented: isUp) {
+                    StudioDialog(title: "Couldn't play", message: text ?? shown, width: 700) {
+                        Button("OK") { text = nil }.buttonStyle(.studio(.primary))
+                    }
+                    .presentationBackground(.clear)
+                }
+        } else {
+            content.alert("Couldn't play", isPresented: isUp) {
+                Button("OK") { text = nil }
+            } message: {
+                Text(text ?? "")
+            }
+        }
+    }
+}
+
 /// A card for something a server lists. Episodes play on select; movies and shows open their page.
 struct MediaServerEntryCard: View {
     let entry: MediaServerEntry
@@ -93,7 +125,7 @@ struct MediaServerEntryCard: View {
     @Environment(\.theme) private var theme
     @FocusState private var focused: Bool
 
-    private var size: CGSize { landscape ? Metrics.landscapeSize : Metrics.posterSize }
+    private var size: CGSize { landscape ? LibraryCardSize.wide : Metrics.posterSize }
     private var played: Bool { playedOverride ?? entry.progress?.played ?? false }
     private var progress: Double? {
         guard !played, let fraction = entry.progress?.fraction, fraction > 0.01 else { return nil }
@@ -101,7 +133,42 @@ struct MediaServerEntryCard: View {
     }
     private var canPlay: Bool { entry.kind == .movie || entry.kind == .episode }
 
+    /// "S2 E4" and the episode's title, or the year.
+    private var words: (tag: String?, detail: String?) {
+        guard entry.kind == .episode else { return (nil, entry.browseSubtitle) }
+        return (LibraryRoomEntry.episodeCode(season: entry.season, episode: entry.episode)?.replacingOccurrences(of: " · ", with: " "), entry.title.nilIfEmpty)
+    }
+    private var timeLeft: String? {
+        guard landscape, let progress, let duration = entry.progress?.duration, duration > 0 else { return nil }
+        return "\(max(1, Int(duration * (1 - progress) / 60))) min left"
+    }
+
     var body: some View {
+        Group {
+            if Studio.on { studio } else { classic }
+        }
+        .mediaServerProblem($failure)
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Button(action: activate) {
+                StudioArt(title: entry.browseTitle, image: landscape ? (entry.thumbnail ?? entry.backdrop) : entry.poster,
+                          fallback: landscape ? entry.poster : (entry.thumbnail ?? entry.backdrop), size: size)
+                    .overlay { StudioCardMarks(progress: progress, timeLeft: timeLeft, watched: played) }
+                    .overlay { if busy { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.45)) } }
+            }
+            .buttonStyle(StudioCardStyle())
+            .focused($focused)
+            .contextMenu { menu }
+            .accessibilityLabel([entry.browseTitle, words.tag, words.detail, timeLeft].compactMap { $0 }.joined(separator: ", "))
+            if showsTitle {
+                StudioCardText(title: entry.browseTitle, tag: words.tag, detail: words.detail, width: size.width).accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 14) {
             Button(action: activate) {
                 ZStack(alignment: .bottom) {
@@ -125,11 +192,6 @@ struct MediaServerEntryCard: View {
                 }
                 .frame(width: size.width, alignment: .leading)
             }
-        }
-        .alert("Couldn't play", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("OK") { failure = nil }
-        } message: {
-            Text(failure ?? "")
         }
     }
 

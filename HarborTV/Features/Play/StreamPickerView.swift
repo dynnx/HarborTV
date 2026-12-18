@@ -17,28 +17,7 @@ struct StreamPickerView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // Full-screen, evenly dimmed artwork: the source list scrolls the whole height, so the backdrop must not end part-way down.
-            Color.clear
-                .overlay {
-                    RemoteImage(url: model.item.backdrop ?? model.episode?.thumbnail ?? model.item.poster, maxPixel: 1920) { theme.canvas }
-                }
-                .overlay(theme.canvas.opacity(0.74))
-                .clipped()
-                .ignoresSafeArea()
-            HStack(alignment: .top, spacing: 64) {
-                PlayPickerSidebar(model: model)
-                    .frame(width: 470, alignment: .leading)
-                Group {
-                    if model.isAutoActive {
-                        PlayAutoCard(model: model, focus: $focus)
-                    } else {
-                        sources
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.top, 70)
+            if Studio.on { studio } else { classic }
         }
         .ignoresSafeArea(edges: .top)
         .defaultFocus($focus, model.isAutoActive ? .autoPrimary : model.firstFocusID.map { .row($0) })
@@ -56,6 +35,48 @@ struct StreamPickerView: View {
             }
         }
         .onChange(of: model.shouldDismiss) { _, leave in if leave { dismiss() } }
+    }
+
+    @ViewBuilder
+    private var studio: some View {
+        theme.canvas.ignoresSafeArea()
+        if model.isAutoActive {
+            StudioHeroArt(url: model.item.backdrop ?? model.episode?.thumbnail ?? model.item.poster, height: 1080).ignoresSafeArea()
+            PlayAutoStage(model: model, focus: $focus).padding(.horizontal, Metrics.gutter)
+        } else {
+            HStack(alignment: .top, spacing: 48) {
+                PlayPickerSide(model: model).frame(width: 420, alignment: .leading)
+                sources.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.top, 70)
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
+        // Full-screen, evenly dimmed artwork: the source list scrolls the whole height, so the backdrop must not end part-way down.
+        Color.clear
+            .overlay {
+                RemoteImage(url: model.item.backdrop ?? model.episode?.thumbnail ?? model.item.poster, maxPixel: 1920) { theme.canvas }
+            }
+            .overlay(theme.canvas.opacity(0.74))
+            .clipped()
+            .ignoresSafeArea()
+        HStack(alignment: .top, spacing: 64) {
+            PlayPickerSidebar(model: model)
+                .frame(width: 470, alignment: .leading)
+            Group {
+                if model.isAutoActive {
+                    PlayAutoCard(model: model, focus: $focus)
+                } else {
+                    sources
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .padding(.top, 70)
     }
 
     /// Lands focus on the best row once, when the first rows arrive; after that the viewer is in charge.
@@ -82,16 +103,19 @@ struct StreamPickerView: View {
             VStack(alignment: .leading, spacing: 18) {
                 filterRail
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+                    LazyVStack(alignment: .leading, spacing: Studio.on ? 0 : 12) {
                         banners
                         if !model.copies.isEmpty {
                             sectionHeader("Your servers", count: model.copies.count)
-                            ForEach(model.copies) { copy in PlayServerRow(copy: copy, model: model, focus: $focus) }
+                            ForEach(model.copies) { copy in
+                                PlayServerRow(copy: copy, model: model, focus: $focus).playListRow(isFirst: copy.id == model.copies.first?.id)
+                            }
                         }
                         ForEach(model.groups) { group in
                             sectionHeader(group.title, count: group.id == "best" ? nil : group.streams.count)
                             ForEach(group.streams) { stream in
                                 PlayStreamRow(stream: stream, model: model, focus: $focus) { navigate(.settings($0)) }
+                                    .playListRow(isFirst: stream.id == group.streams.first?.id)
                             }
                         }
                         footer
@@ -104,7 +128,23 @@ struct StreamPickerView: View {
         }
     }
 
+    @ViewBuilder
     private func sectionHeader(_ title: String, count: Int?) -> some View {
+        if Studio.on {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(title).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(theme.ink)
+                if let count { Text(String(count)).font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted).monospacedDigit() }
+            }
+            .padding(.top, 30).padding(.bottom, 10)
+            .padding(.leading, 24)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+        } else {
+            classicHeader(title, count: count)
+        }
+    }
+
+    private func classicHeader(_ title: String, count: Int?) -> some View {
         HStack(spacing: 12) {
             Text(title).font(.harborCaption).fontWeight(.bold).foregroundStyle(theme.ink)
             if let count { Text(String(count)).font(.harborCaption).foregroundStyle(theme.inkSubtle) }
@@ -144,6 +184,13 @@ struct StreamPickerView: View {
 
     @ViewBuilder
     private var banners: some View {
+        if Studio.on { VStack(spacing: 16) { bannerList }.padding(.top, hasBanner ? 12 : 0) } else { bannerList }
+    }
+
+    private var hasBanner: Bool { model.failure != nil || model.onlyUnsupported || model.collection.preferenceFellBack }
+
+    @ViewBuilder
+    private var bannerList: some View {
         if let failure = model.failure {
             PlayPickerBanner(symbol: "exclamationmark.triangle.fill", message: failure.message, isError: true) {
                 if let next = failure.suggestion {
@@ -185,7 +232,9 @@ struct StreamPickerView: View {
     @ViewBuilder
     private var footer: some View {
         let collection = model.collection
-        if model.isLoading {
+        if model.isLoading, Studio.on, collection.streams.isEmpty, model.copies.isEmpty {
+            PlayPickerSkeleton()
+        } else if model.isLoading {
             HStack(spacing: 18) {
                 ProgressView()
                 Text(collection.streams.isEmpty ? "Looking for sources" : "More sources are still arriving")
@@ -216,7 +265,7 @@ struct StreamPickerView: View {
                     hiddenRow("slider.horizontal.3", "\(settings) hidden by your settings", "Quality, size, language and the other rules you set")
                 }
             }
-            .padding(.top, 24)
+            .padding(.top, Studio.on ? 40 : 24)
         }
     }
 
@@ -250,10 +299,14 @@ struct StreamPickerView: View {
         } else if !DebridAccounts.shared.hasAny {
             message += " A debrid service or more stream addons usually turn up results."
         }
-        return VStack(spacing: 20) {
-            Image(systemName: "magnifyingglass").font(.system(size: 64, weight: .light)).foregroundStyle(theme.inkSubtle)
-            Text(title).font(.harborRowTitle).foregroundStyle(theme.ink)
-            Text(message).font(.harborBody).foregroundStyle(theme.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 820)
+        return VStack(spacing: Studio.on ? 0 : 20) {
+            if Studio.on {
+                StudioEmpty(symbol: "magnifyingglass", title: title, message: message).padding(.bottom, -40)
+            } else {
+                Image(systemName: "magnifyingglass").font(.system(size: 64, weight: .light)).foregroundStyle(theme.inkSubtle)
+                Text(title).font(.harborRowTitle).foregroundStyle(theme.ink)
+                Text(message).font(.harborBody).foregroundStyle(theme.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 820)
+            }
             HStack(spacing: 20) {
                 if recordings > 0 {
                     Button("Show them") { model.refresh(filterLevel: model.widenedTo, recordings: true) }.buttonStyle(HarborButtonStyle(.primary))
@@ -320,5 +373,63 @@ private struct PlayPickerSidebar: View {
             }
             Spacer(minLength: 0)
         }
+    }
+}
+
+/// Studio's left column: a still, what is about to play, where it resumes, and how each addon is doing.
+private struct PlayPickerSide: View {
+    let model: StreamPickerModel
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let still = model.episode?.thumbnail ?? model.item.backdrop
+        VStack(alignment: .leading, spacing: 24) {
+            StudioArt(title: model.item.title, image: still ?? model.item.poster,
+                      size: still == nil ? CGSize(width: 176, height: 264) : CGSize(width: 420, height: 236))
+                .clipShape(RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                if let episode = model.episode {
+                    Text("\(model.item.title) · \(episode.code)").font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                }
+                Text(model.episode?.title.nilIfEmpty ?? model.item.title).font(.studioTitle(36)).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.75)
+                if model.episode == nil, let year = model.item.yearText {
+                    Text(year).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted)
+                }
+            }
+            if let resume = model.resumeSeconds { PlayResumeChoice(model: model, seconds: resume) }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(model.summaryLine).font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted).lineLimit(2).padding(.bottom, 6)
+                let statuses = model.collection.addons
+                ForEach(statuses.prefix(7)) { PlayAddonStatusChip(status: $0) }
+                if statuses.count > 7 {
+                    Text("+\(statuses.count - 7) more addons").font(.studio(Studio.microSize)).foregroundStyle(theme.inkMuted)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// Studio's rows while the first addon has yet to answer.
+private struct PlayPickerSkeleton: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<7, id: \.self) { _ in
+                HStack(spacing: 24) {
+                    StudioSkeleton(radius: 8).frame(width: 84, height: 28).frame(width: 116, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 12) {
+                        StudioSkeleton(radius: 6).frame(width: 440, height: 22)
+                        StudioSkeleton(radius: 6).frame(width: 300, height: 18)
+                    }
+                    Spacer(minLength: 0)
+                    StudioSkeleton(radius: 6).frame(width: 90, height: 20)
+                }
+                .padding(.horizontal, 24).padding(.vertical, 24)
+            }
+        }
+        .padding(.top, 20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Looking for sources")
     }
 }

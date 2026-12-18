@@ -27,7 +27,11 @@ struct LiveGuideMatchView: View {
                 header
                 if directory.isEmpty {
                     if loading || !loaded {
-                        LoadingView(caption: "Loading the guide's channels").frame(maxWidth: .infinity).padding(.top, 60)
+                        if Studio.on {
+                            LiveRowsSkeleton(caption: "Loading the guide's channels")
+                        } else {
+                            LoadingView(caption: "Loading the guide's channels").frame(maxWidth: .infinity).padding(.top, 60)
+                        }
                     } else {
                         StatusView(symbol: "calendar.badge.exclamationmark", title: "No guide to choose from",
                                    message: guide.errors[channel.playlistID] ?? "This playlist has no guide with a list of channels. Add a guide address in Sources.",
@@ -73,7 +77,7 @@ struct LiveGuideMatchView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Guide for \(channel.name)").font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2)
                 Text("Pick the guide entry with this channel's programmes.").font(.harborBody).foregroundStyle(theme.inkMuted)
-                Label(state, systemImage: picked == nil ? "wand.and.stars" : "hand.point.up.left.fill").font(.harborLabel).foregroundStyle(theme.accent)
+                Label(state, systemImage: picked == nil ? "wand.and.stars" : "hand.point.up.left.fill").font(.harborLabel).foregroundStyle(Studio.on ? theme.ink : theme.accent)
                 if let now = guide.now(for: channel) {
                     Text("On now: \(now.title)").font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(1)
                 }

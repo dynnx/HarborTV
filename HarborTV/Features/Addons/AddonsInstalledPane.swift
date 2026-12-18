@@ -24,34 +24,36 @@ struct AddonsInstalledPane: View {
                            message: "Addons bring catalogs, streams and subtitles. Pick some in Discover, or add one by its manifest URL.",
                            actionTitle: "Open Discover", action: showDiscover)
             } else {
-                LazyVStack(spacing: 14) {
-                    ForEach(Array(visible.enumerated()), id: \.element.id) { index, addon in
-                        row(addon, position: index, in: visible)
+                Group {
+                    if Studio.on {
+                        StudioGroup { rows(visible) }
+                    } else {
+                        LazyVStack(spacing: 14) { rows(visible) }
                     }
                 }
                 .padding(.horizontal, Metrics.gutter)
             }
             footnotes(hidden: hidden)
         }
-        .alert("Remove \(removal?.manifest.name ?? "addon")?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } })) {
-            Button("Remove", role: .destructive) {
-                if let addon = removal { Task { await model.remove(addon) } }
-                removal = nil
-            }
-            Button("Cancel", role: .cancel) { removal = nil }
-        } message: {
-            Text(StremioAccount.shared.isSignedIn
-                 ? "It is also removed from your Stremio account, so it disappears from your other devices."
-                 : "Its catalogs, streams and subtitles stop showing up. You can install it again at any time.")
+        .confirmsStep("Remove \(removal?.manifest.name ?? "addon")?", message: AddonsRoomModel.removalNote,
+                  isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } })) {
+            if let addon = removal { Task { await model.remove(addon) } }
+        }
+    }
+
+    private func rows(_ visible: [InstalledAddon]) -> some View {
+        ForEach(Array(visible.enumerated()), id: \.element.id) { index, addon in
+            row(addon, position: index, in: visible)
         }
     }
 
     private func toolbar(count: Int) -> some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Installed").font(.harborRowTitle).foregroundStyle(theme.ink)
+                // The chosen tab already says it in Studio.
+                if !Studio.on { Text("Installed").font(.harborRowTitle).foregroundStyle(theme.ink) }
                 Text("Addons are asked in this order. Move the ones you trust most to the top.")
-                    .font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                    .font(.harborCaption).foregroundStyle(theme.addonHintInk)
             }
             Spacer(minLength: 20)
             Button {
@@ -106,22 +108,33 @@ struct AddonsInstalledPane: View {
             iconButton(enabled ? "power" : "power.circle", label: enabled ? "Turn \(summary.name) off" : "Turn \(summary.name) on") {
                 store.setEnabled(addon, !enabled)
             }
-            Button { removal = addon } label: {
-                Image(systemName: isProtected ? "lock.fill" : "trash").frame(width: 30, height: 30)
+            if Studio.on {
+                iconButton(isProtected ? "lock" : "trash", label: isProtected ? "\(summary.name) cannot be removed" : "Remove \(summary.name)",
+                           disabled: isProtected) { removal = addon }
+            } else {
+                Button { removal = addon } label: {
+                    Image(systemName: isProtected ? "lock.fill" : "trash").frame(width: 30, height: 30)
+                }
+                .buttonStyle(HarborButtonStyle(.destructive, compact: true))
+                .disabled(isProtected)
+                .accessibilityLabel(isProtected ? "\(summary.name) cannot be removed" : "Remove \(summary.name)")
             }
-            .buttonStyle(HarborButtonStyle(.destructive, compact: true))
-            .disabled(isProtected)
-            .accessibilityLabel(isProtected ? "\(summary.name) cannot be removed" : "Remove \(summary.name)")
         }
+        .padding(.trailing, Studio.on ? 16 : 0)
     }
 
+    @ViewBuilder
     private func iconButton(_ symbol: String, label: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).frame(width: 30, height: 30)
+        if Studio.on {
+            StudioIconButton(symbol: symbol, label: label, size: 54, action: action).disabled(disabled)
+        } else {
+            Button(action: action) {
+                Image(systemName: symbol).frame(width: 30, height: 30)
+            }
+            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            .disabled(disabled)
+            .accessibilityLabel(label)
         }
-        .buttonStyle(HarborButtonStyle(.secondary, compact: true))
-        .disabled(disabled)
-        .accessibilityLabel(label)
     }
 
     /// Positions are those of the visible list; hidden (adult) addons keep their place around the move.
@@ -131,7 +144,7 @@ struct AddonsInstalledPane: View {
         guard visible.indices.contains(target),
               let source = store.addons.firstIndex(where: { $0.id == addon.id }),
               let destination = store.addons.firstIndex(where: { $0.id == visible[target].id }) else { return }
-        withAnimation(settings[.reduceMotion] ? nil : .spring(response: 0.3, dampingFraction: 0.85)) {
+        withAnimation(settings[.reduceMotion] ? nil : Studio.on ? .studio() : .spring(response: 0.3, dampingFraction: 0.85)) {
             store.move(fromOffsets: IndexSet(integer: source), toOffset: offset > 0 ? destination + 1 : destination)
         }
     }
@@ -156,7 +169,7 @@ struct AddonsInstalledPane: View {
             Text("Hold the remote's select button on an addon for more actions.")
         }
         .font(.harborCaption)
-        .foregroundStyle(theme.inkSubtle)
+        .foregroundStyle(theme.addonHintInk)
         .padding(.horizontal, Metrics.gutter)
     }
 }
@@ -174,14 +187,14 @@ struct AddonInstalledRowLabel: View {
         HStack(spacing: 22) {
             Text("\(position)")
                 .font(.harborLabel).monospacedDigit()
-                .foregroundStyle(focused ? theme.canvas.opacity(0.6) : theme.inkSubtle)
+                .foregroundStyle(focused ? theme.canvas.opacity(0.6) : theme.addonHintInk)
                 .frame(width: 44, alignment: .trailing)
-            AddonLogoView(addon: summary, size: 72).opacity(enabled ? 1 : 0.45)
+            AddonLogoView(addon: summary, size: Studio.on ? 60 : 72).opacity(enabled ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 12) {
-                    Text(summary.name).font(.harborLabel).fontWeight(.bold).lineLimit(1)
+                    Text(summary.name).font(.harborLabel).fontWeight(Studio.on ? .semibold : .bold).lineLimit(1)
                     if let version = summary.version?.nilIfEmpty {
-                        Text("v\(version)").font(.harborTiny).foregroundStyle(focused ? theme.canvas.opacity(0.65) : theme.inkSubtle)
+                        Text("v\(version)").font(.harborTiny).foregroundStyle(focused ? theme.canvas.opacity(0.65) : theme.addonHintInk)
                     }
                 }
                 Text(enabled ? provides : "Off · catalogs and streams hidden")
@@ -203,12 +216,12 @@ struct AddonInstalledRowLabel: View {
         let labels = summary.providesLabels
         let kinds = summary.typeLabels.prefix(4).joined(separator: ", ")
         if labels.isEmpty { return kinds.isEmpty ? summary.host : kinds }
-        return kinds.isEmpty ? labels.joined(separator: " · ") : labels.joined(separator: " · ") + "  —  " + kinds
+        return kinds.isEmpty ? labels.joined(separator: " · ") : labels.joined(separator: " · ") + (Studio.on ? " · " : "  —  ") + kinds
     }
 
     private func mark(_ text: String, _ symbol: String?) -> some View {
         HStack(spacing: 6) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 15, weight: .bold)) }
+            if let symbol { Image(systemName: symbol).font(.system(size: 15, weight: Studio.on ? .semibold : .bold)) }
             Text(text).font(.harborTiny)
         }
         .foregroundStyle(focused ? theme.canvas.opacity(0.8) : theme.inkMuted)

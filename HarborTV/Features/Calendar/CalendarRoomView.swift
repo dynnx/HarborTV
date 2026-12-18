@@ -11,12 +11,25 @@ struct CalendarRoomView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 34) {
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 36 : 34) {
                 RoomTitle(title: "Calendar", subtitle: "Release days of movies and episodes you follow")
                 weekRail
-                monthBar
-                sourceChips
-                mediaChips
+                if Studio.on {
+                    studioMonthBar.padding(.top, 28)
+                    StudioTabs(options: scopes, selection: $model.scope)
+                    HStack(spacing: 0) {
+                        StudioSegments(options: CalendarRoomMedia.allCases.map { media in
+                            (media, chipTitle(media.title, count: model.count(of: media), loading: model.isLoading(model.scope)))
+                        }, selection: $model.media)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Metrics.gutter)
+                    .focusSection()
+                } else {
+                    monthBar
+                    sourceChips
+                    mediaChips
+                }
                 notices
                 CalendarMonthGrid(model: model, focusedDay: $focusedDay) { cell, entries in
                     navigate(Route(id: "calendar-day:\(cell.id):\(model.scope.id):\(model.media.rawValue)") {
@@ -77,6 +90,31 @@ struct CalendarRoomView: View {
         }
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
+    }
+
+    private var studioMonthBar: some View {
+        HStack(spacing: 16) {
+            Text(model.monthTitle).font(.studioTitle(Studio.sectionSize)).foregroundStyle(theme.ink).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            if model.isLoading(model.scope) { ProgressView().padding(.leading, 10) }
+            Spacer(minLength: 20)
+            StudioIconButton(symbol: "chevron.left", label: "Previous month", size: 50) { model.step(-1) }
+            StudioIconButton(symbol: "chevron.right", label: "Next month", size: 50) { model.step(1) }
+            Button("Today") {
+                model.goToToday()
+                focusedDay = model.todayISO
+            }
+            .buttonStyle(.studio(size: .small))
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .focusSection()
+    }
+
+    private var scopes: [(CalendarRoomScope, String)] {
+        [(.all, chipTitle("All", count: model.count(in: .all), loading: model.isLoading(.all)))] + model.chipSources.map { source in
+            let scope = CalendarRoomScope.source(source)
+            return (scope, chipTitle(model.title(for: source), count: model.count(in: scope), loading: model.isLoading(scope)))
+        }
     }
 
     private func chipTitle(_ title: String, count: Int, loading: Bool) -> String {
@@ -189,7 +227,7 @@ struct CalendarNotice: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 20) {
-            Image(systemName: symbol).font(.system(size: 30, weight: .medium)).foregroundStyle(theme.accent).frame(width: 44)
+            Image(systemName: symbol).font(.system(size: 30, weight: .medium)).foregroundStyle(Studio.on ? theme.inkMuted : theme.accent).frame(width: 44)
             Text(text).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(3).frame(maxWidth: 1150, alignment: .leading)
             Spacer(minLength: 0)
             if let actionTitle, let action {
@@ -198,7 +236,7 @@ struct CalendarNotice: View {
         }
         .padding(.horizontal, 26)
         .padding(.vertical, 18)
-        .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(theme.surface.opacity(Studio.on ? 1 : 0.7), in: RoundedRectangle(cornerRadius: Studio.on ? Studio.groupRadius : 18, style: .continuous))
     }
 }
 
@@ -210,6 +248,17 @@ struct CalendarWeekCard: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        if Studio.on {
+            StudioPosterCard(title: entry.item.title, detail: CalendarRoomText.studioLine(entry),
+                             image: ArtworkService.poster(for: entry.item) ?? entry.item.poster, fallback: entry.item.poster ?? entry.item.backdrop,
+                             badge: CalendarRoomText.shortDay(entry), action: action)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         let size = Metrics.posterSize
         VStack(alignment: .leading, spacing: 14) {
             Button(action: action) {
@@ -239,6 +288,11 @@ enum CalendarRoomText {
         guard let split = label.range(of: " · ") else { return code }
         let title = String(label[split.upperBound...])
         return title.isEmpty ? code : "\(code) — \(title)"
+    }
+
+    /// "S3 E5, The Title", "Premiere" or "Movie".
+    static func studioLine(_ entry: CalendarEntry) -> String {
+        (episodeLine(entry) ?? "Movie").replacingOccurrences(of: " — ", with: ", ").replacingOccurrences(of: " · ", with: " ")
     }
 
     /// "Today", "Tomorrow", "Wed 16".

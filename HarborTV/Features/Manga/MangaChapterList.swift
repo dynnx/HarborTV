@@ -49,15 +49,10 @@ struct MangaChapterList<Language: View>: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 20) {
                 Text("Chapters").font(.harborRowTitle).foregroundStyle(theme.ink)
-                Text("\(library.readCount(in: manga.id, of: chapters)) of \(chapters.count) read").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                Text("\(library.readCount(in: manga.id, of: chapters)) of \(chapters.count) read").font(.harborCaption).foregroundStyle(theme.readingQuiet)
                 Spacer()
                 language
-                if chapters.count > 12 {
-                    Chip(title: "Find", symbol: "magnifyingglass", selected: searching) { searching.toggle(); query = "" }
-                }
-                Chip(title: "Unread", symbol: "line.3.horizontal.decrease", selected: unreadOnly) { unreadOnly.toggle() }
-                Chip(title: newestFirst ? "Newest first" : "Oldest first", symbol: "arrow.up.arrow.down") { settings[.mangaNewestFirst].toggle() }
-                Chip(title: refreshing ? "Checking…" : "Refresh", symbol: "arrow.clockwise", action: refresh)
+                if Studio.on { tools } else { chips }
             }
             .focusSection()
             if searching {
@@ -73,6 +68,29 @@ struct MangaChapterList<Language: View>: View {
                 .focusSection()
         }
         .padding(.horizontal, Metrics.gutter)
+    }
+
+    @ViewBuilder private var chips: some View {
+        if chapters.count > 12 {
+            Chip(title: "Find", symbol: "magnifyingglass", selected: searching) { searching.toggle(); query = "" }
+        }
+        Chip(title: "Unread", symbol: "line.3.horizontal.decrease", selected: unreadOnly) { unreadOnly.toggle() }
+        Chip(title: newestFirst ? "Newest first" : "Oldest first", symbol: "arrow.up.arrow.down") { settings[.mangaNewestFirst].toggle() }
+        Chip(title: refreshing ? "Checking…" : "Refresh", symbol: "arrow.clockwise", action: refresh)
+    }
+
+    @ViewBuilder private var tools: some View {
+        StudioSegments(options: [(false, "All"), (true, "Unread")], selection: $unreadOnly)
+        if chapters.count > 12 {
+            StudioIconButton(symbol: "magnifyingglass", label: "Find", size: 56, isOn: searching) { searching.toggle(); query = "" }
+        }
+        Button { settings[.mangaNewestFirst].toggle() } label: {
+            Label(newestFirst ? "Newest first" : "Oldest first", systemImage: newestFirst ? "arrow.down" : "arrow.up")
+        }
+        .buttonStyle(.studio(size: .small))
+        Button(action: refresh) { Image(systemName: "arrow.clockwise").symbolEffect(.rotate, isActive: refreshing && !Studio.reduceMotion) }
+            .buttonStyle(StudioIconStyle(size: 56))
+            .accessibilityLabel(refreshing ? "Checking…" : "Refresh")
     }
 
     private var parts: some View {
@@ -172,6 +190,8 @@ struct MangaAboutSection: View {
             StatusView(symbol: "info.circle", title: "Nothing more to show", message: "AniList has no page for this title.")
         } else if failed {
             StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load", message: "AniList isn't answering.", actionTitle: "Try again", action: retry)
+        } else if Studio.on {
+            RowSkeleton()
         } else {
             LoadingView(caption: nil).frame(height: 260)
         }
@@ -196,26 +216,26 @@ struct MangaAboutSection: View {
                 if let rank = extras.popularRank { LabeledFact(label: "Popularity", value: "#\(rank) of all time") }
                 if let total = listing?.total { LabeledFact(label: "Length", value: "\(total) chapters") }
             }
-            if !extras.tags.isEmpty { Text(extras.tags.joined(separator: "  ·  ")).font(.harborCaption).foregroundStyle(theme.accent).lineLimit(2) }
+            if !extras.tags.isEmpty { Text(extras.tags.joined(separator: Studio.on ? ", " : "  ·  ")).font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.accent).lineLimit(2) }
         }
         .padding(.horizontal, Metrics.gutter)
     }
 
     private func character(_ item: MangaExtras.Character) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Studio.on ? 20 : 12) {
             Button {
                 navigate(.webLink(item.name, "Scan this with your phone to open the AniList page.", url: "https://anilist.co/character/\(item.id)"))
             } label: {
                 MangaRemoteImage(ref: MangaPageLoader.shared.cover(for: item.image), maxWidth: MangaPageLoader.coverWidth, contentMode: .fill) { _ in
                     Image(systemName: "person.fill").font(.system(size: 60)).foregroundStyle(theme.inkSubtle).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(theme.surface)
+                        .background(Studio.on ? theme.elevated : theme.surface)
                 }
                 .frame(width: 170, height: 220)
             }
             .buttonStyle(CardButtonStyle())
             VStack(spacing: 2) {
                 Text(item.name).font(.harborCaption).foregroundStyle(theme.ink)
-                Text(item.role).font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                Text(item.role).font(.harborTiny).foregroundStyle(theme.readingQuiet)
             }
             .lineLimit(1)
             .frame(width: 170)
@@ -260,11 +280,17 @@ struct MangaUpdatesRail: View {
         if !items.isEmpty {
             CardRow(title: "New chapters", subtitle: updates.checkedAt.map { "Checked " + $0.formatted(.relative(presentation: .named)) },
                     items: Array(items.prefix(30)), id: \.id) { update in
-                MangaCoverCard(manga: update.manga, badge: update.chapters.count == 1 ? "New" : "\(update.chapters.count) new", caption: update.chapters.last?.shortLabel,
+                MangaCoverCard(manga: update.manga, badge: !Studio.cardLabels ? nil : update.chapters.count == 1 ? "New" : "\(update.chapters.count) new",
+                               caption: caption(update),
                                onFocus: onFocus, menu: {
                     AnyView(Button { updates.dismiss(update) } label: { Label("Not now", systemImage: "eye.slash") })
                 }) { navigate(.mangaTitle(update.manga)) }
             }
         }
+    }
+
+    /// How many are new, unless the label on the cover says it.
+    private func caption(_ update: MangaUpdates.Update) -> String? {
+        !Studio.cardLabels && update.chapters.count > 1 ? "\(update.chapters.count) new chapters" : update.chapters.last?.shortLabel
     }
 }

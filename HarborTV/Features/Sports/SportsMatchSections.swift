@@ -7,11 +7,11 @@ struct SportsTimelineSection: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 10) {
+        LazyVStack(alignment: .leading, spacing: SportsLook.rowGap(10)) {
             if let s = detail.football {
                 SportsFocusBlock {
                     HStack(spacing: 16) {
-                        Image(systemName: "football.fill").foregroundStyle(theme.accent)
+                        Image(systemName: "football.fill").foregroundStyle(theme.sportsMark)
                         Text(situationText(s)).font(.harborLabel).foregroundStyle(theme.ink)
                     }
                 }
@@ -19,13 +19,13 @@ struct SportsTimelineSection: View {
             ForEach(detail.events.reversed()) { event in
                 SportsFocusBlock {
                     HStack(alignment: .firstTextBaseline, spacing: 18) {
-                        Text(event.time.isEmpty ? " " : event.time).font(.harborCaption).monospacedDigit().foregroundStyle(theme.inkSubtle)
+                        Text(event.time.isEmpty ? " " : event.time).font(.harborCaption).monospacedDigit().foregroundStyle(theme.sportsQuiet)
                             .frame(width: 130, alignment: .leading)
                         Image(systemName: symbol(event.kind)).foregroundStyle(color(event.kind)).frame(width: 32)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(event.text.isEmpty ? (event.participant ?? "") : event.text).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(3)
                             if let team = teamName(event.teamID) {
-                                Text(team).font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                                Text(team).font(.harborTiny).foregroundStyle(theme.sportsQuiet)
                             }
                         }
                     }
@@ -65,8 +65,8 @@ struct SportsTimelineSection: View {
         switch kind {
         case .yellowCard: return Color(red: 0.96, green: 0.80, blue: 0.20)
         case .redCard: return theme.danger
-        case .goal: return theme.accent
-        default: return theme.inkSubtle
+        case .goal: return theme.sportsMark
+        default: return theme.sportsQuiet
         }
     }
 }
@@ -77,16 +77,16 @@ struct SportsLeaderboardSection: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        LazyVStack(spacing: 8) {
+        LazyVStack(spacing: SportsLook.rowGap(8)) {
             ForEach(Array(game.field.enumerated()), id: \.offset) { index, side in
                 SportsFocusBlock {
                     HStack(spacing: 18) {
-                        Text("\(index + 1)").font(.harborLabel).monospacedDigit().foregroundStyle(theme.inkSubtle).frame(width: 56, alignment: .leading)
+                        Text("\(index + 1)").font(.harborLabel).monospacedDigit().foregroundStyle(theme.sportsQuiet).frame(width: 56, alignment: .leading)
                         SportsLogo(url: side.logoURL, name: side.name, size: 44, portrait: true)
                         Text(side.name).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(1)
                         Spacer()
                         if game.state != .pre, !side.score.isEmpty {
-                            Text(side.score).font(.harborLabel).monospacedDigit().foregroundStyle(side.winner ? theme.accent : theme.inkMuted)
+                            Text(side.score).font(.harborLabel).monospacedDigit().foregroundStyle(side.winner ? theme.sportsMark : theme.inkMuted)
                         }
                     }
                 }
@@ -119,13 +119,13 @@ struct SportsStatsSection: View {
     }
 
     var body: some View {
-        LazyVStack(spacing: 8) {
+        LazyVStack(spacing: SportsLook.rowGap(8)) {
             HStack {
                 Text(game.home.shortName).frame(width: 300, alignment: .leading)
                 Spacer()
                 Text(game.away.shortName).frame(width: 300, alignment: .trailing)
             }
-            .font(.harborCaption).foregroundStyle(theme.inkSubtle)
+            .font(.harborCaption).foregroundStyle(theme.sportsQuiet)
             .padding(.horizontal, 22)
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 SportsFocusBlock {
@@ -159,7 +159,7 @@ struct SportsLineupsSection: View {
             SportsFocusBlock {
                 VStack(spacing: 14) {
                     SportsFormationPitch(home: home, away: away, style: theme.sportsStyle(game, scale: 1.85), upright: false).frame(width: 1240)
-                    Text("Starting positions from the published line-up, not live tracking.").font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                    Text("Starting positions from the published line-up, not live tracking.").font(.harborTiny).foregroundStyle(theme.sportsQuiet)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -179,22 +179,22 @@ struct SportsLineupsSection: View {
 
     private func column(_ side: SportsSide, roster: [SportsMatchPlayer], formation: String?) -> some View {
         let groups = ordered(roster)
-        return LazyVStack(alignment: .leading, spacing: 8) {
+        return LazyVStack(alignment: .leading, spacing: SportsLook.rowGap(8)) {
             HStack(spacing: 14) {
                 SportsLogo(url: side.logoURL, name: side.name, size: 44)
                 Text(side.name).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(1)
-                if let formation { Text(formation).font(.harborCaption).foregroundStyle(theme.inkSubtle) }
+                if let formation { Text(formation).font(.harborCaption).foregroundStyle(theme.sportsQuiet) }
             }
             .padding(.bottom, 8)
             if roster.isEmpty {
-                Text("No lineup published").font(.harborLabel).foregroundStyle(theme.inkSubtle)
+                Text("No lineup published").font(.harborLabel).foregroundStyle(theme.sportsQuiet)
             }
             if !groups.starters.isEmpty {
-                Text("STARTERS").font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
+                Text(Studio.on ? "Starters" : "STARTERS").font(.harborTiny).tracking(Studio.on ? 0 : 1.5).foregroundStyle(theme.sportsQuiet)
                 ForEach(groups.starters) { playerRow($0) }
             }
             if !groups.bench.isEmpty {
-                Text(groups.starters.isEmpty ? "SQUAD" : "BENCH").font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle).padding(.top, 12)
+                Text(groups.starters.isEmpty ? (Studio.on ? "Squad" : "SQUAD") : (Studio.on ? "Bench" : "BENCH")).font(.harborTiny).tracking(Studio.on ? 0 : 1.5).foregroundStyle(theme.sportsQuiet).padding(.top, 12)
                 ForEach(groups.bench) { playerRow($0) }
             }
         }
@@ -205,13 +205,13 @@ struct SportsLineupsSection: View {
     private func playerRow(_ player: SportsMatchPlayer) -> some View {
         SportsFocusBlock {
             HStack(spacing: 14) {
-                Text(player.jersey.isEmpty ? "–" : player.jersey).font(.harborCaption).monospacedDigit().foregroundStyle(theme.inkSubtle)
+                Text(player.jersey.isEmpty ? "–" : player.jersey).font(.harborCaption).monospacedDigit().foregroundStyle(theme.sportsQuiet)
                     .frame(width: 44, alignment: .leading)
                 Text(player.name).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(1)
-                if !player.position.isEmpty { Text(player.position).font(.harborTiny).foregroundStyle(theme.inkSubtle) }
+                if !player.position.isEmpty { Text(player.position).font(.harborTiny).foregroundStyle(theme.sportsQuiet) }
                 Spacer(minLength: 8)
                 if player.goals > 0 {
-                    Label("\(player.goals)", systemImage: "soccerball").font(.harborTiny).foregroundStyle(theme.accent)
+                    Label("\(player.goals)", systemImage: "soccerball").font(.harborTiny).foregroundStyle(theme.sportsMark)
                 }
                 if player.yellowCards > 0 {
                     Image(systemName: "rectangle.portrait.fill").foregroundStyle(Color(red: 0.96, green: 0.80, blue: 0.20))
@@ -255,12 +255,12 @@ struct SportsPlayerTablesSection: View {
             }
             let pairs = detail.partnerships.filter { $0.teamID == selected }
             if !pairs.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Partnerships").font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).padding(.horizontal, 22)
+                VStack(alignment: .leading, spacing: SportsLook.rowGap(8)) {
+                    Text("Partnerships").font(.harborLabel).fontWeight(.sportsBold).foregroundStyle(theme.ink).padding(.horizontal, 22)
                     ForEach(pairs) { p in
                         SportsFocusBlock {
                             HStack(spacing: 18) {
-                                Text(p.wicket).foregroundStyle(theme.inkSubtle).frame(width: 70, alignment: .leading)
+                                Text(p.wicket).foregroundStyle(theme.sportsQuiet).frame(width: 70, alignment: .leading)
                                 Text("\(p.first), \(p.second)").foregroundStyle(theme.ink).lineLimit(1)
                                 Spacer()
                                 Text("\(p.runs) in \(p.overs) ov").monospacedDigit().foregroundStyle(theme.inkMuted)
@@ -272,12 +272,12 @@ struct SportsPlayerTablesSection: View {
             }
             ForEach(detail.playerStats.filter { $0.teamID == selected }) { table in
                 let columns = Array(table.labels.prefix(Self.maxColumns))
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: SportsLook.rowGap(8)) {
                     HStack(spacing: 0) {
-                        Text(table.name.isEmpty ? "Players" : table.name.capitalized).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink)
+                        Text(table.name.isEmpty ? "Players" : table.name.capitalized).font(.harborLabel).fontWeight(.sportsBold).foregroundStyle(theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         ForEach(Array(columns.enumerated()), id: \.offset) { _, label in
-                            Text(label).font(.harborTiny).foregroundStyle(theme.inkSubtle).frame(width: 96)
+                            Text(label).font(.harborTiny).foregroundStyle(theme.sportsQuiet).frame(width: 96)
                         }
                     }
                     .padding(.horizontal, 22)
@@ -287,7 +287,7 @@ struct SportsPlayerTablesSection: View {
                                 HStack(spacing: 10) {
                                     Text(line.player.name).font(.harborCaption).foregroundStyle(theme.ink).lineLimit(1)
                                     if !line.player.position.isEmpty {
-                                        Text(line.player.position).font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                                        Text(line.player.position).font(.harborTiny).foregroundStyle(theme.sportsQuiet)
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)

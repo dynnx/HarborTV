@@ -31,6 +31,15 @@ struct HeroBackdrop: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            StudioHeroArt(url: url, height: height)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         ZStack {
             RemoteImage(url: url, maxPixel: 1920) { theme.canvas }
                 .id(url)
@@ -76,6 +85,15 @@ struct HeroInfo: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            StudioHeroText(item: item, eyebrow: eyebrow, overviewLines: overviewLines, maxWidth: maxWidth)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 18) {
             if let eyebrow {
                 Text(eyebrow.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
@@ -116,7 +134,7 @@ struct FactsLine: View {
         HStack(spacing: 14) {
             if let rating = item.rating, rating > 0 {
                 HStack(spacing: 6) {
-                    Image(systemName: "star.fill").foregroundStyle(Color(red: 0.96, green: 0.77, blue: 0.19))
+                    Image(systemName: "star.fill").foregroundStyle(Studio.on ? theme.ink : Color(red: 0.96, green: 0.77, blue: 0.19))
                     Text(String(format: "%.1f", rating)).foregroundStyle(theme.ink)
                 }
             }
@@ -169,6 +187,15 @@ struct StatusView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            StudioEmpty(symbol: symbol, title: title, message: message, actionTitle: actionTitle, action: action)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         VStack(spacing: 20) {
             Image(systemName: symbol).font(.system(size: 72, weight: .light)).foregroundStyle(theme.inkSubtle)
             Text(title).font(.harborRowTitle).foregroundStyle(theme.ink).multilineTextAlignment(.center)
@@ -213,6 +240,18 @@ struct LabeledFact: View {
     let value: String
     @Environment(\.theme) private var theme
     var body: some View {
+        if Studio.on {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+                Text(value).font(.studio(Studio.labelSize, .medium)).foregroundStyle(theme.ink).lineLimit(2)
+            }
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased()).font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
             Text(value).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(2)
@@ -254,6 +293,15 @@ struct RoomTitle: View {
     var subtitle: String? = nil
     @Environment(\.theme) private var theme
     var body: some View {
+        if Studio.on {
+            StudioPageHeader(title: title, subtitle: subtitle)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.harborTitle).foregroundStyle(theme.ink)
             if let subtitle { Text(subtitle).font(.harborBody).foregroundStyle(theme.inkMuted) }

@@ -40,9 +40,11 @@ struct LiveChannelDetailView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 36) {
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 44 : 36) {
                 header
-                if hasArchive {
+                if hasArchive, Studio.on {
+                    StudioTabs(options: [(.upcoming, "On now and next"), (.earlier, "Catch-up")], selection: $section)
+                } else if hasArchive {
                     HStack(spacing: 16) {
                         Chip(title: "On now and next", selected: section == .upcoming) { section = .upcoming }
                         Chip(title: "Catch-up", symbol: "clock.arrow.circlepath", selected: section == .earlier) { section = .earlier }
@@ -58,7 +60,7 @@ struct LiveChannelDetailView: View {
         .liveClockActive()
         .defaultFocus($watchFocused, true)
         .onAppear { section = hasArchive ? initialSection : .upcoming }
-        .sheet(item: $detail) { selection in
+        .liveSheet(item: $detail) { selection in
             LiveProgrammeSheet(selection: selection, scope: scope) { detail = nil }.environment(\.theme, theme)
         }
     }
@@ -157,9 +159,11 @@ struct LiveChannelDetailView: View {
                            : (guide.isLoading(channel.playlistID) ? "The guide is still loading."
                               : "If the playlist has a guide, this channel may have another name in it: choose More, Fix the guide. Otherwise add a guide address in Sources."))
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(rows) { programme in
-                    row(programme)
+            Group {
+                if Studio.on {
+                    StudioGroup { ForEach(rows) { row($0) } }
+                } else {
+                    VStack(alignment: .leading, spacing: 10) { ForEach(rows) { row($0) } }
                 }
             }
             .padding(.horizontal, Metrics.gutter)
@@ -186,6 +190,34 @@ struct LiveChannelDetailView: View {
     }
 }
 
+/// A list on its way, with a line that says which.
+struct LiveRowsSkeleton: View {
+    let caption: String
+    var rows = 6
+    var height: CGFloat = 80
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(caption).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted).padding(.bottom, 10)
+            ForEach(0..<rows, id: \.self) { _ in StudioSkeleton().frame(height: height) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension View {
+    /// A dialog over the dimmed page in Studio, a sheet in the classic look.
+    @ViewBuilder
+    func liveSheet<Item: Identifiable, Content: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        if Studio.on {
+            fullScreenCover(item: item) { content($0).presentationBackground(.clear) }
+        } else {
+            sheet(item: item, content: content)
+        }
+    }
+}
+
 struct LiveProgrammeRowLabel: View {
     let programme: IPTVProgramme
     let channel: IPTVChannel
@@ -207,7 +239,9 @@ struct LiveProgrammeRowLabel: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 12) {
                     Text(programme.title).font(.harborLabel).lineLimit(1)
-                    if live {
+                    if live, Studio.on {
+                        Text("Live").font(.studio(Studio.metaSize, .semibold)).foregroundStyle(theme.danger)
+                    } else if live {
                         Text("LIVE").font(.harborTiny).padding(.horizontal, 8).padding(.vertical, 2)
                             .background(theme.danger, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             .foregroundStyle(.white)
@@ -218,7 +252,7 @@ struct LiveProgrammeRowLabel: View {
                     Text(summary).font(.harborCaption).foregroundStyle(quiet).lineLimit(expanded ? 5 : 1)
                 }
                 if live {
-                    ProgressView(value: programme.progress(at: now)).tint(focused ? theme.canvas : theme.accent).frame(maxWidth: 520)
+                    ProgressView(value: programme.progress(at: now)).tint(focused ? theme.canvas : (Studio.on ? theme.ink : theme.accent)).frame(maxWidth: 520)
                 }
             }
             Spacer(minLength: 20)

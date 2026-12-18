@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 enum PlayerPanelKind: String, Identifiable, Hashable {
-    case audio, subtitles, subling, speed, streams, episodes, channels, video, picture, info, sleep
+    case audio, subtitles, subling, speed, streams, episodes, chapters, channels, video, picture, info, sleep, harbors
     /// Not a panel: the menu row's Record button for live channels (PlayerSession+Recording.swift).
     case record
     var id: String { rawValue }
@@ -26,11 +26,13 @@ enum PlayerPanelKind: String, Identifiable, Hashable {
         case .speed: return "Speed & Loop"
         case .streams: return "Streams"
         case .episodes: return "Episodes"
+        case .chapters: return "Chapters"
         case .channels: return "Channels"
         case .video: return "Video"
         case .picture: return "Picture"
         case .info: return "Info"
         case .sleep: return "Sleep Timer"
+        case .harbors: return "Cast to another screen"
         case .record: return "Record"
         }
     }
@@ -43,11 +45,13 @@ enum PlayerPanelKind: String, Identifiable, Hashable {
         case .speed: return "gauge.with.dots.needle.67percent"
         case .streams: return "square.stack.3d.up"
         case .episodes: return "list.and.film"
+        case .chapters: return "list.bullet"
         case .channels: return "tv"
         case .video: return "aspectratio"
         case .picture: return "slider.horizontal.3"
         case .info: return "info.circle"
         case .sleep: return "moon.zzz"
+        case .harbors: return "rectangle.on.rectangle.angled"
         case .record: return "record.circle"
         }
     }
@@ -102,10 +106,15 @@ final class PlayerControls {
         var list: [PlayerPanelKind] = []
         if session.isLive { list += [.channels, .record] }
         if session.hasEpisodes { list.append(.episodes) }
+        if !session.request.chapters.isEmpty { list.append(.chapters) }
+        // Something to listen to has no subtitles and no picture to set.
+        if !session.request.parts.isEmpty { return list + [.speed, .sleep, .info] }
         list += [.audio, .subtitles]
         if !session.isLive { list.append(.speed) }
         if session.request.kind == .video, session.request.item != nil { list.append(.streams) }
-        list += [.video, .sleep, .info]
+        list.append(.video)
+        if session.castTitle != nil || session.canCastToTVs { list.append(.harbors) }
+        list += [.sleep, .info]
         return list
     }
 
@@ -240,6 +249,8 @@ final class PlayerControls {
         case .menu: return .seconds(session.state.paused ? 10 : 6)
         // Adjusting the picture means looking at it for a while.
         case .panel(.picture): return .seconds(45)
+        // Another device is being looked for, or its code walked over to.
+        case .panel(.harbors): return .seconds(120)
         case .panel: return .seconds(15)
         case .hidden, .words, .wordCard: return nil
         }

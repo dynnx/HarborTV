@@ -18,6 +18,10 @@ struct AddonAgeGateView: View {
         ZStack {
             theme.background
             switch phase {
+            case .verified where Studio.on:
+                StudioEmpty(symbol: "checkmark", title: "You're in", message: "Adult addons are now shown on this profile.")
+            case .failed where Studio.on:
+                StudioEmpty(symbol: "xmark", title: "That's not it", message: "A fresh round is coming up in a moment.")
             case .verified:
                 VStack(spacing: 22) {
                     Image(systemName: "checkmark.seal.fill").font(.system(size: 110)).foregroundStyle(theme.accent)
@@ -45,19 +49,11 @@ struct AddonAgeGateView: View {
                 Text("Answer three everyday questions any adult would know, and adult addons unlock.")
                     .font(.harborBody).foregroundStyle(theme.inkMuted)
             }
-            Text("QUESTION \(index + 1) OF \(round.count)").font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+            AddonEyebrow(text: "Question \(index + 1) of \(round.count)")
             Text(current.prompt).font(.harborRowTitle).foregroundStyle(theme.ink).lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 12) {
-                ForEach(Array(current.options.enumerated()), id: \.offset) { offset, option in
-                    Button {
-                        answer(offset)
-                    } label: {
-                        ListRowLabel(title: option)
-                    }
-                    .buttonStyle(ListRowButtonStyle())
-                    .focused($focusedOption, equals: offset)
-                }
+            Group {
+                if Studio.on { StudioGroup { options(current) } } else { VStack(spacing: 12) { options(current) } }
             }
             .id(index)
             Button("Cancel", action: onClose).buttonStyle(HarborButtonStyle(.ghost))
@@ -66,6 +62,18 @@ struct AddonAgeGateView: View {
         .padding(80)
         .defaultFocus($focusedOption, 0)
         .focusSection()
+    }
+
+    private func options(_ current: AddonAgeGateQuestion) -> some View {
+        ForEach(Array(current.options.enumerated()), id: \.offset) { offset, option in
+            Button {
+                answer(offset)
+            } label: {
+                ListRowLabel(title: option)
+            }
+            .buttonStyle(ListRowButtonStyle())
+            .focused($focusedOption, equals: offset)
+        }
     }
 
     private func answer(_ option: Int) {

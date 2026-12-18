@@ -18,9 +18,15 @@ struct SportsRacingSeasonView: View {
     }
 
     private func block(_ title: String, _ races: [SportsRace]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).padding(.horizontal, 28)
-            ForEach(races) { race in SportsRaceRow(race: race, leagueTag: leagueTag, year: season.year) }
+        Group {
+            if Studio.on {
+                StudioGroup(title) { ForEach(races) { race in SportsRaceRow(race: race, leagueTag: leagueTag, year: season.year) } }
+            } else {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    Text(title).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).padding(.horizontal, 28)
+                    ForEach(races) { race in SportsRaceRow(race: race, leagueTag: leagueTag, year: season.year) }
+                }
+            }
         }
         .focusSection()
     }
@@ -49,7 +55,7 @@ private struct SportsRaceRowLabel: View {
         HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(race.name).font(.harborLabel).lineLimit(1)
-                Text(race.place).font(.harborTiny).lineLimit(1).foregroundStyle(focused ? theme.canvas.opacity(0.7) : theme.inkSubtle)
+                Text(race.place).font(.harborTiny).lineLimit(1).foregroundStyle(focused ? theme.canvas.opacity(0.7) : theme.sportsQuiet)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !race.winner.isEmpty { Text(race.winner).font(.harborCaption).lineLimit(1) }

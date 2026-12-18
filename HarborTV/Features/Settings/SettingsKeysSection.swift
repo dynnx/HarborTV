@@ -135,8 +135,16 @@ struct SettingsKeysSection: View {
 
     var body: some View {
         let hasTMDB = settings[.tmdbKey].nilIfEmpty != nil
-        VStack(alignment: .leading, spacing: 12) {
-            if !hasTMDB {
+        SettingsStack {
+            if !hasTMDB, Studio.on {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("How to get a free TMDB key").font(.studio(Studio.labelSize, .semibold)).foregroundStyle(theme.ink)
+                    SettingsSteps(steps: SettingsKeyCatalog.tmdbSteps)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .settingsPanel()
+                .settingsBlock()
+            } else if !hasTMDB {
                 VStack(alignment: .leading, spacing: 10) {
                     Label("How to get a free TMDB key", systemImage: "lightbulb.fill").font(.harborLabel).foregroundStyle(theme.accent)
                     ForEach(Array(SettingsKeyCatalog.tmdbSteps.enumerated()), id: \.offset) { index, step in

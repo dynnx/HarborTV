@@ -4,7 +4,7 @@ extension LibraryStore {
     // MARK: Record plumbing
 
     private func newRecord(for item: MediaItem, removed: Bool, temp: Bool, now: String) -> StremioLibraryItem {
-        StremioLibraryItem(id: StremioLibraryIDs.recordID(for: item), type: StremioLibraryIDs.libraryType(for: item.type),
+        StremioLibraryItem(id: recordID(for: item), type: StremioLibraryIDs.libraryType(for: item.type),
                            name: item.title.trimmingCharacters(in: .whitespaces), poster: item.poster?.absoluteString,
                            background: item.backdrop?.absoluteString, removed: removed, temp: temp, now: now)
     }
@@ -12,30 +12,36 @@ extension LibraryStore {
     /// Stores a record, marks what has to reach the account and schedules the push.
     /// `delay` is short for explicit actions and long for the steady stream of progress saves.
     private func commit(_ record: StremioLibraryItem, flags: StremioDirtyFlags, delay: TimeInterval) {
-        mirror.items[record.id] = record
+        let isNew = mirror.items.updateValue(record, forKey: record.id) == nil
         if StremioLibraryIDs.isCloudEligible(record.id) {
             mirror.dirty[record.id, default: []].formUnion(flags)
             schedulePush(after: delay)
         }
-        changed()
+        // A new record can take the place of one the trackers had under another id.
+        changed(isNew ? nil : record.id)
     }
 
     // MARK: Bookmarks
 
     func add(_ item: MediaItem) {
         let now = StremioDate.string()
-        var record = record(for: item) ?? newRecord(for: item, removed: false, temp: false, now: now)
+        var record = ownRecord(for: item) ?? newRecord(for: item, removed: false, temp: false, now: now)
         guard !record.name.isEmpty else { return }
         record.removed = false
         record.temp = false
         record.mtime = now
         if record.poster == nil { record.poster = item.poster?.absoluteString }
+        mirror.declined?[record.id] = nil
         commit(record, flags: [.state, .membership], delay: 1.5)
     }
 
     /// Removes the bookmark but keeps playback and history, like a title watched without saving it.
     func remove(_ item: MediaItem) {
-        guard var record = record(for: item), !record.removed else { return }
+        let id = recordID(for: item)
+        guard shown.items[id]?.removed == false else { return }
+        mirror.declined = (mirror.declined ?? [:]).merging([id: Date().timeIntervalSince1970 * 1000]) { $1 }
+        // Only on a tracker's list: there is nothing to take off here.
+        guard var record = mirror.items[id], !record.removed else { changed(id); return }
         record.removed = true
         record.temp = true
         record.mtime = StremioDate.string()
@@ -82,7 +88,7 @@ extension LibraryStore {
             record.mtime = StremioDate.string()
             commit(record, flags: [.state, .watched], delay: 1.5)
         } else if listChanged || merged != before {
-            changed()
+            changed(id)
         }
     }
 
@@ -93,6 +99,7 @@ extension LibraryStore {
         var set = mirror.watched[id] ?? []
         if watched { set.insert(video) } else { set.remove(video) }
         mirror.watched[id] = set.isEmpty ? nil : set
+        noteCleared(video, !watched)
         guard let videos = mirror.videos[id], videos.contains(where: { $0.id == video }) else {
             if watched {
                 mirror.pendingWatched[id, default: []].insert(video)
@@ -106,6 +113,11 @@ extension LibraryStore {
         guard let field = StremioWatchedBitfield.encode(set, videos: videos), field != record.state.watched else { return false }
         record.state.watched = field
         return true
+    }
+
+    /// Remembers when a title or an episode was set to not watched, so that a tracker's older play doesn't tick it again.
+    private func noteCleared(_ id: String, _ cleared: Bool) {
+        if cleared { mirror.unticked = (mirror.unticked ?? [:]).merging([id: Date().timeIntervalSince1970 * 1000]) { $1 } } else { mirror.unticked?[id] = nil }
     }
 
     /// Marks a movie (or a whole title, `episode` nil) or one episode watched or unwatched.
@@ -124,7 +136,7 @@ extension LibraryStore {
         }
         let now = StremioDate.string()
         // Recording watched state does not create a bookmark: a new record is a temp one.
-        var record = record(for: item) ?? newRecord(for: item, removed: false, temp: true, now: now)
+        var record = ownRecord(for: item) ?? newRecord(for: item, removed: false, temp: true, now: now)
         guard !record.name.isEmpty else { return }
         if record.removed { record.temp = true }
         var flags: StremioDirtyFlags = [.state]
@@ -157,6 +169,7 @@ extension LibraryStore {
             }
             if !watched { mirror.resume[video] = nil }
         } else {
+            noteCleared(record.id, !watched)
             record.state.flaggedWatched = watched ? 1 : 0
             record.state.timesWatched = watched ? max(1, record.state.timesWatched) : 0
             record.state.lastWatched = now
@@ -187,7 +200,7 @@ extension LibraryStore {
         if !episodes.isEmpty, mirror.videos[recordID(for: item)] == nil { registerEpisodes(for: item, episodes: episodes) }
 
         let now = StremioDate.string()
-        let base = record(for: item)
+        let base = ownRecord(for: item)
         let isAnime = item.type == .anime || item.isAnimeID
         let baseName = base?.name.trimmingCharacters(in: .whitespaces) ?? ""
         let itemName = item.title.trimmingCharacters(in: .whitespaces)
@@ -244,7 +257,7 @@ extension LibraryStore {
         return key(episode) >= (regular.map(key).max() ?? 0)
     }
 
-    private func trimResume() {
+    func trimResume() {
         guard mirror.resume.count > Self.resumeLimit else { return }
         let oldest = mirror.resume.sorted { $0.value.at < $1.value.at }.prefix(mirror.resume.count - Self.resumeLimit)
         for (key, _) in oldest { mirror.resume[key] = nil }
@@ -255,7 +268,7 @@ extension LibraryStore {
     /// Where a title was left on another device. `next`: the video is up next and hasn't been started.
     func adoptProgress(_ item: MediaItem, video: String, position: Double, duration: Double, next: Bool) {
         let now = StremioDate.string()
-        var record = record(for: item) ?? newRecord(for: item, removed: true, temp: true, now: now)
+        var record = ownRecord(for: item) ?? newRecord(for: item, removed: true, temp: true, now: now)
         guard !record.name.isEmpty else { return }
         if record.state.videoID != video { record.state.timeWatched = 0 }
         record.state.videoID = video
@@ -279,10 +292,11 @@ extension LibraryStore {
     }
 
     func dismissFromContinueWatching(item: MediaItem) {
-        guard var record = record(for: item) else { return }
-        mirror.dismissed[record.id] = Date().timeIntervalSince1970 * 1000
+        guard let seen = record(for: item) else { return }
+        mirror.dismissed[seen.id] = Date().timeIntervalSince1970 * 1000
+        mirror.resume[seen.state.videoID ?? seen.id] = nil
+        guard var record = mirror.items[seen.id], record.state.timeOffset > 0 else { changed(seen.id); return }
         mirror.resume[record.state.videoID ?? record.id] = nil
-        guard record.state.timeOffset > 0 else { changed(); return }
         record.state.timeOffset = 0
         record.mtime = StremioDate.string()
         commit(record, flags: [.state], delay: 1.5)
@@ -290,7 +304,15 @@ extension LibraryStore {
 
     /// Clears a title's playback and watched state together (Stremio stores history on the title). Bookmark membership is kept.
     func clearHistory(for item: MediaItem) {
-        guard var record = record(for: item) else { return }
+        guard let id = record(for: item)?.id else { return }
+        let prefix = id + ":"
+        for key in mirror.resume.keys where key == id || key.hasPrefix(prefix) { mirror.resume[key] = nil }
+        mirror.watched[id] = nil
+        mirror.pendingWatched[id] = nil
+        mirror.pendingUnwatched[id] = nil
+        mirror.dismissed[id] = nil
+        noteCleared(id, true)
+        guard var record = mirror.items[id] else { changed(id); return }
         var state = record.state
         state.timeOffset = 0
         state.timeWatched = 0
@@ -302,12 +324,6 @@ extension LibraryStore {
         state.videoID = nil
         record.state = state
         record.mtime = StremioDate.string()
-        let prefix = record.id + ":"
-        for key in mirror.resume.keys where key == record.id || key.hasPrefix(prefix) { mirror.resume[key] = nil }
-        mirror.watched[record.id] = nil
-        mirror.pendingWatched[record.id] = nil
-        mirror.pendingUnwatched[record.id] = nil
-        mirror.dismissed[record.id] = nil
         commit(record, flags: [.state, .watched], delay: 1.5)
     }
 }

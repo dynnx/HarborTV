@@ -51,7 +51,8 @@ final class RemoteServer {
 
     private init() {}
 
-    private var identifier: String {
+    /// Also who this Apple TV is to another Harbor it sends a title to.
+    var identifier: String {
         let stored = AppSettings.shared[.remoteID]
         if !stored.isEmpty { return stored }
         let fresh = UUID().uuidString.lowercased()
@@ -395,8 +396,9 @@ final class RemoteServer {
             return .json(202, ["accepted": true])
         default:
             let addresses = (body["urls"] as? [Any] ?? []).compactMap { Self.text($0, max: 1000) }
-            guard !addresses.isEmpty else { return .json(400, ["error": "invalid", "message": "There is nothing to install."]) }
-            return .json(await RemoteManga.install(Array(addresses.prefix(12))))
+            let others = (body["addons"] as? [Any] ?? []).compactMap(RemoteManga.Sent.init)
+            guard !addresses.isEmpty || !others.isEmpty else { return .json(400, ["error": "invalid", "message": "There is nothing to install."]) }
+            return .json(await RemoteManga.install(Array(addresses.prefix(12)), Array(others.prefix(12))))
         }
     }
 }

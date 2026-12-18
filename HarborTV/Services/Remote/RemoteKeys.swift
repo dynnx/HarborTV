@@ -65,15 +65,19 @@ enum RemoteKeys {
             try? await Task.sleep(for: .milliseconds(200))
             guard let window, let root = window.rootViewController, let system = UIFocusSystem.focusSystem(for: window) else { return }
             if system.focusedItem != nil, !isOnKeyboard { return }
+            if Studio.on, StudioMenu.shared.hasPage { return StudioMenu.shared.enterPage() }
             system.requestFocusUpdate(to: root)
             system.updateFocusIfNeeded()
         }
     }
 
-    /// The sidebar is the only list at the left edge of the screen.
+    /// Studio's menu says so itself. Of the system's menus, the sidebar is the only list at the left edge of the screen,
+    /// and the top menu (Settings, Appearance) the only one across its top.
     private static var isInSidebar: Bool {
+        if Studio.on { return StudioMenu.shared.hasFocus && MenuPosition.current == .top }
         guard let window, let cell = UIFocusSystem.focusSystem(for: window)?.focusedItem as? UICollectionViewCell else { return false }
         let frame = cell.convert(cell.bounds, to: window)
+        if MenuPosition.current == .top { return frame.maxY < 160 && frame.height < 100 }
         return frame.minX < 120 && frame.width < window.bounds.width / 3
     }
 

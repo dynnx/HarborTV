@@ -41,6 +41,8 @@ struct StremioResumePoint: Codable, Hashable {
     var duration: Double
     /// Seconds since 1970 of the playback that wrote it.
     var at: Double
+    /// From a tracker, which only knows how far along it was: both numbers assume a typical running time.
+    var isGuess: Bool?
 }
 
 /// What about a record still has to reach the account.
@@ -73,6 +75,26 @@ struct StremioLibraryMirror: Codable {
     var account = ""
     /// A signed-out library was carried into an account: push what the account lacks after the first pull.
     var adoptLocal = false
+    /// Milliseconds since 1970 of taking a title off the library, by record id, and of clearing what was watched, by record or video id.
+    /// Trakt and Simkl may not bring back what they knew before that.
+    var declined: [String: Double]?
+    var unticked: [String: Double]?
+
+    /// Takes everything about one record from another mirror, as if nothing else had changed.
+    mutating func take(_ id: String, from other: StremioLibraryMirror) {
+        items[id] = other.items[id]
+        dirty[id] = other.dirty[id]
+        videos[id] = other.videos[id]
+        watched[id] = other.watched[id]
+        pendingWatched[id] = other.pendingWatched[id]
+        pendingUnwatched[id] = other.pendingUnwatched[id]
+        dismissed[id] = other.dismissed[id]
+        declined = other.declined
+        unticked = other.unticked
+        func belongs(_ video: String) -> Bool { video == id || video.hasPrefix(id + ":") || video == other.items[id]?.state.videoID }
+        for video in resume.keys where belongs(video) { resume[video] = nil }
+        for (video, point) in other.resume where belongs(video) { resume[video] = point }
+    }
 }
 
 extension SettingKey where Value == Int {
@@ -100,7 +122,11 @@ final class LibraryStore {
     /// Bumped on every change, so views that call `progress` or `isWatched` re-render.
     private(set) var revision = 0
 
+    /// What was done in Harbor and what the Stremio account holds. Only this is saved, pushed to the account and sent to a linked phone.
     @ObservationIgnored var mirror = StremioLibraryMirror()
+    /// `mirror` with what Trakt and Simkl know on top: what the screens show. Never written anywhere.
+    @ObservationIgnored private(set) var shown = StremioLibraryMirror()
+    @ObservationIgnored private var ownLists: (watchlist: [MediaItem], continueWatching: [ContinueWatchingEntry])?
     @ObservationIgnored var generation = 0
     @ObservationIgnored var file = ""
     @ObservationIgnored var saveTask: Task<Void, Never>?
@@ -110,9 +136,11 @@ final class LibraryStore {
     @ObservationIgnored var isPushing = false
     @ObservationIgnored var lastSignature: String?
     @ObservationIgnored var lastPull = Date.distantPast
+    /// Adds what Trakt and Simkl know to a copy of the library: about one record, or about everything (nil).
+    @ObservationIgnored var mergeTrackers: ((inout StremioLibraryMirror, String?) -> Void)?
 
     /// A series checkpoint at or past this ratio is finished: it advances to the next episode instead of resuming.
-    static let finishedRatio = 0.9
+    nonisolated static let finishedRatio = 0.9
     /// Below this the player restarts instead of resuming; at or above `restartRatio` too.
     static let minimumResumeSeconds = 6.0
     static let restartRatio = 0.85
@@ -166,6 +194,7 @@ final class LibraryStore {
             }
         }
         mirror = loaded
+        show(nil)
         rebuild()
         revision &+= 1
         NotificationCenter.default.post(name: .harborLibraryChanged, object: nil)
@@ -189,8 +218,15 @@ final class LibraryStore {
         }
     }
 
-    /// Call after any change to `mirror`.
-    func changed() {
+    /// Brings `shown` up to date. With an id only that record is looked at again.
+    private func show(_ id: String?) {
+        if let id { shown.take(id, from: mirror) } else { shown = mirror }
+        mergeTrackers?(&shown, id)
+    }
+
+    /// Call after any change to `mirror`, with the record's id when only one that was there before changed.
+    func changed(_ id: String? = nil) {
+        show(id)
         rebuild()
         revision &+= 1
         scheduleSave()
@@ -199,16 +235,22 @@ final class LibraryStore {
 
     // MARK: Lookup
 
-    func record(for item: MediaItem) -> StremioLibraryItem? {
+    private static func record(for item: MediaItem, in records: [String: StremioLibraryItem]) -> StremioLibraryItem? {
         let primary = StremioLibraryIDs.recordID(for: item)
-        if let hit = mirror.items[primary] { return hit }
-        if item.id != primary, let hit = mirror.items[item.id] { return hit }
-        if let imdb = item.imdbID, imdb != primary, let hit = mirror.items[imdb] { return hit }
+        if let hit = records[primary] { return hit }
+        if item.id != primary, let hit = records[item.id] { return hit }
+        if let imdb = item.imdbID, imdb != primary, let hit = records[imdb] { return hit }
         return nil
     }
 
+    /// The record as it was made here or in the account, without what Trakt and Simkl know. Changes start from this one.
+    func ownRecord(for item: MediaItem) -> StremioLibraryItem? { Self.record(for: item, in: mirror.items) }
+    func record(for item: MediaItem) -> StremioLibraryItem? { shown.items[recordID(for: item)] }
+
     /// The id a title's record has, or would be created with.
-    func recordID(for item: MediaItem) -> String { record(for: item)?.id ?? StremioLibraryIDs.recordID(for: item) }
+    func recordID(for item: MediaItem) -> String {
+        (ownRecord(for: item) ?? Self.record(for: item, in: shown.items))?.id ?? StremioLibraryIDs.recordID(for: item)
+    }
 
     /// Maps an episode id from any metadata source to the `video_id` of this record.
     func videoID(recordID: String, episodeID: String?) -> String {
@@ -226,7 +268,7 @@ final class LibraryStore {
 
     func isInLibrary(id: String) -> Bool {
         _ = revision
-        return mirror.items[id]?.isBookmarked == true
+        return shown.items[id]?.isBookmarked == true
     }
 
     /// Saved position and duration in seconds for a movie (`episodeID` nil) or one episode.
@@ -234,15 +276,20 @@ final class LibraryStore {
         _ = revision
         let id = recordID(for: item)
         let video = videoID(recordID: id, episodeID: episodeID)
-        if let point = mirror.resume[video], point.position > 0 { return (point.position, point.duration) }
-        guard let state = mirror.items[id]?.state, state.timeOffset > 0, (state.videoID ?? id) == video else { return nil }
+        if let point = shown.resume[video], point.position > 0 { return (point.position, point.duration) }
+        guard let state = shown.items[id]?.state, state.timeOffset > 0, (state.videoID ?? id) == video else { return nil }
         return (Double(state.timeOffset) / 1000, Double(state.duration) / 1000)
     }
 
     /// Where playback should start, or nil to start from the beginning (nothing saved, barely started, or practically finished).
-    func resumePosition(for item: MediaItem, episodeID: String?) -> Double? {
+    /// `minutes`: the video's running time when known, for places that came from a tracker as a percentage.
+    func resumePosition(for item: MediaItem, episodeID: String?, minutes: Int? = nil) -> Double? {
         guard let saved = progress(for: item, episodeID: episodeID), saved.position >= Self.minimumResumeSeconds else { return nil }
         if saved.duration > 0, saved.position / saved.duration >= Self.restartRatio { return nil }
+        if let minutes = minutes ?? (episodeID == nil ? item.runtimeMinutes : nil), minutes > 0, saved.duration > 0,
+           shown.resume[videoID(recordID: recordID(for: item), episodeID: episodeID)]?.isGuess == true {
+            return saved.position / saved.duration * Double(minutes) * 60
+        }
         return saved.position
     }
 
@@ -255,32 +302,37 @@ final class LibraryStore {
     func isWatched(item: MediaItem, episode: Episode?) -> Bool {
         _ = revision
         let id = recordID(for: item)
-        guard let episode else { return mirror.items[id]?.isWatchedTitle == true }
+        guard let episode else { return shown.items[id]?.isWatchedTitle == true }
         let video = StremioLibraryIDs.videoID(recordID: id, episode: episode)
-        if mirror.watched[id]?.contains(video) == true { return true }
-        if mirror.pendingUnwatched[id]?.contains(video) == true { return false }
+        if shown.watched[id]?.contains(video) == true { return true }
+        if shown.pendingUnwatched[id]?.contains(video) == true { return false }
         let threshold = watchedThreshold(isAnime: item.type == .anime || item.isAnimeID)
-        if let state = mirror.items[id]?.state, state.videoID == video {
+        if let state = shown.items[id]?.state, state.videoID == video {
             if let ratio = state.ratio { if ratio >= threshold { return true } } else if state.flaggedWatched > 0 { return true }
         }
-        if let point = mirror.resume[video], point.duration > 0, point.position / point.duration >= threshold { return true }
+        if let point = shown.resume[video], point.duration > 0, point.position / point.duration >= threshold { return true }
         return false
+    }
+
+    /// Whether it was watched or ticked here, not only on Trakt or Simkl.
+    func isOwnWatched(item: MediaItem, episode: Episode) -> Bool {
+        let id = recordID(for: item)
+        return mirror.watched[id]?.contains(StremioLibraryIDs.videoID(recordID: id, episode: episode)) == true
     }
 
     /// Watched video ids of a series, for ticking a whole episode list at once.
     func watchedVideoIDs(for item: MediaItem) -> Set<String> {
         _ = revision
-        return mirror.watched[recordID(for: item)] ?? []
+        return shown.watched[recordID(for: item)] ?? []
     }
 
     // MARK: Derived lists
 
     private func rebuild() {
-        let all = Array(mirror.items.values)
+        let all = Array(shown.items.values)
+        ownLists = nil
         items = all.filter { !$0.isDeleted }.sorted { ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast) }
-        watchlist = all.filter(\.isBookmarked)
-            .sorted { ($0.created ?? $0.modified ?? .distantPast) > ($1.created ?? $1.modified ?? .distantPast) }
-            .map(\.mediaItem)
+        watchlist = Self.bookmarks(all)
         history = all.compactMap { record -> LibraryHistoryEntry? in
             let state = record.state
             guard !record.isDeleted, let last = state.lastWatchedDate,
@@ -290,7 +342,21 @@ final class LibraryStore {
                                        season: coordinates?.season, episode: coordinates?.episode, lastWatched: last,
                                        timesWatched: state.timesWatched, isWatched: record.isWatchedTitle)
         }.sorted { $0.lastWatched > $1.lastWatched }
-        continueWatching = buildContinueWatching(all)
+        continueWatching = buildContinueWatching(shown)
+    }
+
+    private static func bookmarks(_ all: [StremioLibraryItem]) -> [MediaItem] {
+        all.filter(\.isBookmarked)
+            .sorted { ($0.created ?? $0.modified ?? .distantPast) > ($1.created ?? $1.modified ?? .distantPast) }
+            .map(\.mediaItem)
+    }
+
+    /// The watchlist and Continue Watching without what only Trakt or Simkl know, for a linked phone.
+    var own: (watchlist: [MediaItem], continueWatching: [ContinueWatchingEntry]) {
+        if let ownLists { return ownLists }
+        let lists = (Self.bookmarks(Array(mirror.items.values)), buildContinueWatching(mirror))
+        ownLists = lists
+        return lists
     }
 
     private func isFinishedSeriesCheckpoint(_ record: StremioLibraryItem) -> Bool {
@@ -316,27 +382,27 @@ final class LibraryStore {
         return true
     }
 
-    private func nextVideo(after record: StremioLibraryItem) -> StremioVideoRef? {
-        guard let videos = mirror.videos[record.id], let current = record.state.videoID,
+    private func nextVideo(after record: StremioLibraryItem, in library: StremioLibraryMirror) -> StremioVideoRef? {
+        guard let videos = library.videos[record.id], let current = record.state.videoID,
               let index = videos.firstIndex(where: { $0.id == current }) else { return nil }
-        let watched = mirror.watched[record.id] ?? []
+        let watched = library.watched[record.id] ?? []
         return videos[(index + 1)...].first { $0.season >= 1 && $0.isReleased && !watched.contains($0.id) }
     }
 
-    private func buildContinueWatching(_ all: [StremioLibraryItem]) -> [ContinueWatchingEntry] {
+    private func buildContinueWatching(_ library: StremioLibraryMirror) -> [ContinueWatchingEntry] {
         let now = Date()
         var entries: [(at: Date, entry: ContinueWatchingEntry)] = []
-        for record in all where !record.isDeleted && record.type != "other" && !record.id.hasPrefix("iptv:") {
+        for record in library.items.values where !record.isDeleted && record.type != "other" && !record.id.hasPrefix("iptv:") {
             let state = record.state
-            let resume = mirror.resume[state.videoID ?? record.id]
+            let resume = library.resume[state.videoID ?? record.id]
             let resumeDate = resume.map { Date(timeIntervalSince1970: $0.at) }
             // Real playback time first; `_mtime` only when nothing else exists, since maintenance moves it too.
             let playedAt = [state.lastWatchedDate, resumeDate].compactMap { $0 }.max()
             let at = playedAt ?? record.modified ?? .distantPast
-            if let dismissed = mirror.dismissed[record.id], dismissed >= (playedAt ?? .distantPast).timeIntervalSince1970 * 1000 { continue }
+            if let dismissed = library.dismissed[record.id], dismissed >= (playedAt ?? .distantPast).timeIntervalSince1970 * 1000 { continue }
 
             if isFinishedSeriesCheckpoint(record) {
-                guard now.timeIntervalSince(at) <= Self.upNextWindow, let next = nextVideo(after: record) else { continue }
+                guard now.timeIntervalSince(at) <= Self.upNextWindow, let next = nextVideo(after: record, in: library) else { continue }
                 entries.append((at, ContinueWatchingEntry(item: record.mediaItem, episodeID: next.id, season: next.season, episode: next.number,
                                                            progress: 0, position: 0, duration: 0, lastWatched: playedAt, isUpNext: true)))
                 continue

@@ -1,5 +1,13 @@
 import SwiftUI
 
+/// The kids room keeps its own colourful look in every theme. Where the accent is as white as the text (Studio), it
+/// borrows Harbor classic's.
+private extension HarborTheme {
+    private var borrows: Bool { Studio.on && accent == ink }
+    var kidsAccent: Color { borrows ? HarborTheme.harbor.accent : accent }
+    var kidsAccentSoft: Color { borrows ? HarborTheme.harbor.accentSoft : accentSoft }
+}
+
 /// Harbor's kids space: a hero of five picks, age chips, franchise worlds and family rails.
 /// Every title here passes `ParentalGate`'s kid rules whichever profile is watching.
 struct KidsRoomView: View {
@@ -107,7 +115,7 @@ struct KidsRoomView: View {
 
     private var keyNudge: some View {
         HStack(spacing: 24) {
-            Image(systemName: "key.fill").font(.system(size: 34, weight: .semibold)).foregroundStyle(theme.accent)
+            Image(systemName: "key.fill").font(.system(size: 34, weight: .semibold)).foregroundStyle(theme.kidsAccent)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Add a TMDB key for the full kids space").font(.harborLabel).foregroundStyle(theme.ink)
                 Text("A free key unlocks Kids TV, franchise worlds and rails capped by age rating.")
@@ -137,20 +145,29 @@ private struct KidsHeroBanner: View {
     @FocusState private var focusedID: String?
     @State private var shownID: String?
 
-    private static let cardSize = CGSize(width: 318, height: 180)
+    /// Five cards fit between the margins, also on the narrower page beside a Studio menu that stays open.
+    private static var cardSize: CGSize {
+        Studio.on && StudioMenu.isPinned ? CGSize(width: 236, height: 133) : CGSize(width: 318, height: 180)
+    }
     private static let height: CGFloat = 600
+    /// The page starts a little in from the screen's edges; the banner goes all the way.
+    private static var bleed: CGFloat { Studio.on ? Metrics.roomInset : 0 }
 
     var body: some View {
         let shown = items.first { $0.id == shownID } ?? items.first
         ZStack(alignment: .bottom) {
             HeroBackdrop(url: shown?.backdrop, height: Self.height)
                 .opacity(0.55)
-            LinearGradient(colors: [theme.accent.opacity(0.34), theme.accentSoft, .clear], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [theme.kidsAccent.opacity(0.34), theme.kidsAccentSoft, .clear], startPoint: .top, endPoint: .bottom)
             KidsDoodles()
             VStack(spacing: 26) {
                 VStack(spacing: 6) {
-                    Text("JUST FOR KIDS").font(.harborTiny).tracking(7).foregroundStyle(theme.inkMuted)
-                    Text("What should we watch?").font(.harborHero).fontDesign(.rounded).foregroundStyle(theme.ink)
+                    if Studio.on {
+                        Text("Just for kids").font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.ink)
+                    } else {
+                        Text("JUST FOR KIDS").font(.harborTiny).tracking(7).foregroundStyle(theme.inkMuted)
+                    }
+                    Text("What should we watch?").font(.system(size: 76, weight: .heavy, design: Font.titleDesign)).fontDesign(.rounded).foregroundStyle(theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
                 HStack(spacing: 30) {
@@ -169,12 +186,13 @@ private struct KidsHeroBanner: View {
                 }
                 .frame(height: Self.cardSize.height)
             }
-            .padding(.horizontal, Metrics.gutter)
+            .padding(.horizontal, Metrics.gutter + Self.bleed)
             .padding(.bottom, 56)
         }
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
         .clipped()
+        .padding(.horizontal, -Self.bleed)
         .focusSection()
         .defaultFocus($focusedID, items.first?.id)
         .onChange(of: focusedID) { _, id in
@@ -242,7 +260,7 @@ private struct KidsDoodles: View {
             ForEach(Self.doodles) { doodle in
                 Image(systemName: doodle.symbol)
                     .font(.system(size: doodle.size, weight: .bold))
-                    .foregroundStyle(doodle.accent ? theme.accent.opacity(0.75) : theme.ink.opacity(0.22))
+                    .foregroundStyle(doodle.accent ? theme.kidsAccent.opacity(0.75) : theme.ink.opacity(0.22))
                     .rotationEffect(.degrees(doodle.rotation))
                     .position(x: geo.size.width * doodle.x, y: geo.size.height * doodle.y)
             }

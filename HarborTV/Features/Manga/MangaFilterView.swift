@@ -38,22 +38,8 @@ struct MangaFilterView: View {
                 }
                 .padding(.horizontal, Metrics.gutter)
                 .focusSection()
-                VStack(spacing: 14) {
-                    PickerRow(symbol: "arrow.up.arrow.down", title: "Sort by", options: MangaFilter.sorts.map(\.value), selection: $filter.sort) { value in
-                        MangaFilter.sorts.first { $0.value == value }?.title ?? value
-                    }
-                    PickerRow(symbol: "globe", title: "From", options: Self.countries, selection: $filter.country) {
-                        switch $0 {
-                        case "JP": return "Japan (manga)"
-                        case "KR": return "Korea (manhwa)"
-                        case "CN": return "China (manhua)"
-                        default: return "Anywhere"
-                        }
-                    }
-                    PickerRow(symbol: "flag.checkered", title: "Status", options: Self.statuses, selection: $filter.status) {
-                        $0 == nil ? "Any" : $0 == "FINISHED" ? "Finished" : "Still coming out"
-                    }
-                    PickerRow(symbol: "star", title: "Rating", options: [0, 60, 70, 75, 80, 85], selection: $filter.minScore) { $0 == 0 ? "Any" : "\($0)% or better" }
+                Group {
+                    if Studio.on { StudioGroup { choices } } else { VStack(spacing: 14) { choices } }
                 }
                 .frame(maxWidth: 1300)
                 .padding(.horizontal, Metrics.gutter)
@@ -74,6 +60,24 @@ struct MangaFilterView: View {
             .padding(.top, 40)
             .padding(.bottom, 80)
         }
+    }
+
+    @ViewBuilder private var choices: some View {
+        PickerRow(symbol: "arrow.up.arrow.down", title: "Sort by", options: MangaFilter.sorts.map(\.value), selection: $filter.sort) { value in
+            MangaFilter.sorts.first { $0.value == value }?.title ?? value
+        }
+        PickerRow(symbol: "globe", title: "From", options: Self.countries, selection: $filter.country) {
+            switch $0 {
+            case "JP": return "Japan (manga)"
+            case "KR": return "Korea (manhwa)"
+            case "CN": return "China (manhua)"
+            default: return "Anywhere"
+            }
+        }
+        PickerRow(symbol: "flag.checkered", title: "Status", options: Self.statuses, selection: $filter.status) {
+            $0 == nil ? "Any" : $0 == "FINISHED" ? "Finished" : "Still coming out"
+        }
+        PickerRow(symbol: "star", title: "Rating", options: [0, 60, 70, 75, 80, 85], selection: $filter.minScore) { $0 == 0 ? "Any" : "\($0)% or better" }
     }
 
     private func show() {
@@ -119,7 +123,7 @@ struct MangaHistoryView: View {
 
     private func figure(_ value: Int, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(value)").font(.harborHero).monospacedDigit().foregroundStyle(theme.ink)
+            Text("\(value)").font(Studio.on ? .studioTitle(Studio.titleSize) : .harborHero).monospacedDigit().foregroundStyle(theme.ink)
             Text(label).font(.harborLabel).foregroundStyle(theme.inkMuted)
         }
         .accessibilityElement(children: .combine)
@@ -138,9 +142,9 @@ struct MangaHistoryView: View {
                     VStack(spacing: 8) {
                         Text(count == 0 ? " " : "\(count)").font(.harborTiny).monospacedDigit().foregroundStyle(theme.inkMuted)
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(count == 0 ? theme.inkSubtle.opacity(0.25) : theme.accent)
+                            .fill(count == 0 ? theme.inkSubtle.opacity(0.25) : Studio.on ? theme.ink : theme.accent)
                             .frame(height: count == 0 ? 6 : max(12, 130 * CGFloat(count) / CGFloat(most)))
-                        Text(day.formatted(.dateTime.weekday(.narrow))).font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                        Text(day.formatted(.dateTime.weekday(.narrow))).font(.harborTiny).foregroundStyle(theme.readingQuiet)
                     }
                     .frame(width: 54)
                 }
@@ -190,12 +194,10 @@ private struct MangaBookmarksList: View {
                     }
                 }
             }
-            .alert("Couldn't open this bookmark", isPresented: Binding(get: { missing != nil }, set: { if !$0 { missing = nil } }), presenting: missing) { bookmark in
-                Button("Open title page") { navigate(.mangaTitle(bookmark.summary)) }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("Its source did not answer, or no longer has that chapter.")
-            }
+            .readingDialog("Couldn't open this bookmark", isPresented: Binding(get: { missing != nil }, set: { if !$0 { missing = nil } }),
+                           message: "Its source did not answer, or no longer has that chapter.", isAlert: true,
+                           choices: [ReadingChoice(title: "Open title page") { [missing] in if let missing { navigate(.mangaTitle(missing.summary)) } },
+                                     ReadingChoice(title: "Cancel", role: .cancel)])
         }
     }
 }

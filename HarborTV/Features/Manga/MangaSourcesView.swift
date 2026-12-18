@@ -39,7 +39,7 @@ struct MangaSourcesView: View {
     // MARK: Sources
 
     private var builtIn: some View {
-        section("Sources") {
+        ReadingGroup(title: "Sources") {
             HStack(spacing: 16) {
                 Button { navigate(.mangaSource(.mangaDex)) } label: {
                     ListRowLabel(symbol: MangaSource.mangaDex.symbol, title: "MangaDex", detail: "mangadex.org · chapters by fan groups, in many languages", showsChevron: true)
@@ -51,18 +51,25 @@ struct MangaSourcesView: View {
                     MangaCatalog.sourcesChanged()
                 }
                 .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                .padding(.trailing, Studio.on ? 16 : 0)
             }
-            let count = MangaExtensions.installed.count
+            let count = MangaExtensions.installed.count + ForeignAddons.installed.filter { $0.kind == .manga }.count
             Button { navigate(.mangaExtensions) } label: {
-                ListRowLabel(symbol: "puzzlepiece.extension", title: "Extensions", detail: "Manga sources made for Seanime",
+                ListRowLabel(symbol: "puzzlepiece.extension", title: "Extensions", detail: "Manga sources made for Seanime, Mangayomi and Aidoku",
                              value: count == 0 ? "Add" : "\(count) added", showsChevron: true)
+            }
+            .buttonStyle(ListRowButtonStyle())
+            let own = settings[.ownServers].filter { $0.kind != .audiobookshelf }.count
+            Button { navigate(.ownServers) } label: {
+                ListRowLabel(symbol: "books.vertical", title: "Your servers", detail: "Comics and books from Komga, Kavita or an OPDS feed",
+                             value: own == 0 ? "Add" : "\(own) added", showsChevron: true)
             }
             .buttonStyle(ListRowButtonStyle())
         }
     }
 
     private var chapterSection: some View {
-        section("Chapters") {
+        ReadingGroup(title: "Chapters") {
             PickerRow(symbol: "globe", title: "Chapter language", detail: "English is used where a source has nothing in yours.",
                       options: MangaLanguage.chapterLanguages,
                       selection: Binding(get: { settings[.mangaChapterLanguage] }, set: { settings[.mangaChapterLanguage] = $0; MangaCatalog.sourcesChanged() })) { MangaLanguage.name($0) }
@@ -73,7 +80,7 @@ struct MangaSourcesView: View {
     // MARK: Servers
 
     private var serverList: some View {
-        section("Suwayomi servers") {
+        ReadingGroup(title: "Suwayomi servers") {
             ForEach(servers) { server in
                 HStack(spacing: 16) {
                     Button { navigate(.mangaSource(MangaSource(id: server.id, name: server.name, kind: .suwayomi, detail: server.baseURL))) } label: {
@@ -84,6 +91,7 @@ struct MangaSourcesView: View {
                     .buttonStyle(ListRowButtonStyle())
                     Button(role: .destructive) { MangaCatalog.removeServer(id: server.id) } label: { Label("Remove", systemImage: "trash") }
                         .buttonStyle(HarborButtonStyle(.destructive, compact: true))
+                        .padding(.trailing, Studio.on ? 16 : 0)
                 }
             }
         }
@@ -110,12 +118,12 @@ struct MangaSourcesView: View {
                 }
             }
             Text("A plain address uses http, which is normal on a home network. The password is kept in this profile's settings on this Apple TV.")
-                .font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                .font(Studio.on ? .harborCaption : .harborTiny).foregroundStyle(theme.readingQuiet)
         }
     }
 
     private var communityList: some View {
-        section("Community servers") {
+        ReadingGroup(title: "Community servers") {
             ForEach(community) { source in
                 let added = servers.contains { $0.baseURL == MangaCatalog.normalize(source.baseUrl ?? "")?.base }
                 Button {
@@ -169,7 +177,7 @@ struct MangaSourcesView: View {
     // MARK: Reader
 
     private var readerSection: some View {
-        section("Reader") {
+        ReadingGroup(title: "Reader") {
             ToggleRow(symbol: "wand.and.stars", title: "Automatic layout", detail: "Webtoons scroll and manga turns pages. A layout you pick while reading is kept for that title.",
                       isOn: settings.binding(.mangaAutoLayout))
             PickerRow(symbol: "book", title: "Usual page layout", options: MangaReaderMode.allCases, selection: settings.binding(.mangaReaderMode)) { $0.title }

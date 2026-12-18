@@ -49,7 +49,7 @@ struct SettingsStremioBenefits: View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Self.lines, id: \.1) { symbol, text in
                 HStack(spacing: 16) {
-                    Image(systemName: symbol).font(.system(size: 26)).foregroundStyle(theme.accent).frame(width: 40)
+                    Image(systemName: symbol).font(.system(size: 26)).foregroundStyle(Studio.on ? theme.inkMuted : theme.accent).frame(width: 40)
                     Text(text).font(.harborLabel).foregroundStyle(theme.ink)
                 }
             }
@@ -67,7 +67,7 @@ struct SettingsAccountSection: View {
 
     var body: some View {
         let account = StremioAccount.shared
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             if let user = account.user {
                 HStack(spacing: 24) {
                     RemoteImage(url: account.avatarURL, maxPixel: 200) {
@@ -80,6 +80,7 @@ struct SettingsAccountSection: View {
                     }
                 }
                 .padding(.bottom, 10)
+                .settingsBlock()
 
                 SettingsHeading("Sync")
                 SettingsActionRow(symbol: "puzzlepiece.extension", title: "Sync addons now",
@@ -115,7 +116,9 @@ struct SettingsAccountSection: View {
                         SettingsNote("No account yet? Create one for free at stremio.com on a phone or computer. Harbor works without one too: add addons from the Addons room.")
                     }
                     .frame(maxWidth: 520, alignment: .leading)
+                    .settingsPanel()
                 }
+                .settingsBlock()
             }
         }
     }

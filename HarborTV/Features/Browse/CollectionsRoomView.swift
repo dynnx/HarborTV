@@ -110,7 +110,7 @@ struct BrowseTileRow<Element, ID: Hashable, Card: View>: View {
     @ViewBuilder let card: (Element) -> Card
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
             RowHeader(title: title, subtitle: subtitle)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Metrics.cardSpacing) {
@@ -134,12 +134,25 @@ struct BrowseFranchiseTile: View {
     @State private var summary: TMDBCollection?
     @Environment(\.navigate) private var navigate
 
+    private var films: String? {
+        guard let count = summary?.parts.count, count > 0 else { return nil }
+        return "\(count) \(count == 1 ? "film" : "films")"
+    }
+
+    private func open() {
+        Task {
+            let id: Int?
+            if let summary { id = summary.id } else { id = await BrowseCollectionsCatalog.resolveID(entry) }
+            if let id { navigate(.collection(id, name: entry.name)) }
+        }
+    }
+
     var body: some View {
-        TileCard(title: entry.name, image: summary?.backdrop ?? summary?.poster, size: size) {
-            Task {
-                let id: Int?
-                if let summary { id = summary.id } else { id = await BrowseCollectionsCatalog.resolveID(entry) }
-                if let id { navigate(.collection(id, name: entry.name)) }
+        Group {
+            if Studio.on {
+                StudioWideCard(title: entry.name, detail: films, image: summary?.backdrop ?? summary?.poster, size: size, action: open)
+            } else {
+                TileCard(title: entry.name, image: summary?.backdrop ?? summary?.poster, size: size, action: open)
             }
         }
         .task { if summary == nil { summary = await BrowseCollectionsCatalog.summary(entry) } }
@@ -180,6 +193,32 @@ struct BrowseCuratedListTile: View {
     @Environment(\.navigate) private var navigate
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        let count = "\(list.count) \(list.type == .series ? "shows" : "films")"
+        return VStack(alignment: .leading, spacing: 20) {
+            Button { navigate(BrowseRoutes.curatedList(list.id)) } label: {
+                theme.elevated
+                    .overlay {
+                        HStack(spacing: 0) {
+                            ForEach(list.head.prefix(4), id: \.imdb) { item in
+                                RemoteImage(url: MetadataSupport.metahubPoster(item.imdb), maxPixel: 342) { Color.clear }
+                                    .frame(width: size.width / 4, height: size.height)
+                                    .clipped()
+                            }
+                        }
+                    }
+                    .frame(width: size.width, height: size.height)
+            }
+            .buttonStyle(StudioCardStyle())
+            .accessibilityLabel("\(list.title), \(list.curator), \(count)")
+            StudioCardText(title: list.title, detail: "\(list.curator) · \(count)", width: size.width).accessibilityHidden(true)
+        }
+    }
+
+    private var classic: some View {
         Button { navigate(BrowseRoutes.curatedList(list.id)) } label: {
             ZStack(alignment: .bottomLeading) {
                 HStack(spacing: 0) {

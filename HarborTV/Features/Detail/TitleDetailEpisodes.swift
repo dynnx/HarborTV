@@ -22,6 +22,41 @@ struct TitleDetailEpisodesSection: View {
     }
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    /// The tab above already says "Episodes", so seasons come first and the facts stay quiet.
+    private var studio: some View {
+        let episodes = model.episodes
+        return VStack(alignment: .leading, spacing: Studio.headerGap) {
+            if model.seasons.count > 1 { seasonChips }
+            if let subtitle {
+                Text(subtitle).font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    .padding(.horizontal, Metrics.gutter)
+            }
+            if !episodes.isEmpty {
+                rail(episodes)
+                synopsis(episodes)
+            } else if model.isLoadingEpisodes {
+                HStack(alignment: .top, spacing: Metrics.cardSpacing) {
+                    ForEach(0..<5, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 20) {
+                            StudioSkeleton().frame(width: Metrics.landscapeSize.width, height: Metrics.landscapeSize.height)
+                            StudioSkeleton(radius: 6).frame(width: 260, height: 20)
+                        }
+                    }
+                }
+                .padding(.horizontal, Metrics.gutter)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
+            } else {
+                StudioEmpty(symbol: "play.tv", title: "No episodes are listed for this season yet.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         let episodes = model.episodes
         VStack(alignment: .leading, spacing: 18) {
             RowHeader(title: "Episodes", subtitle: subtitle)
@@ -105,12 +140,12 @@ struct TitleDetailEpisodesSection: View {
         let shown = episodes.first { $0.id == focusedID } ?? episodes.first { $0.id == model.playTarget.episode?.id } ?? episodes.first
         return VStack(alignment: .leading, spacing: 8) {
             if let shown {
-                Text("\(shown.code) · \(shown.title)").font(.harborLabel).foregroundStyle(theme.ink).lineLimit(1)
+                Text("\(shown.code) · \(shown.title)").font(Studio.on ? .studio(Studio.bodySize, .semibold) : .harborLabel).foregroundStyle(theme.ink).lineLimit(1)
                 Text(shown.overview?.nilIfEmpty ?? (shown.isReleased ? "No synopsis for this episode." : "This episode has not aired yet."))
-                    .font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(3).lineSpacing(3)
+                    .font(Studio.on ? .studio(Studio.labelSize) : .harborCaption).foregroundStyle(theme.inkMuted).lineLimit(3).lineSpacing(3)
             }
         }
-        .frame(maxWidth: 1200, minHeight: 124, alignment: .topLeading)
+        .frame(maxWidth: 1200, minHeight: Studio.on ? 142 : 124, alignment: .topLeading)
         .padding(.horizontal, Metrics.gutter)
         .animation(.easeOut(duration: 0.15), value: shown?.id)
     }
@@ -149,13 +184,19 @@ struct TitleDetailEpisodeCard: View {
         let saved = watched ? nil : store.progress(for: model.item, episodeID: episode.id)
         let fraction = saved.flatMap { $0.duration > 0 ? $0.position / $0.duration : nil }
         let aired = episode.isReleased
+        let timeLeft = saved.flatMap { $0.position > 0 ? DetailFormat.remaining(position: $0.position, duration: $0.duration) : nil }
 
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Studio.on ? 20 : 14) {
             Button(action: onSelect) {
                 ZStack(alignment: .bottom) {
-                    RemoteImage(url: episode.thumbnail ?? model.item.backdrop, maxPixel: size.width * 2) { ArtPlaceholder(symbol: "play.tv") }
+                    if Studio.on {
+                        StudioArt(title: episode.title, image: episode.thumbnail, fallback: model.item.backdrop, size: size)
+                    } else {
+                        RemoteImage(url: episode.thumbnail ?? model.item.backdrop, maxPixel: size.width * 2) { ArtPlaceholder(symbol: "play.tv") }
+                    }
                     if !aired { theme.canvas.opacity(0.6) }
-                    CardMarks(progress: fraction, watched: watched, badge: isTarget && aired && !watched ? "Up next" : nil, rating: nil)
+                    CardMarks(progress: fraction, watched: watched, badge: isTarget && aired && !watched ? "Up next" : nil, rating: nil,
+                              timeLeft: timeLeft)
                 }
                 .frame(width: size.width, height: size.height)
             }
@@ -174,15 +215,21 @@ struct TitleDetailEpisodeCard: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("E\(episode.number) · \(episode.title)")
-                    .font(.harborCaption).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
-                if !facts.isEmpty {
-                    Text(facts).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+            Group {
+                if Studio.on {
+                    StudioCardText(title: episode.title, tag: "E\(episode.number)", detail: facts, width: size.width)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("E\(episode.number) · \(episode.title)")
+                            .font(.harborCaption).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
+                        if !facts.isEmpty {
+                            Text(facts).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                        }
+                    }
+                    .frame(width: size.width, alignment: .leading)
                 }
             }
-            .frame(width: size.width, alignment: .leading)
-            .opacity(aired ? 1 : 0.6)
+            .opacity(aired ? 1 : (Studio.on ? 0.75 : 0.6))
         }
         .onChange(of: focused) { _, now in if now { onFocus() } }
     }
@@ -237,7 +284,11 @@ struct TitleDetailEpisodeSheet: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("\(item.title.uppercased()) · \(episode.code.uppercased())").font(.harborTiny).tracking(2).foregroundStyle(theme.accent).lineLimit(1)
+                    if Studio.on {
+                        Text("\(item.title) · \(episode.code)").font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    } else {
+                        Text("\(item.title.uppercased()) · \(episode.code.uppercased())").font(.harborTiny).tracking(2).foregroundStyle(theme.accent).lineLimit(1)
+                    }
                     Text(episode.title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.6)
                     if !facts.isEmpty {
                         Text(facts.joined(separator: "  ·  ")).font(.harborLabel).foregroundStyle(theme.inkMuted).lineLimit(1)
@@ -291,7 +342,11 @@ struct TitleDetailEpisodeSheet: View {
 
     private var serverCopies: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ON YOUR SERVERS").font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
+            if Studio.on {
+                Text("On your servers").font(.studio(Studio.labelSize, .semibold)).foregroundStyle(theme.ink)
+            } else {
+                Text("ON YOUR SERVERS").font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
+            }
             ForEach(copies.prefix(3)) { copy in
                 Button { leave { onPlayCopy(copy, episode) } } label: {
                     ListRowLabel(symbol: "server.rack", title: copy.title, detail: copy.detail)

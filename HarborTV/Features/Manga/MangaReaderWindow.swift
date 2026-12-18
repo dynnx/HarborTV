@@ -17,7 +17,7 @@ final class MangaReaderWindow {
         created.overrideUserInterfaceStyle = .dark
         let theme = HarborTheme.preset(AppSettings.shared[.themeID])
         created.rootViewController = UIHostingController(rootView: MangaReaderView(session: session) { [weak self] in self?.close() }
-            .environment(\.theme, theme).tint(theme.accent).preferredColorScheme(.dark))
+            .environment(\.theme, theme).themeTint(theme).preferredColorScheme(.dark))
         created.alpha = 0
         created.makeKeyAndVisible()
         UIView.animate(withDuration: 0.25) { created.alpha = 1 }

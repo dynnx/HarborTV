@@ -21,6 +21,8 @@ enum AppWiring {
         RoomRegistry.register(.live) { LiveRoomView() }
         RoomRegistry.register(.sports) { SportsRoomView() }
         RoomRegistry.register(.manga) { MangaRoomView() }
+        RoomRegistry.register(.books) { BooksRoomView() }
+        RoomRegistry.register(.videos) { VideoSitesRoomView() }
         RoomRegistry.register(.kids) { KidsRoomView() }
         RoomRegistry.register(.calendar) { CalendarRoomView() }
         RoomRegistry.register(.library) { LibraryRoomView() }
@@ -31,7 +33,8 @@ enum AppWiring {
         SettingsRegistry.register(id: "player", title: "Player", symbol: "play.rectangle.fill", order: 210) { PlayerSettingsSection() }
         SettingsRegistry.register(id: "subling", title: "Subling", symbol: "character.book.closed.fill", order: 225) { SublingSettingsSection() }
         SettingsRegistry.register(id: "live", title: "Live TV", symbol: "antenna.radiowaves.left.and.right", order: 240) { LiveSettingsSection() }
-        SettingsRegistry.register(id: "home", title: "Home", symbol: "house.fill", order: 320) { HomeCustomizeView() }
+        SettingsRegistry.register(id: "home", title: "Home", symbol: "house.fill", order: 320) { HomeCustomizeView(inSettings: true) }
+        SettingsRegistry.register(id: "year", title: "Your year", symbol: "sparkles.rectangle.stack.fill", order: 270) { YearInReviewSection() }
     }
 
     private static func destinations() {
@@ -83,14 +86,24 @@ enum AppWiring {
             }
             return await requestForEpisode(request, episode)
         }
+        AudiobookPlayer.install()
+        TrackerLibrary.shared.install()
+        ForeignAddons.install()
         phoneLink()
         RemoteServer.shared.install()
         RemoteSync.shared.install()
+        CloudSync.shared.appDidBecomeActive()
         Task {
             await AniListLibrary.shared.refreshIfStale()
             await MangaExtensions.checkForUpdates()
+            await ForeignAddons.checkForUpdates()
+            await VideoSites.checkForUpdates()
         }
         #if DEBUG
+        // `-debugCloudTest YES` runs the checks of the Harbor account against the pretend GitHub of `-debugGitHub`.
+        if UserDefaults.standard.bool(forKey: "debugCloudTest") { Task { await CloudSelfTest.run() } }
+        // `-debugUpdateTest YES` checks version order and the update channels (no network).
+        if UserDefaults.standard.bool(forKey: "debugUpdateTest") { Task { await UpdateSelfTest.run() } }
         // Development aid: `HARBOR_TEST_URL=<video url>` in the environment opens the player on launch.
         if let raw = ProcessInfo.processInfo.environment["HARBOR_TEST_URL"], let url = URL(string: raw) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
@@ -117,6 +130,7 @@ enum AppWiring {
             Task { _ = try? await AddonStore.shared.install(manifestURL: manifest) }
         }
         PlayerDebugRoutes.run()
+        SportsDebugRoutes.run()
         LiveDebug.install()
         // `HARBOR_OPEN_ROOM=<room id>` opens that room on launch.
         if let room = ProcessInfo.processInfo.environment["HARBOR_OPEN_ROOM"] {
@@ -139,18 +153,8 @@ enum AppWiring {
         }
         PhoneLinkHandlers.installMangaExtension = { link in
             guard !MangaExtensions.isBlocked else { return .failure("Extensions are off in a kid profile.") }
-            do {
-                let found = try await MangaExtensions.lookUp(link)
-                guard let only = found.first else { return .failure("There is no manga extension at that link.") }
-                guard found.count == 1 else {
-                    MangaExtensionInbox.shared.found = found
-                    return .success("Found \(found.count) extensions. Choose on the TV: Manga, Sources, Extensions.")
-                }
-                try await MangaExtensions.install(only)
-                return .success("Added \(only.name)", title: only.name, imageURL: only.icon)
-            } catch {
-                return .failure(error.localizedDescription)
-            }
+            guard await ExtensionInbox.shared.offer(link) else { return .failure("That isn't a web address.") }
+            return .success("Your TV has the link. Open Addons, then Extensions on the TV to look at it.")
         }
         PhoneLinkHandlers.setKey = { name, value in
             guard let key = PhoneLinkKey(rawValue: name) else { return .failure("Unknown key.") }

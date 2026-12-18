@@ -4,16 +4,18 @@ import SwiftUI
 struct StreamHiddenView: View {
     let model: StreamPickerModel
     @State private var asking: StreamRejection?
+    /// Studio: what "Play anyway" chose, started once the question has gone so the player can open.
+    @State private var chosen: RankedStream?
     @Environment(\.theme) private var theme
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 0 : 12) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Hidden sources").font(.harborTitle).foregroundStyle(theme.ink)
                     Text(subtitle).font(.harborBody).foregroundStyle(theme.inkMuted)
                 }
-                .padding(.bottom, 12)
+                .padding(.bottom, Studio.on ? 20 : 12)
                 if let failure = model.failure {
                     PlayPickerBanner(symbol: "exclamationmark.triangle.fill", message: failure.message, isError: true) {
                         Button("Dismiss") { model.dismissFailure() }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
@@ -31,7 +33,7 @@ struct StreamHiddenView: View {
         }
         .background(theme.canvas.ignoresSafeArea())
         .onDisappear { model.cancelResolve() }
-        .alert(asking?.hiddenReason.title ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { entry in
+        .alert(asking?.hiddenReason.title ?? "", isPresented: Binding(get: { asking != nil && !Studio.on }, set: { if !$0 { asking = nil } }), presenting: asking) { entry in
             if entry.canPlayAnyway, let stream = entry.stream {
                 Button("Play anyway") { model.select(stream) }
             }
@@ -39,6 +41,23 @@ struct StreamHiddenView: View {
         } message: { entry in
             Text("\(entry.hiddenReason.detail)\n\n\(entry.displayName)")
         }
+        .fullScreenCover(item: Binding(get: { Studio.on ? asking : nil }, set: { asking = $0 }), onDismiss: playChosen) { entry in
+            StudioDialog(title: entry.hiddenReason.title, message: "\(entry.hiddenReason.detail)\n\n\(entry.displayName)") {
+                HStack(spacing: 18) {
+                    if entry.canPlayAnyway, let stream = entry.stream {
+                        Button("Play anyway") { chosen = stream; asking = nil }.buttonStyle(.studio(.primary))
+                    }
+                    Button(entry.canPlayAnyway ? "Cancel" : "OK") { asking = nil }.buttonStyle(.studio())
+                }
+            }
+            .presentationBackground(.clear)
+        }
+    }
+
+    private func playChosen() {
+        guard let stream = chosen else { return }
+        chosen = nil
+        model.select(stream)
     }
 
     private var subtitle: String {
@@ -48,18 +67,21 @@ struct StreamHiddenView: View {
     @ViewBuilder
     private func section(_ title: String, note: String, _ entries: [StreamRejection]) -> some View {
         if !entries.isEmpty {
-            HStack(spacing: 12) {
-                Text(title).font(.harborRowTitle).foregroundStyle(theme.ink)
-                Text(String(entries.count)).font(.harborRowTitle).foregroundStyle(theme.inkSubtle)
+            let studio = Studio.on
+            HStack(alignment: studio ? .firstTextBaseline : .center, spacing: 12) {
+                Text(title).font(studio ? .studio(Studio.bodySize, .semibold) : .harborRowTitle).foregroundStyle(theme.ink)
+                Text(String(entries.count)).font(studio ? .studio(Studio.metaSize) : .harborRowTitle).foregroundStyle(studio ? theme.inkMuted : theme.inkSubtle)
             }
-            .padding(.top, 20)
-            Text(note).font(.harborCaption).foregroundStyle(theme.inkMuted)
+            .padding(.top, studio ? 36 : 20)
+            Text(note).font(.harborCaption).foregroundStyle(theme.inkMuted).padding(.top, studio ? 6 : 0).padding(.bottom, studio ? 14 : 0)
             // One reason after the other, so the same kind of mistake reads as a group.
-            ForEach(entries.sorted { $0.hiddenReason.title < $1.hiddenReason.title }, id: \.self) { entry in
+            let sorted = entries.sorted { $0.hiddenReason.title < $1.hiddenReason.title }
+            ForEach(sorted, id: \.self) { entry in
                 Button { asking = entry } label: {
                     StreamHiddenRowLabel(entry: entry, opening: model.resolvingID == entry.id ? model.resolvingCaption ?? "Opening" : nil)
                 }
                 .buttonStyle(ListRowButtonStyle())
+                .playListRow(isFirst: entry == sorted.first)
             }
         }
     }
@@ -91,7 +113,7 @@ private struct StreamHiddenRowLabel: View {
                 Text(opening ?? facts).font(.harborTiny).foregroundStyle(muted).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if opening != nil { ProgressView() }
+            if opening != nil { PlayerRowSpinner() }
         }
     }
 }

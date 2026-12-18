@@ -21,8 +21,8 @@ struct LiveSettingsSection: View {
     private static let offsets: [Double] = stride(from: -12.0, through: 12.0, by: 0.5).map { $0 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 34) {
-            block("Playlists") {
+        VStack(alignment: .leading, spacing: Studio.on ? 48 : 34) {
+            block("Playlists", grouped: false) {
                 LiveSourcesList()
             }
             block("Playback") {
@@ -64,24 +64,7 @@ struct LiveSettingsSection: View {
                           isOn: settings.binding(.liveShowNews))
                 link("slider.horizontal.3", "Groups", detail: "Show, hide and pin groups, and put the pinned ones in order.", value: groupSummary, .liveGroups)
                 link("star", "Order of favorites", value: store.favorites.isEmpty ? "None" : LiveFormat.count(store.favorites.count, "channel"), .liveFavoriteOrder)
-                if !store.countries.isEmpty {
-                    Text("Countries found in your playlists. Pick some to show only their groups as rails in Live TV.")
-                        .font(.harborCaption).foregroundStyle(theme.inkMuted)
-                    ScrollView(.horizontal) {
-                        LazyHStack(spacing: 14) {
-                            Chip(title: "All", selected: store.selectedCountries.isEmpty) { store.clearCountries() }
-                            ForEach(store.countries) { country in
-                                Chip(title: "\(country.name)  \(country.count.formatted())", selected: store.selectedCountries.contains(country.code)) {
-                                    store.toggleCountry(country.code)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 14)
-                    }
-                    .scrollClipDisabled()
-                    .padding(.vertical, -6)
-                    .focusSection()
-                }
+                if !Studio.on, !store.countries.isEmpty { countries }
                 Button {
                     store.resetGroups()
                 } label: {
@@ -110,6 +93,10 @@ struct LiveSettingsSection: View {
                 .buttonStyle(ListRowButtonStyle())
                 .disabled(!store.hasPlaylists)
             }
+            // Chips don't fit in a card of rows, so they stand below it.
+            if Studio.on, !store.countries.isEmpty {
+                block("Countries", grouped: false) { countries }
+            }
         }
         .task { store.start() }
         .task(id: "\(store.states.values.filter(\.isLoading).count)|\(guide.loading.count)") { cacheBytes = await store.cacheSize() }
@@ -127,6 +114,26 @@ struct LiveSettingsSection: View {
             Button("Clear", role: .destructive) { store.clearHistory() }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    @ViewBuilder
+    private var countries: some View {
+        Text("Countries found in your playlists. Pick some to show only their groups as rails in Live TV.")
+            .font(.harborCaption).foregroundStyle(theme.inkMuted)
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 14) {
+                Chip(title: "All", selected: store.selectedCountries.isEmpty) { store.clearCountries() }
+                ForEach(store.countries) { country in
+                    Chip(title: "\(country.name)  \(country.count.formatted())", selected: store.selectedCountries.contains(country.code)) {
+                        store.toggleCountry(country.code)
+                    }
+                }
+            }
+            .padding(.vertical, 14)
+        }
+        .scrollClipDisabled()
+        .padding(.vertical, -6)
+        .focusSection()
     }
 
     private var multiview: some View {
@@ -183,10 +190,23 @@ struct LiveSettingsSection: View {
         return "\(hours > 0 ? "+" : "−")\(text) h"
     }
 
-    private func block<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title.uppercased()).font(.harborTiny).tracking(2).foregroundStyle(theme.inkSubtle)
-            content()
+    /// `grouped`: the content is rows, which share one card in Studio.
+    @ViewBuilder
+    private func block<Content: View>(_ title: String, grouped: Bool = true, @ViewBuilder content: @escaping () -> Content) -> some View {
+        if Studio.on {
+            if grouped {
+                StudioGroup(title, rows: content)
+            } else {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(title).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(theme.ink).padding(.leading, 8).accessibilityAddTraits(.isHeader)
+                    content()
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(title.uppercased()).font(.harborTiny).tracking(2).foregroundStyle(theme.inkSubtle)
+                content()
+            }
         }
     }
 }

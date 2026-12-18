@@ -64,7 +64,7 @@ struct LiveSourcesList: View {
             }
             if !store.suggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Free channels").font(.harborRowTitle).foregroundStyle(theme.ink)
+                    Text("Free channels").font(Studio.on ? .studio(Studio.bodySize, .semibold) : .harborRowTitle).foregroundStyle(theme.ink)
                     Text("Lists made by other people. Nothing is added until you say so.").font(.harborCaption).foregroundStyle(theme.inkMuted)
                     LiveSuggestionsList()
                 }
@@ -85,7 +85,11 @@ struct LiveSourcesList: View {
     /// Which playlist Live TV shows: all of them merged, or one.
     private var scopeRow: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("SHOW IN LIVE TV").font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
+            if Studio.on {
+                Text("Show in Live TV").font(.studio(Studio.bodySize, .semibold)).foregroundStyle(theme.ink)
+            } else {
+                Text("SHOW IN LIVE TV").font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
+            }
             ScrollView(.horizontal) {
                 HStack(spacing: 14) {
                     Chip(title: "All playlists", selected: store.activePlaylistID == nil) { store.setActivePlaylist(nil) }
@@ -122,19 +126,25 @@ private struct LiveSourceBlock: View {
     }
 
     var body: some View {
+        let studio = Studio.on
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text(playlist.name).font(.harborRowTitle).foregroundStyle(playlist.enabled ? theme.ink : theme.inkSubtle).lineLimit(1)
-                Text(kindLabel.uppercased()).font(.harborTiny).tracking(1.2).foregroundStyle(theme.inkMuted)
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(theme.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                if !playlist.enabled {
-                    Text("Off").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                Text(playlist.name).font(studio ? .studio(28, .semibold) : .harborRowTitle)
+                    .foregroundStyle(playlist.enabled ? theme.ink : (studio ? theme.inkMuted : theme.inkSubtle)).lineLimit(1)
+                if studio {
+                    Text(playlist.enabled ? kindLabel : "\(kindLabel) · Off").font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+                } else {
+                    Text(kindLabel.uppercased()).font(.harborTiny).tracking(1.2).foregroundStyle(theme.inkMuted)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(theme.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    if !playlist.enabled {
+                        Text("Off").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                    }
                 }
                 Spacer()
                 status
             }
-            Text(playlist.displayURL).font(.harborCaption).foregroundStyle(theme.inkSubtle).lineLimit(1)
+            Text(playlist.displayURL).font(.harborCaption).foregroundStyle(studio ? theme.inkMuted : theme.inkSubtle).lineLimit(1)
             Text(facts.joined(separator: "  ·  ")).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(2)
             if let failure = state.error {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").font(.harborCaption).foregroundStyle(theme.danger).lineLimit(3)
@@ -171,18 +181,24 @@ private struct LiveSourceBlock: View {
                 }
                 .buttonStyle(HarborButtonStyle(.destructive, compact: true))
             }
-            .padding(.top, 4)
+            .padding(.top, studio ? 10 : 4)
         }
-        .padding(28)
-        .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(studio ? 32 : 28)
+        .background(theme.surface.opacity(studio ? 1 : 0.7), in: RoundedRectangle(cornerRadius: studio ? Studio.groupRadius : 20, style: .continuous))
         .focusSection()
     }
 
+    @ViewBuilder
     private func arrow(_ symbol: String, _ name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button { if enabled { action() } } label: { Image(systemName: symbol) }
-            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
-            .opacity(enabled ? 1 : 0.4)
-            .accessibilityLabel(name)
+        if Studio.on {
+            StudioIconButton(symbol: symbol, label: name, size: 50) { if enabled { action() } }
+                .opacity(enabled ? 1 : 0.4)
+        } else {
+            Button { if enabled { action() } } label: { Image(systemName: symbol) }
+                .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                .opacity(enabled ? 1 : 0.4)
+                .accessibilityLabel(name)
+        }
     }
 
     @ViewBuilder
@@ -197,7 +213,8 @@ private struct LiveSourceBlock: View {
         case .failed:
             Label("Failed", systemImage: "xmark.octagon.fill").font(.harborCaption).foregroundStyle(theme.danger)
         case .ready:
-            Label("Ready", systemImage: "checkmark.circle.fill").font(.harborCaption).foregroundStyle(theme.accent)
+            Label("Ready", systemImage: Studio.on ? "checkmark" : "checkmark.circle.fill").font(.harborCaption)
+                .foregroundStyle(Studio.on ? theme.inkMuted : theme.accent)
         case .idle:
             if playlist.kind == .epg, guide.isLoading(playlist.id) {
                 ProgressView()

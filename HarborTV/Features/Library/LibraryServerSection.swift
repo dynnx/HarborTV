@@ -27,7 +27,7 @@ struct LibraryServerSection: View {
         switch model.shelves[connection.id] ?? .idle {
         case .idle, .loading:
             RowSkeleton(title: "Recently added")
-            RowSkeleton(title: "Libraries", style: .landscape)
+            RowSkeleton(title: "Libraries", style: .landscape).libraryRowGap()
         case .failed(let message):
             StatusView(symbol: "wifi.exclamationmark", title: "Couldn't reach \(connection.name)", message: message, actionTitle: "Try again") {
                 Task { await model.load(.server(connection.id), force: true) }
@@ -50,6 +50,7 @@ struct LibraryServerSection: View {
                     CardRow(title: "Recently added", items: shelf.recent, id: \.id) { entry in
                         MediaServerEntryCard(entry: entry, connection: connection)
                     }
+                    .libraryRowGap(!shelf.resume.isEmpty)
                 }
                 if !shelf.libraries.isEmpty {
                     CardRow(title: "Libraries", subtitle: "Everything on \(connection.name)", items: shelf.libraries, id: \.id) { library in
@@ -57,6 +58,7 @@ struct LibraryServerSection: View {
                             navigate(.mediaServerLibrary(library, on: connection))
                         }
                     }
+                    .libraryRowGap(!shelf.resume.isEmpty || !shelf.recent.isEmpty)
                 }
             }
         }

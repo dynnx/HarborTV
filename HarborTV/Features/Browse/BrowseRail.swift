@@ -188,6 +188,7 @@ struct BrowseHeroBanner: View {
     let slides: [MediaItem]
     var eyebrow: String? = nil
     var height: CGFloat = Metrics.heroHeight
+    var isLoading = false
     var onFocus: (() -> Void)? = nil
     let play: (MediaItem) -> Void
 
@@ -198,8 +199,51 @@ struct BrowseHeroBanner: View {
     private enum Control: Hashable { case play, details, next }
 
     var body: some View {
-        let item = slides.isEmpty ? nil : slides[min(index, slides.count - 1)]
+        Group {
+            if Studio.on { studio } else { classic }
+        }
+        .focusSection()
+        .defaultFocus($focus, .play)
+        .onChange(of: focus) { _, now in if now != nil { onFocus?() } }
+        .onChange(of: slides.map(\.id)) { _, _ in index = 0 }
+    }
+
+    private var studio: some View {
         ZStack(alignment: .bottomLeading) {
+            if !slides.isEmpty {
+                let shown = min(index, slides.count - 1)
+                let item = slides[shown]
+                StudioHero(item: item, eyebrow: eyebrow, index: shown, count: slides.count, height: height) {
+                    Button { play(item) } label: { Label("Play", systemImage: "play.fill") }
+                        .buttonStyle(.studio(.primary, size: .large)).focused($focus, equals: .play)
+                    Button { navigate(.detail(item)) } label: { Label("Details", systemImage: "info.circle") }
+                        .buttonStyle(.studio(.secondary, size: .large)).focused($focus, equals: .details)
+                        .contextMenu { BrowseTitleMenu(item: item) { navigate(.detail(item)) } }
+                    if slides.count > 1 {
+                        Button {
+                            withAnimation(.studio(0.26)) { index = (shown + 1) % slides.count }
+                        } label: { Label("Next pick", systemImage: "chevron.right") }
+                            .buttonStyle(.studio(.quiet, size: .large)).focused($focus, equals: .next)
+                    }
+                }
+            } else if isLoading {
+                VStack(alignment: .leading, spacing: 22) {
+                    StudioSkeleton(radius: 6).frame(width: 180, height: 20)
+                    StudioSkeleton(radius: 12).frame(width: 620, height: 64)
+                    StudioSkeleton(radius: 6).frame(width: 760, height: 22)
+                    StudioSkeleton(radius: 100).frame(width: 200, height: 68).padding(.top, 10)
+                }
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.bottom, 24)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: height, alignment: .bottomLeading)
+    }
+
+    private var classic: some View {
+        let item = slides.isEmpty ? nil : slides[min(index, slides.count - 1)]
+        return ZStack(alignment: .bottomLeading) {
             HeroBackdrop(url: item?.backdrop ?? item?.poster, height: height)
             if let item {
                 VStack(alignment: .leading, spacing: 28) {
@@ -229,10 +273,6 @@ struct BrowseHeroBanner: View {
             }
         }
         .frame(height: height)
-        .focusSection()
-        .defaultFocus($focus, .play)
-        .onChange(of: focus) { _, now in if now != nil { onFocus?() } }
-        .onChange(of: slides.map(\.id)) { _, _ in index = 0 }
     }
 }
 
@@ -269,6 +309,7 @@ struct BrowseRoomHeader: View {
     let focused: FocusedTitle
     let slides: [MediaItem]
     var eyebrow: String? = nil
+    var isLoading = false
     @Binding var browsing: Bool
     @Environment(\.navigate) private var navigate
 
@@ -283,13 +324,13 @@ struct BrowseRoomHeader: View {
                 AmbientHeader(focused: focused, fallback: slides.first, height: height).transition(.opacity)
             }
             // The banner stays in the tree (transparent) so focus can travel back up to its buttons.
-            BrowseHeroBanner(slides: slides, eyebrow: eyebrow, height: height, onFocus: {
-                withAnimation(.easeInOut(duration: 0.3)) { browsing = false }
+            BrowseHeroBanner(slides: slides, eyebrow: eyebrow, height: height, isLoading: isLoading, onFocus: {
+                withAnimation(browseMotion(0.3)) { browsing = false }
             }) { BrowsePlayAction.play($0, navigate: navigate) }
             .opacity(ambient ? 0 : 1)
         }
         .frame(height: height)
-        .clipped()
+        .browseHeaderClip()
     }
 }
 

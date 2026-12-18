@@ -68,13 +68,8 @@ struct AddonDetailView: View {
             .padding(.bottom, 90)
         }
         .ignoresSafeArea(edges: .top)
-        .alert("Remove \(addon.name)?", isPresented: $confirmsRemoval) {
-            Button("Remove", role: .destructive) { if let installed { Task { await remove(installed) } } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(StremioAccount.shared.isSignedIn
-                 ? "It is also removed from your Stremio account, so it disappears from your other devices."
-                 : "Its catalogs, streams and subtitles stop showing up. You can install it again at any time.")
+        .confirmsStep("Remove \(addon.name)?", message: AddonsRoomModel.removalNote, isPresented: $confirmsRemoval) {
+            if let installed { Task { await remove(installed) } }
         }
     }
 
@@ -82,9 +77,9 @@ struct AddonDetailView: View {
         ZStack(alignment: .bottomLeading) {
             HeroBackdrop(url: addon.background, height: 560)
             HStack(alignment: .bottom, spacing: 44) {
-                AddonLogoView(addon: addon, size: 210)
+                AddonLogoView(addon: addon, size: Studio.on ? 190 : 210)
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(eyebrow(addon, installed: installed)).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+                    AddonEyebrow(text: eyebrow(addon, installed: installed))
                     Text(addon.name).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.6)
                     HStack(spacing: 16) {
                         if let stars = addon.stars {
@@ -117,7 +112,7 @@ struct AddonDetailView: View {
 
     private func eyebrow(_ addon: AddonSummary, installed: InstalledAddon?) -> String {
         let official = addon.isOfficial || installed?.flags?.official == true
-        return "\(official ? "OFFICIAL" : "COMMUNITY") · \(AddonTaxonomy.label(AddonTaxonomy.category(of: addon)).uppercased())"
+        return "\(official ? "Official" : "Community") · \(AddonTaxonomy.label(AddonTaxonomy.category(of: addon)))"
     }
 
     @ViewBuilder
@@ -144,7 +139,7 @@ struct AddonDetailView: View {
                 }
                 if installed.flags?.protected == true {
                     Label("Built in, cannot be removed", systemImage: "lock.fill")
-                        .font(.harborCaption).foregroundStyle(theme.inkSubtle).padding(.leading, 8)
+                        .font(.harborCaption).foregroundStyle(theme.addonHintInk).padding(.leading, 8)
                 } else {
                     Button { confirmsRemoval = true } label: { Label("Remove", systemImage: "trash") }
                         .buttonStyle(HarborButtonStyle(.destructive))
@@ -153,9 +148,9 @@ struct AddonDetailView: View {
                 Button { navigate(AddonURLEntryView.route()) } label: { Label("Add by URL", systemImage: "link") }
                     .buttonStyle(HarborButtonStyle(.secondary))
                     .focused($primaryFocused)
-                Text("Needs setting up first. See below.").font(.harborCaption).foregroundStyle(theme.inkSubtle).padding(.leading, 8)
+                Text("Needs setting up first. See below.").font(.harborCaption).foregroundStyle(theme.addonHintInk).padding(.leading, 8)
             } else {
-                Button { Task { await install(addon) } } label: { Label("Install", systemImage: "plus.circle.fill") }
+                Button { Task { await install(addon) } } label: { Label("Install", systemImage: Studio.on ? "plus" : "plus.circle.fill") }
                     .buttonStyle(HarborButtonStyle(.primary))
                     .focused($primaryFocused)
                 if addon.isConfigurable {
@@ -206,7 +201,11 @@ struct AddonDetailView: View {
         }
         if !inputOnly.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(browsable.isEmpty ? "CATALOGS" : "SEARCH AND FILTER CATALOGS").font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
+                if Studio.on {
+                    Text(browsable.isEmpty ? "Catalogs" : "Search and filter catalogs").font(.studio(Studio.bodySize, .semibold)).foregroundStyle(theme.ink)
+                } else {
+                    Text(browsable.isEmpty ? "CATALOGS" : "SEARCH AND FILTER CATALOGS").font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
+                }
                 Text(inputOnly.prefix(12).map { "\($0.name ?? $0.id) (\($0.type))" }.joined(separator: " · ")
                      + (inputOnly.count > 12 ? " · +\(inputOnly.count - 12) more" : ""))
                     .font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(3)

@@ -20,20 +20,20 @@ struct SettingsChoiceScreen: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                Text(title).font(.harborTitle).foregroundStyle(theme.ink)
-                if let subtitle {
-                    Text(subtitle).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
-                }
-                Color.clear.frame(height: 12)
-                ForEach(options) { option in
-                    Button {
-                        selection.wrappedValue = option.id
-                        dismiss()
-                    } label: {
-                        ListRowLabel(title: option.name, detail: option.detail, checked: matches(option))
+                if Studio.on {
+                    SettingsTitle(title, subtitle: subtitle)
+                } else {
+                    Text(title).font(.harborTitle).foregroundStyle(theme.ink)
+                    if let subtitle {
+                        Text(subtitle).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                     }
-                    .buttonStyle(ListRowButtonStyle(selected: matches(option)))
-                    .focused($focus, equals: option.id)
+                    Color.clear.frame(height: 12)
+                }
+                // A card draws all its rows at once, so a very long list keeps loose ones.
+                if Studio.on, options.count <= 80 {
+                    StudioGroup { rows }
+                } else {
+                    rows
                 }
             }
             .frame(maxWidth: 1000, alignment: .leading)
@@ -43,6 +43,19 @@ struct SettingsChoiceScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .defaultFocus($focus, options.first(where: matches)?.id ?? options.first?.id)
+    }
+
+    private var rows: some View {
+        ForEach(options) { option in
+            Button {
+                selection.wrappedValue = option.id
+                dismiss()
+            } label: {
+                ListRowLabel(title: option.name, detail: option.detail, checked: matches(option))
+            }
+            .buttonStyle(ListRowButtonStyle(selected: matches(option)))
+            .focused($focus, equals: option.id)
+        }
     }
 
     private func matches(_ option: SettingsOption) -> Bool {
@@ -77,38 +90,29 @@ struct SettingsOrderedPickScreen: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                Text(title).font(.harborTitle).foregroundStyle(theme.ink)
-                if let subtitle {
-                    Text(subtitle).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                if Studio.on {
+                    SettingsTitle(title, subtitle: subtitle)
+                } else {
+                    Text(title).font(.harborTitle).foregroundStyle(theme.ink)
+                    if let subtitle {
+                        Text(subtitle).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 SettingsHeading("In order")
                 if chosen.isEmpty {
                     SettingsNote("Nothing chosen. Pick from the list below.")
                 }
-                ForEach(Array(chosen.enumerated()), id: \.element.id) { index, option in
-                    Menu {
-                        if index > 0 {
-                            Button { move(index, by: -1) } label: { Label("Move up", systemImage: "arrow.up") }
-                        }
-                        if index < chosen.count - 1 {
-                            Button { move(index, by: 1) } label: { Label("Move down", systemImage: "arrow.down") }
-                        }
-                        if chosen.count > minimum {
-                            Button(role: .destructive) { remove(option.id) } label: { Label("Remove", systemImage: "minus.circle") }
-                        }
-                    } label: {
-                        ListRowLabel(symbol: "\(min(index + 1, 50)).circle.fill", title: option.name, detail: option.detail,
-                                     value: index == 0 ? "First choice" : nil, showsChevron: true)
-                    }
-                    .buttonStyle(ListRowButtonStyle(selected: true))
+                if Studio.on, !chosen.isEmpty {
+                    StudioGroup { chosenRows }
+                } else {
+                    chosenRows
                 }
                 if !remaining.isEmpty {
                     SettingsHeading("Add")
-                    ForEach(remaining) { option in
-                        Button { selection.wrappedValue.append(option.id) } label: {
-                            ListRowLabel(symbol: "plus", title: option.name, detail: option.detail)
-                        }
-                        .buttonStyle(ListRowButtonStyle())
+                    if Studio.on, remaining.count <= 80 {
+                        StudioGroup { remainingRows }
+                    } else {
+                        remainingRows
                     }
                 }
             }
@@ -117,6 +121,35 @@ struct SettingsOrderedPickScreen: View {
             .padding(.top, 40)
             .padding(.bottom, 80)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var chosenRows: some View {
+        ForEach(Array(chosen.enumerated()), id: \.element.id) { index, option in
+            Menu {
+                if index > 0 {
+                    Button { move(index, by: -1) } label: { Label("Move up", systemImage: "arrow.up") }
+                }
+                if index < chosen.count - 1 {
+                    Button { move(index, by: 1) } label: { Label("Move down", systemImage: "arrow.down") }
+                }
+                if chosen.count > minimum {
+                    Button(role: .destructive) { remove(option.id) } label: { Label("Remove", systemImage: "minus.circle") }
+                }
+            } label: {
+                ListRowLabel(symbol: "\(min(index + 1, 50)).circle.fill", title: option.name, detail: option.detail,
+                             value: index == 0 ? "First choice" : nil, showsChevron: true)
+            }
+            .buttonStyle(ListRowButtonStyle(selected: !Studio.on))
+        }
+    }
+
+    private var remainingRows: some View {
+        ForEach(remaining) { option in
+            Button { selection.wrappedValue.append(option.id) } label: {
+                ListRowLabel(symbol: "plus", title: option.name, detail: option.detail)
+            }
+            .buttonStyle(ListRowButtonStyle())
         }
     }
 

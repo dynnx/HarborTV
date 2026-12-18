@@ -153,6 +153,12 @@ struct HarborBackup: Codable {
         size += accepted.reduce(0) { $0 + $1.value.count }
         guard size < Self.roomForSettings else { throw Problem(errorDescription: "This backup is too big for the room tvOS gives an app.") }
 
+        // A theme from before Studio gets the one-time move again (`adopt`), also when this profile had it already.
+        let theme = SettingKey<String>.themeID.name, moved = SettingKey<Bool>.themeStudioMoved.name
+        for key in accepted.keys where key.hasPrefix("harbor.p.") && key.hasSuffix("." + theme) {
+            let flag = key.dropLast(theme.count) + moved
+            if accepted[String(flag)] == nil { defaults.removeObject(forKey: String(flag)) }
+        }
         for (key, data) in accepted { defaults.set(data, forKey: key) }
         for (id, marks) in readChapters ?? [:] where ids.contains(id) {
             let file = "\(id)-manga-read"

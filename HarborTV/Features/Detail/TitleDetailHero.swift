@@ -20,6 +20,143 @@ struct TitleDetailHero: View {
     private var detail: TitleDetail? { model.detail }
 
     var body: some View {
+        Group {
+            if Studio.on { studio } else { classic }
+        }
+        .frame(height: Self.height)
+        .focusSection()
+        .defaultFocus($playFocused, true)
+        .alert(model.allWatched ? "Mark every episode unwatched?" : "Mark every episode watched?", isPresented: $confirmsMarkAll) {
+            Button(model.allWatched ? "Mark unwatched" : "Mark watched") { model.setAllWatched(!model.allWatched) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(model.allWatched ? "Every tick on \(item.title) is cleared." : "Every episode of \(item.title) that has aired gets a tick.")
+        }
+    }
+
+    // MARK: Studio
+
+    private var studio: some View {
+        ZStack(alignment: .bottomLeading) {
+            StudioHeroArt(url: item.backdrop ?? item.poster, height: Self.height, wideText: true)
+            HStack(alignment: .bottom, spacing: 52) {
+                if item.poster != nil {
+                    StudioArt(title: item.title, image: item.poster, size: Self.posterSize)
+                        .clipShape(RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 20) {
+                    studioName
+                    if let tagline = detail?.tagline?.nilIfEmpty {
+                        Text(tagline).font(.studio(Studio.labelSize)).foregroundStyle(theme.ink.opacity(0.88)).lineLimit(1)
+                    }
+                    FactsLine(item: factsItem, extra: extraFacts)
+                    if let overview = item.overview?.nilIfEmpty {
+                        Text(overview).font(.studio(Studio.bodySize)).foregroundStyle(theme.ink.opacity(0.74)).lineLimit(3).lineSpacing(4)
+                            .frame(maxWidth: 1000, alignment: .leading)
+                    }
+                    if let detail, !detail.ratings.isEmpty || !detail.heroAwards.isEmpty {
+                        HStack(spacing: 36) {
+                            TitleDetailScoreChips(ratings: detail.ratings)
+                            ForEach(detail.heroAwards) { TitleDetailLaurel(tally: $0) }
+                        }
+                    }
+                    makers
+                    studioProgress
+                    studioActions.padding(.top, 8)
+                }
+                .frame(maxWidth: 1260, alignment: .leading)
+            }
+            .padding(.horizontal, Metrics.gutter)
+            // Room for the name under a focused round button.
+            .padding(.bottom, 44)
+        }
+    }
+
+    private static let posterSize = CGSize(width: 280, height: 420)
+
+    @ViewBuilder
+    private var studioName: some View {
+        let name = Text(item.title).font(.studioTitle(Studio.heroSize)).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.6)
+        if let logo = item.logo {
+            StudioLogo(url: logo, box: CGSize(width: 560, height: 150)) { name }
+                .accessibilityLabel(item.title)
+        } else {
+            name
+        }
+    }
+
+    private var studioActions: some View {
+        let store = LibraryStore.shared
+        let inLibrary = store.isInLibrary(item)
+        return HStack(spacing: 18) {
+            Button(action: onPlay) {
+                HStack(spacing: 12) {
+                    if playPending { ProgressView() } else { Image(systemName: "play.fill") }
+                    Text(playLabel)
+                }
+            }
+            .buttonStyle(.studio(.primary, size: .large))
+            .focused($playFocused)
+
+            if let trailer = detail?.trailer {
+                Button { present(.trailer(trailer)) } label: { Label("Trailer", systemImage: "play.rectangle") }
+                    .buttonStyle(.studio(size: .large))
+            }
+            TitleDetailRoundAction(name: inLibrary ? "In library" : "Add to library") {
+                StudioIconButton(symbol: inLibrary ? "checkmark" : "plus", label: inLibrary ? "In library" : "Add to library",
+                                 size: Self.roundSize) { _ = store.toggle(item) }
+            }
+            if model.isEpisodic {
+                if !model.allEpisodes.isEmpty {
+                    let name = model.allWatched ? "All watched" : "Mark all watched"
+                    TitleDetailRoundAction(name: name) {
+                        StudioIconButton(symbol: model.allWatched ? "eye.fill" : "eye", label: name, size: Self.roundSize) { confirmsMarkAll = true }
+                    }
+                }
+            } else {
+                let watched = store.isWatched(item: item, episode: nil)
+                let name = watched ? "Watched" : "Mark watched"
+                TitleDetailRoundAction(name: name) {
+                    StudioIconButton(symbol: watched ? "eye.fill" : "eye", label: name, size: Self.roundSize) {
+                        model.setWatched(!watched, episode: nil)
+                    }
+                }
+            }
+            if let overview = item.overview, overview.count > Self.longSynopsis {
+                TitleDetailRoundAction(name: "Read more") {
+                    StudioIconButton(symbol: "text.alignleft", label: "Read more", size: Self.roundSize) {
+                        present(.text(title: item.title, subtitle: detail?.tagline?.nilIfEmpty, body: overview))
+                    }
+                }
+            }
+            if detail != nil {
+                TitleDetailRoundAction(name: "More") {
+                    Menu { moreItems } label: { Image(systemName: "ellipsis") }
+                        .buttonStyle(StudioIconStyle(size: Self.roundSize))
+                        .accessibilityLabel("More")
+                }
+            }
+        }
+    }
+
+    private static let roundSize: CGFloat = 74
+
+    @ViewBuilder
+    private var studioProgress: some View {
+        if let saved, saved.duration > 0 {
+            HStack(spacing: 18) {
+                StudioProgress(fraction: saved.position / saved.duration, height: 6).frame(width: 340)
+                if let left = DetailFormat.remaining(position: saved.position, duration: saved.duration) {
+                    Text(left).font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+                }
+            }
+        }
+    }
+
+    // MARK: Classic
+
+    private var classic: some View {
         ZStack(alignment: .bottomLeading) {
             HeroBackdrop(url: item.backdrop ?? item.poster, height: Self.height)
             VStack(alignment: .leading, spacing: 18) {
@@ -44,15 +181,6 @@ struct TitleDetailHero: View {
             .frame(maxWidth: 1040, alignment: .leading)
             .padding(.horizontal, Metrics.gutter)
             .padding(.bottom, 26)
-        }
-        .frame(height: Self.height)
-        .focusSection()
-        .defaultFocus($playFocused, true)
-        .alert(model.allWatched ? "Mark every episode unwatched?" : "Mark every episode watched?", isPresented: $confirmsMarkAll) {
-            Button(model.allWatched ? "Mark unwatched" : "Mark watched") { model.setAllWatched(!model.allWatched) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(model.allWatched ? "Every tick on \(item.title) is cleared." : "Every episode of \(item.title) that has aired gets a tick.")
         }
     }
 
@@ -195,12 +323,18 @@ struct TitleDetailHero: View {
     }
 
     private var moreMenu: some View {
+        Menu { moreItems } label: { Label("More", systemImage: "ellipsis") }
+            .buttonStyle(HarborButtonStyle(.secondary))
+    }
+
+    @ViewBuilder
+    private var moreItems: some View {
         let store = LibraryStore.shared
         let recordID = store.recordID(for: item)
         let trakt = TraktService.shared
         let canRate = trakt.isConnected && TraktTarget(item: item) != nil
         let listCount = CustomListsStore.shared.lists(containing: item).count
-        return Menu {
+        Group {
             Button { present(.lists) } label: {
                 Label(listCount == 0 ? "Add to list" : (listCount == 1 ? "Add to list (in 1 list)" : "Add to list (in \(listCount) lists)"),
                       systemImage: listCount == 0 ? "text.badge.plus" : "text.badge.checkmark")
@@ -234,10 +368,7 @@ struct TitleDetailHero: View {
             }
             Button { navigate(TogetherRoutes.home()) } label: { Label("Watch Together", systemImage: "person.2.fill") }
             Button { present(.facts) } label: { Label("All details", systemImage: "info.circle") }
-        } label: {
-            Label("More", systemImage: "ellipsis")
         }
-        .buttonStyle(HarborButtonStyle(.secondary))
     }
 
     @ViewBuilder
@@ -256,6 +387,27 @@ struct TitleDetailHero: View {
                 }
             }
         }
+    }
+}
+
+/// A round button of the hero with its name under it while it has focus.
+private struct TitleDetailRoundAction<Content: View>: View {
+    let name: String
+    @ViewBuilder let content: () -> Content
+    @FocusState private var focused: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        content()
+            .focused($focused)
+            .overlay(alignment: .bottom) {
+                Text(name).font(.studio(20, .medium)).foregroundStyle(theme.ink).fixedSize()
+                    .offset(y: 46)
+                    .opacity(focused ? 1 : 0)
+                    .animation(.studio(0.15), value: focused)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
     }
 }
 
@@ -278,6 +430,23 @@ struct TitleDetailScoreChips: View {
     }
 
     var body: some View {
+        if Studio.on {
+            HStack(spacing: 36) {
+                ForEach(entries) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(entry.value).font(.studio(Studio.bodySize, .semibold)).monospacedDigit().foregroundStyle(theme.ink)
+                        Text(entry.label).font(.studio(Studio.microSize)).foregroundStyle(theme.inkMuted)
+                    }
+                    .lineLimit(1)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         HStack(spacing: 12) {
             ForEach(entries) { entry in
                 HStack(spacing: 9) {
@@ -300,10 +469,10 @@ struct TitleDetailLaurel: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "laurel.leading")
-            Text(tally.label).font(.harborCaption).fontWeight(.semibold).lineLimit(1)
+            Text(tally.label).font(.harborCaption).fontWeight(Studio.on ? .medium : .semibold).lineLimit(1)
             Image(systemName: "laurel.trailing")
         }
         .font(.system(size: 26, weight: .regular))
-        .foregroundStyle(tally.wins > 0 ? theme.accent : theme.inkMuted)
+        .foregroundStyle(tally.wins > 0 ? (Studio.on ? theme.ink : theme.accent) : theme.inkMuted)
     }
 }

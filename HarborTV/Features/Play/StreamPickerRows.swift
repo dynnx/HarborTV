@@ -40,6 +40,12 @@ enum PlayPickerFormat {
         return out.filter { !title.contains($0.lowercased()) && seen.insert($0).inserted }
     }
 
+    /// Studio: the same facts as one quiet line, without what has its own place in the row.
+    static func words(for stream: RankedStream, configured: [DebridService]) -> String {
+        let placed = [stream.facts.resolution.rawValue, stream.facts.hdr?.displayName, stream.facts.size.map { StreamFormat.bytes($0) }]
+        return badges(for: stream, configured: configured).filter { !placed.contains($0) }.joined(separator: ", ")
+    }
+
     /// "Real-Debrid" when a configured service holds the torrent, "Instant" for other instant streams.
     static func cachedLabel(for stream: RankedStream, configured: [DebridService]) -> String? {
         guard stream.isCached else { return nil }
@@ -58,6 +64,21 @@ struct PlayBadge: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(spacing: 6) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 14, weight: .medium)) }
+            Text(text).font(.studio(Studio.microSize, .medium)).lineLimit(1)
+        }
+        .foregroundStyle(focused ? theme.canvas : theme.ink)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background((focused ? theme.canvas : theme.ink).opacity(0.12), in: Capsule())
+    }
+
+    private var classic: some View {
         HStack(spacing: 6) {
             if let symbol { Image(systemName: symbol).font(.system(size: 15, weight: .bold)) }
             Text(text).font(.harborTiny).lineLimit(1)
@@ -67,6 +88,107 @@ struct PlayBadge: View {
         .padding(.vertical, 5)
         .background((focused ? theme.canvas.opacity(0.14) : (emphasized ? theme.accentSoft : theme.raised.opacity(0.9))),
                     in: Capsule(style: .continuous))
+    }
+}
+
+extension View {
+    /// Studio: the sources are one flat list with hairlines instead of a card each.
+    @ViewBuilder func playListRow(isFirst: Bool) -> some View {
+        if Studio.on { modifier(PlayListRow(isFirst: isFirst)) } else { self }
+    }
+}
+
+private struct PlayListRow: ViewModifier {
+    let isFirst: Bool
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.studioGrouped, true)
+            .padding(.vertical, 2)
+            .background(alignment: .top) {
+                if !isFirst { Rectangle().fill(theme.edgeSoft).frame(height: 1).padding(.horizontal, 24) }
+            }
+    }
+}
+
+/// Studio's source: the quality on the left, what the file is in the middle, its size and how fast it starts on the right.
+private struct PlayStudioRowLabel: View {
+    var quality: String? = nil
+    var qualityDetail: String? = nil
+    /// In place of the quality.
+    var symbol: String? = nil
+    let title: String
+    var badge: (text: String, symbol: String)? = nil
+    var facts = ""
+    let footnote: String
+    var footnoteSymbol: String? = nil
+    var footnoteLines = 1
+    var hasFailed = false
+    var size: String? = nil
+    var ready: String? = nil
+    var playable = true
+    let isResolving: Bool
+    @Environment(\.rowIsFocused) private var focused
+    @Environment(\.theme) private var theme
+
+    private var secondary: Color { focused ? theme.canvas.opacity(0.72) : theme.inkMuted }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 24) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 28, weight: .regular)).foregroundStyle(secondary) }
+                if let quality { Text(quality).font(.studio(Studio.bodySize, .semibold)) }
+                if let qualityDetail { Text(qualityDetail).font(.studio(Studio.microSize)).foregroundStyle(secondary) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(width: 116, alignment: .leading)
+            .opacity(playable ? 1 : 0.55)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 12) {
+                    Text(title).font(.studio(Studio.labelSize, .semibold)).lineLimit(1)
+                    if let badge { PlayBadge(text: badge.text, symbol: badge.symbol).fixedSize() }
+                }
+                .opacity(playable ? 1 : 0.55)
+                if !facts.isEmpty {
+                    Text(facts).font(.studio(Studio.metaSize)).foregroundStyle(secondary).lineLimit(1).opacity(playable ? 1 : 0.55)
+                }
+                if !footnote.isEmpty { note }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .trailing, spacing: 4) {
+                if let size { Text(size).font(.studio(Studio.metaSize, .medium)).monospacedDigit() }
+                if let ready {
+                    HStack(spacing: 6) {
+                        Image(systemName: "bolt.fill").font(.system(size: 14))
+                        Text(ready).font(.studio(Studio.microSize, .medium))
+                    }
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
+
+            Group {
+                if isResolving {
+                    PlayerRowSpinner()
+                } else {
+                    Image(systemName: playable ? "play.fill" : "lock.fill").font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(focused ? theme.canvas : theme.inkMuted)
+                }
+            }
+            .frame(width: 36)
+        }
+    }
+
+    private var note: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let footnoteSymbol { Image(systemName: footnoteSymbol).font(.system(size: 17)) }
+            Text(footnote).lineLimit(footnoteLines).truncationMode(.middle)
+        }
+        .font(.studio(Studio.microSize))
+        .foregroundStyle(hasFailed && !focused ? theme.danger : secondary)
     }
 }
 
@@ -111,8 +233,36 @@ private struct PlayStreamRowLabel: View {
     private var secondary: Color { focused ? theme.canvas.opacity(0.72) : theme.inkMuted }
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
         let playable = stream.playability.isPlayable
-        HStack(alignment: .center, spacing: 24) {
+        let note = self.note(playable: playable)
+        return PlayStudioRowLabel(quality: stream.facts.resolution.rawValue, qualityDetail: stream.facts.hdr?.displayName,
+                                  title: stream.titleLine, badge: playedLast ? ("Played last", "clock.arrow.circlepath") : nil,
+                                  facts: PlayPickerFormat.words(for: stream, configured: configured),
+                                  footnote: note.text, footnoteSymbol: note.symbol, footnoteLines: playable ? 1 : 2,
+                                  hasFailed: hasFailed && !isResolving, size: stream.facts.size.map { StreamFormat.bytes($0) },
+                                  ready: PlayPickerFormat.cachedLabel(for: stream, configured: configured),
+                                  playable: playable, isResolving: isResolving)
+    }
+
+    private func note(playable: Bool) -> (text: String, symbol: String?) {
+        if isResolving, let resolvingCaption { return (resolvingCaption, nil) }
+        if hasFailed { return ("Unavailable, try another", "exclamationmark.triangle.fill") }
+        if !playable, let reason = stream.playability.reason { return (reasonText(reason), "exclamationmark.circle") }
+        return ([stream.addon.name, stream.facts.releaseGroup, stream.filename].compactMap { $0?.nilIfEmpty }.joined(separator: " · "), nil)
+    }
+
+    private func reasonText(_ reason: String) -> String {
+        guard let remedy = StreamPickerModel.remedy(for: reason) else { return reason }
+        return "\(reason). Select to \(remedy.label.prefix(1).lowercased() + remedy.label.dropFirst())."
+    }
+
+    private var classic: some View {
+        let playable = stream.playability.isPlayable
+        return HStack(alignment: .center, spacing: 24) {
             Text(stream.tier.label)
                 .font(.harborCaption).fontWeight(.bold).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(width: 132)
@@ -191,6 +341,18 @@ private struct PlayServerRowLabel: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            let working = isResolving ? resolvingCaption : nil
+            PlayStudioRowLabel(symbol: "server.rack", title: copy.title.nilIfEmpty ?? copy.connection.name,
+                               footnote: working ?? (hasFailed ? "Unavailable, try another" : copy.detail),
+                               footnoteSymbol: hasFailed && !isResolving ? "exclamationmark.triangle.fill" : nil,
+                               hasFailed: hasFailed && !isResolving, ready: copy.willDirectPlay ? "Direct play" : "Transcode", isResolving: isResolving)
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         HStack(spacing: 24) {
             Image(systemName: "server.rack")
                 .font(.system(size: 30, weight: .medium))
@@ -231,6 +393,23 @@ struct PlayAddonStatusChip: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(spacing: 12) {
+            Text(status.name).font(.studio(Studio.metaSize)).foregroundStyle(theme.ink)
+            Spacer(minLength: 12)
+            if case .failed = status.state { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 16)).foregroundStyle(theme.danger) }
+            if status.state == .loading { ProgressView().scaleEffect(0.5).frame(width: 18, height: 18) }
+            Text(detail).font(.studio(Studio.microSize)).foregroundStyle(theme.inkMuted).monospacedDigit()
+        }
+        .lineLimit(1)
+        .frame(height: 30)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var classic: some View {
         HStack(spacing: 10) {
             switch status.state {
             case .loading:
@@ -259,6 +438,84 @@ struct PlayAddonStatusChip: View {
         case .empty: return "Nothing"
         case .failed(let failure): return failure.message
         }
+    }
+}
+
+/// The same in Studio: the title over its artwork, what is about to play, and the way to the list.
+struct PlayAutoStage: View {
+    let model: StreamPickerModel
+    var focus: FocusState<PlayPickerFocus?>.Binding
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 34) {
+            Spacer(minLength: 0)
+            StudioHeroText(item: model.item, eyebrow: model.episode?.code, detail: model.episode?.title, overviewLines: 0)
+            VStack(alignment: .leading, spacing: 10) { status }
+                .frame(maxWidth: 980, alignment: .leading)
+            HStack(spacing: 20) { buttons }.focusSection()
+            if let resume = model.resumeSeconds { PlayResumeChoice(model: model, seconds: resume, sideBySide: true) }
+        }
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        switch model.auto {
+        case .off:
+            EmptyView()
+        case .searching:
+            HStack(spacing: 18) {
+                ProgressView()
+                headline("Finding the best source")
+            }
+            detail(model.summaryLine)
+        case .starting(let target, _):
+            let remaining = model.countdownRemaining
+            headline(remaining > 0 ? "Playing in \(remaining)" : "Starting").monospacedDigit().contentTransition(.numericText())
+            detail([target.title, target.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+        case .exhausted(let tried):
+            headline("We could not find a working stream")
+            detail("Harbor tried \(tried) sources for \(model.item.title) and none of them played. Usually a debrid key has expired or nothing has this title cached.")
+        }
+    }
+
+    private func headline(_ text: String) -> Text { Text(text).font(.studio(30, .semibold)).foregroundStyle(theme.ink) }
+    private func detail(_ text: String) -> some View {
+        Text(text).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted).lineSpacing(4).lineLimit(3)
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        switch model.auto {
+        case .off:
+            EmptyView()
+        case .searching:
+            Button("Choose manually") { model.cancelAuto() }.buttonStyle(.studio(size: .large)).focused(focus, equals: .autoSecondary)
+        case .starting:
+            Button { model.playNow() } label: { Label("Play now", systemImage: "play.fill") }
+                .buttonStyle(.studio(.primary, size: .large)).focused(focus, equals: .autoPrimary)
+            Button("Choose manually") { model.cancelAuto() }.buttonStyle(.studio(size: .large)).focused(focus, equals: .autoSecondary)
+        case .exhausted:
+            Button("Browse sources") { model.browseManually() }.buttonStyle(.studio(.primary, size: .large)).focused(focus, equals: .autoSecondary)
+        }
+    }
+}
+
+/// "Resume from 43:10" or "Start over", for a title that was left half-way.
+struct PlayResumeChoice: View {
+    let model: StreamPickerModel
+    let seconds: Double
+    var sideBySide = false
+
+    var body: some View {
+        let layout = sideBySide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        layout {
+            Chip(title: "Resume from \(PlayPickerFormat.clock(seconds))", symbol: "play.fill", selected: !model.startOver) { model.startOver = false }
+            Chip(title: "Start over", symbol: "arrow.counterclockwise", selected: model.startOver) { model.startOver = true }
+        }
+        .focusSection()
     }
 }
 
@@ -325,6 +582,24 @@ struct PlayPickerBanner<Actions: View>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Image(systemName: symbol).font(.system(size: 22)).foregroundStyle(isError ? theme.danger : theme.inkMuted)
+                Text(message).font(.studio(Studio.labelSize, .medium)).foregroundStyle(theme.ink).lineLimit(3)
+            }
+            if Actions.self != EmptyView.self { HStack(spacing: 18) { actions() } }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: Studio.groupRadius, style: .continuous))
+        .focusSection()
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label(message, systemImage: symbol)
                 .font(.harborLabel)

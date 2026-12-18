@@ -122,7 +122,7 @@ struct MangaRoomView: View {
                     }
                     Chip(title: isRolling ? "Picking…" : "Surprise me", symbol: "dice", action: surprise)
                     ForEach(MangaFilter.all) { filter in
-                        Chip(title: filter.title, symbol: filter.symbol, selected: model.filter == filter) { model.select(filter) }
+                        Chip(title: filter.title, symbol: Studio.on ? nil : filter.symbol, selected: model.filter == filter) { model.select(filter) }
                     }
                 }
                 .padding(.horizontal, Metrics.gutter)
@@ -158,7 +158,7 @@ struct MangaHero: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if let manga {
+            if let manga, !Studio.on {
                 MangaCoverArt(manga: manga)
                     .blur(radius: 60)
                     .opacity(0.45)
@@ -168,12 +168,15 @@ struct MangaHero: View {
                     .id(manga.id)
                     .transition(.opacity)
             }
-            LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: theme.canvas, location: 1)], startPoint: .top, endPoint: .bottom)
-                .padding(.horizontal, -Metrics.roomInset)
+            if !Studio.on {
+                LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: theme.canvas, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .padding(.horizontal, -Metrics.roomInset)
+            }
             if let manga {
                 HStack(alignment: .bottom, spacing: 48) {
                     VStack(alignment: .leading, spacing: 16) {
-                        if let eyebrow { Text(eyebrow.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent) }
+                        if let eyebrow, Studio.on { Text(eyebrow).font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.ink.opacity(0.88)) }
+                        else if let eyebrow { Text(eyebrow.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent) }
                         Text(manga.title).font(.harborHero).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.5)
                         MangaFactsLine(manga: manga)
                         if let overview = manga.overview, !overview.isEmpty {
@@ -185,7 +188,7 @@ struct MangaHero: View {
                     MangaCoverArt(manga: manga)
                         .frame(width: 240, height: 360)
                         .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
-                        .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
+                        .shadow(color: .black.opacity(Studio.on ? 0 : 0.5), radius: 24, y: 12)
                 }
                 .padding(.horizontal, Metrics.gutter)
                 .padding(.bottom, 24)
@@ -220,7 +223,7 @@ struct MangaFactsLine: View {
         HStack(spacing: 14) {
             if let rating = manga.rating, rating > 0 {
                 HStack(spacing: 6) {
-                    Image(systemName: "star.fill").foregroundStyle(Color(red: 0.96, green: 0.77, blue: 0.19))
+                    Image(systemName: "star.fill").foregroundStyle(Studio.on ? theme.ink : Color(red: 0.96, green: 0.77, blue: 0.19))
                     Text(String(format: "%.1f", rating)).foregroundStyle(theme.ink)
                 }
             }

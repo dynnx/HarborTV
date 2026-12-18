@@ -26,8 +26,8 @@ struct PhoneLinkScreen: View {
                         ForEach(Self.abilities, id: \.title) { ability in
                             HStack(alignment: .top, spacing: 20) {
                                 Image(systemName: ability.symbol)
-                                    .font(.system(size: 30, weight: .medium))
-                                    .foregroundStyle(theme.accent)
+                                    .font(.system(size: Studio.on ? 26 : 30, weight: Studio.on ? .regular : .medium))
+                                    .foregroundStyle(theme.addonSymbolInk)
                                     .frame(width: 44)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(ability.title).font(.harborLabel).foregroundStyle(theme.ink)
@@ -47,7 +47,7 @@ struct PhoneLinkScreen: View {
                         .buttonStyle(HarborButtonStyle(.secondary))
                         .focused($resetFocused)
                         Text("Disconnects every phone. Anything they already sent stays.")
-                            .font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                            .font(.harborCaption).foregroundStyle(theme.addonHintInk)
                     }
                     .focusSection()
                 }

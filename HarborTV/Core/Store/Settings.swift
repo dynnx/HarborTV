@@ -68,6 +68,15 @@ final class AppSettings {
             let active = defaults.string(forKey: "harbor.activeProfile") ?? stored[0].id
             activeProfileID = stored.contains { $0.id == active } ? active : stored[0].id
         }
+        moveToStudio()
+    }
+
+    /// Profiles on the old standard look get Studio once. Who picks Harbor classic afterwards keeps it, and kids never move.
+    private func moveToStudio() {
+        for profile in profiles where !profile.isKid && !value(.themeStudioMoved, of: profile.id) {
+            if value(.themeID, of: profile.id) == HarborTheme.harbor.id { set(.themeID, HarborTheme.studio.id, of: profile.id) }
+            set(.themeStudioMoved, true, of: profile.id)
+        }
     }
 
     // MARK: Values
@@ -113,6 +122,15 @@ final class AppSettings {
 
     private struct Box<V: Codable>: Codable { let v: V }
 
+    /// A setting of any profile, open or not.
+    func value<V>(_ key: SettingKey<V>, of profile: String) -> V {
+        if profile == activeProfileID { return self[key] }
+        return defaults.data(forKey: "harbor.p.\(profile).\(key.name)").flatMap { try? JSONDecoder().decode(Box<V>.self, from: $0).v } ?? key.defaultValue
+    }
+    func set<V>(_ key: SettingKey<V>, _ value: V, of profile: String) {
+        if profile == activeProfileID { self[key] = value } else if let data = try? JSONEncoder().encode(Box(v: value)) { defaults.set(data, forKey: "harbor.p.\(profile).\(key.name)") }
+    }
+
     // MARK: Profiles
 
     var activeProfile: Profile { profiles.first { $0.id == activeProfileID } ?? profiles[0] }
@@ -148,6 +166,7 @@ final class AppSettings {
         SublingStorage.forgetSignIn(profile: id)
         persistProfiles()
         if activeProfileID == id { switchProfile(to: profiles[0].id) }
+        Task { @MainActor in CloudSync.shared.profileDeleted(id) }
     }
 
     /// Takes in the profiles of a backup whose values were just written: the same ids are updated, new ones added.
@@ -157,6 +176,7 @@ final class AppSettings {
         }
         persistProfiles()
         lock.lock(); cache.removeAll(); lock.unlock()
+        moveToStudio()
         revision &+= 1
     }
 
@@ -191,7 +211,7 @@ extension SettingKey where Value == String {
     /// ISO 639-1 language for metadata.
     static let metadataLanguage = SettingKey("general.metadataLanguage", default: Locale.current.language.languageCode?.identifier ?? "en")
     /// Theme preset id (see `HarborTheme.presets`).
-    static let themeID = SettingKey("appearance.theme", default: "cool-grey")
+    static let themeID = SettingKey("appearance.theme", default: HarborTheme.studio.id)
     /// The viewer's own accent (see `HarborAccent`); empty uses the theme's.
     static let accentID = SettingKey("appearance.accent", default: "")
 }
@@ -208,6 +228,8 @@ extension SettingKey where Value == Bool {
     /// Show adult addons and adult catalog content.
     static let showAdult = SettingKey("general.showAdult", default: false)
     static let reduceMotion = SettingKey("appearance.reduceMotion", default: false)
+    /// The one-time move from the old standard theme to Studio has happened for this profile.
+    static let themeStudioMoved = SettingKey("appearance.themeStudioMoved", default: false)
     /// A black background under any theme, for OLED screens.
     static let pureBlack = SettingKey("appearance.pureBlack", default: false)
 }

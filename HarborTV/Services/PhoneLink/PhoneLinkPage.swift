@@ -119,12 +119,12 @@ h3{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
   </section>
 
   <section id="s-manga">
-    <h2>Add a manga extension</h2>
-    <p>Paste the link to a Seanime manga extension and it is added as a source on your TV.</p>
+    <h2>Add extensions</h2>
+    <p>Paste the link to an extension, or to a list of them, for films, anime, manga, novels or video sites. Your TV shows the address and asks before it opens it.</p>
     <form data-api="manga">
       <label for="manga-url">Extension link</label>
       <textarea id="manga-url" name="url" rows="2" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://…/manifest.json"></textarea>
-      <div class="actions"><button type="submit">Add to TV</button></div>
+      <div class="actions"><button type="submit">Send to TV</button></div>
       <div class="msg" role="status"></div>
     </form>
   </section>
@@ -332,7 +332,7 @@ document.querySelector("form[data-api=install]").addEventListener("submit", func
 document.querySelector("form[data-api=manga]").addEventListener("submit", function(e){
   e.preventDefault();
   var form = this;
-  send(form, "/api/manga", {url: form.elements.url.value.trim()}, "Adding to your TV…").then(function(data){
+  send(form, "/api/manga", {url: form.elements.url.value.trim()}, "Sending to your TV…").then(function(data){
     if (data.ok) form.elements.url.value = "";
   });
 });

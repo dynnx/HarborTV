@@ -63,7 +63,7 @@ private struct PlayerWindowRoot: View {
             if let request = PlayerPresenter.shared.current { PlayerView(request: request) }
         }
         .environment(\.theme, theme)
-        .tint(theme.accent)
+        .themeTint(theme)
         .preferredColorScheme(.dark)
     }
 }

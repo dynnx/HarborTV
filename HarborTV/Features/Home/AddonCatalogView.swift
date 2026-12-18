@@ -37,12 +37,16 @@ struct AddonCatalogView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 30) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(heading).font(.harborTitle).foregroundStyle(theme.ink)
-                    Text("\(addon.manifest.name) · \(HomeRowCatalog.typeLabel(catalog.type))")
-                        .font(.harborBody).foregroundStyle(theme.inkMuted)
+                let source = "\(addon.manifest.name) · \(HomeRowCatalog.typeLabel(catalog.type))"
+                if Studio.on {
+                    StudioPageHeader(title: heading, subtitle: source)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(heading).font(.harborTitle).foregroundStyle(theme.ink)
+                        Text(source).font(.harborBody).foregroundStyle(theme.inkMuted)
+                    }
+                    .padding(.horizontal, Metrics.gutter)
                 }
-                .padding(.horizontal, Metrics.gutter)
 
                 if !catalog.genres.isEmpty { genreChips }
 
@@ -51,6 +55,16 @@ struct AddonCatalogView: View {
                                actionTitle: "Try again") { Task { await loadMore() } }
                 } else if items.isEmpty, finished {
                     StatusView(symbol: "tray", title: "Nothing here", message: genre.map { "This catalog has no titles in \($0)." })
+                } else if items.isEmpty, Studio.on {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 48) {
+                        ForEach(0..<14, id: \.self) { _ in
+                            VStack(alignment: .leading, spacing: 20) {
+                                StudioSkeleton().frame(width: Metrics.posterSize.width, height: Metrics.posterSize.height)
+                                StudioSkeleton(radius: 6).frame(width: Metrics.posterSize.width * 0.6, height: 20)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Metrics.gutter)
                 } else if items.isEmpty {
                     LoadingView().frame(height: 400)
                 } else {

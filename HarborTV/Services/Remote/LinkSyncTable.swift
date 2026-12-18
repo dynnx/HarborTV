@@ -33,6 +33,8 @@ enum LinkSyncTable {
         all += liveLines(held, playlists)
         all += titleLines
         all += themeLines
+        // After the theme, which brings an accent of its own.
+        all += CloudSettings.lines
         return all
     }
 
@@ -276,19 +278,19 @@ enum LinkSyncTable {
                 }
             }),
             LinkLine(key: "watchlist|", read: {
-                Dictionary(library.watchlist.filter { isTitle($0.id) && [.movie, .series, .anime].contains($0.type) }.map {
+                Dictionary(library.own.watchlist.filter { isTitle($0.id) && [.movie, .series, .anime].contains($0.type) }.map {
                     ("watchlist|" + $0.id, .object(["type": type($0.type), "name": .string($0.title), "poster": poster($0.poster)]))
                 }) { a, _ in a }
             }, write: { changes in
                 for (key, value) in changes {
                     let id = tail(key), name = value["name"]?.text(200)
-                    guard isTitle(id), value.isNull || name != nil, library.isInLibrary(id: id) == value.isNull else { continue }
+                    guard isTitle(id), value.isNull || name != nil, (library.mirror.items[id]?.isBookmarked == true) == value.isNull else { continue }
                     let title = library.mirror.items[id]?.mediaItem ?? item(id, value, name ?? "")
                     if value.isNull { library.remove(title) } else { library.add(title) }
                 }
             }, mark: { _ in .number(1) }, when: { milliseconds(library.mirror.items[tail($0)]?.created) }),
             LinkLine(key: "watch|", read: {
-                Dictionary(library.continueWatching.prefix(100).compactMap { entry -> (String, LinkValue)? in
+                Dictionary(library.own.continueWatching.prefix(100).compactMap { entry -> (String, LinkValue)? in
                     let id = entry.item.id, video = entry.episodeID ?? id, next = entry.isUpNext || entry.duration <= 0
                     guard isTitle(id), !video.contains("|") else { return nil }
                     var row: [String: LinkValue] = ["type": type(entry.item.type), "name": .string(entry.item.title), "poster": poster(entry.item.poster),
@@ -303,7 +305,7 @@ enum LinkSyncTable {
                     let (id, video) = parts(key)
                     // The title on screen keeps its place until it is closed.
                     guard isTitle(id), !video.isEmpty, PlayerPresenter.shared.current?.item.map(library.recordID(for:)) != id else { continue }
-                    let held = library.continueWatching.first { $0.item.id == id }
+                    let held = library.own.continueWatching.first { $0.item.id == id }
                     if value.isNull {
                         if let held, (held.episodeID ?? id) == video { library.dismissFromContinueWatching(held) }
                         continue
@@ -315,7 +317,7 @@ enum LinkSyncTable {
                     library.adoptProgress(library.mirror.items[id]?.mediaItem ?? item(id, value, name), video: video, position: position, duration: duration, next: next)
                 }
             }, mark: { .array([.number((($0["position"]?.number ?? 0) / 15).rounded(.down)), $0["next"] ?? .null]) },
-            when: { key in milliseconds(library.continueWatching.first { $0.item.id == parts(key).0 }?.lastWatched) },
+            when: { key in milliseconds(library.own.continueWatching.first { $0.item.id == parts(key).0 }?.lastWatched) },
             // An episode stops being offered after a while. That is this app tidying up, not the viewer.
             away: { key in
                 guard let record = library.mirror.items[parts(key).0], library.mirror.dismissed[record.id] == nil, let last = record.state.lastWatchedDate else { return false }
@@ -359,10 +361,16 @@ enum LinkSyncTable {
             }, // tvOS clears pictures when storage runs low, which isn't the viewer taking one off.
             away: { key in store.customThemes.contains { $0.id == tail(key) && $0.background != nil } },
             load: { key in store.art(tail(key)).map { .object(["jpeg": .string($0.base64EncodedString())]) } }),
-            LinkLine(key: "theme.use", read: { store.followsOthers ? ["theme.use": .object(["id": .string(sharedName(store.activeID))])] : nil }, write: { changes in
-                if store.followsOthers, let id = changes["theme.use"]?["id"]?.string { store.use(id) }
+            LinkLine(key: "theme.use", read: { store.followsOthers ? ["theme.use": sharedTheme(store.activeID)] : nil }, write: { changes in
+                guard store.followsOthers, let sent = changes["theme.use"] else { return }
+                if let look = sent["look"]?.string, store.use(look) { return }
+                if let id = sent["id"]?.string { store.use(id) }
             }),
         ]
+    }
+    /// Studio grey goes out as Studio with a `look`: Harbor apps from before it know only `id`, and would ignore a new one.
+    private static func sharedTheme(_ id: String) -> LinkValue {
+        id == HarborTheme.studioGrey.id ? .object(["id": .string(HarborTheme.studio.id), "look": .string(id)]) : .object(["id": .string(sharedName(id))])
     }
     /// This app's only MinUI is the dark one.
     private static func sharedName(_ id: String) -> String { id == "minui" ? "minui-dark" : id }
@@ -370,7 +378,8 @@ enum LinkSyncTable {
 
     // MARK: Sealed
 
-    /// Channel lists and keys. They travel sealed.
+    /// Channel lists, keys, sign-ins, the PIN, addons and the whole Home layout. They travel sealed: to iPhones the viewer
+    /// shares them with, and in the sealed file on GitHub (CloudSync), which only the sync passphrase opens.
     static func sealedLines(_ playlists: LinkPlaylistKeys) -> [LinkLine] {
         func sealed(_ key: String, _ values: @escaping () -> LinkLine.Values?, _ write: @escaping (LinkLine.Values) -> Void) -> LinkLine {
             LinkLine(key: key, read: { values()?.mapValues { .string(stamp($0.data)) } }, write: write, load: { values()?[$0] })
@@ -433,10 +442,146 @@ enum LinkSyncTable {
             }),
         ]
         let services: [(DebridService, String)] = [(.realDebrid, "realdebrid"), (.torBox, "torbox"), (.allDebrid, "alldebrid"), (.premiumize, "premiumize"), (.debridLink, "debridlink")]
+        // The viewer's own book and audiobook servers. Under "key|", which never goes into the Harbor account.
+        var servers = sealed("key|server|", {
+            Dictionary(OwnServers.all.compactMap { server -> (String, LinkValue)? in
+                // A server whose password can't be read right now is left as it is everywhere.
+                guard let secret = OwnServerSecrets.read(server.id) else { return nil }
+                return ("key|server|" + serverName(server), .object([
+                    "kind": .string(server.kind.rawValue), "name": .string(server.name), "address": .string(secret.feed ?? server.base),
+                    "username": .string(server.username ?? ""), "password": .string(secret.password ?? ""), "key": .string(secret.key ?? ""),
+                    "usesKey": .bool(server.usesKey),
+                ]))
+            }) { a, _ in a }
+        }, { changes in
+            for (key, value) in changes {
+                let held = OwnServers.all.first { "key|server|" + serverName($0) == key }
+                if value.isNull { if let held { OwnServers.remove(held.id) }; continue }
+                guard let kind = value["kind"]?.string.flatMap(OwnServerKind.init(rawValue:)), let address = webAddress(value["address"]), let url = URL(string: address) else { continue }
+                var secret = OwnServerSecret(password: value["password"]?.text(400), key: value["key"]?.text(1000))
+                if kind == .opds { secret.feed = address }
+                let usesKey = value["usesKey"] == .bool(true), username = usesKey ? nil : value["username"]?.text(300)
+                let base = kind == .opds ? OwnServerHTTP.origin(url) : address
+                let server = OwnServer(id: held?.id ?? OwnServers.id(kind, url, username), kind: kind, name: value["name"]?.text(120) ?? kind.name, base: base, username: username, usesKey: usesKey)
+                guard server != held || OwnServerSecrets.read(server.id) != secret else { continue }
+                try? OwnServers.save(server, secret: secret)
+            }
+        })
+        // A server whose password can't be read right now wasn't removed. A feed's name needs its secret, so while one
+        // can't be read, none of them counts as removed.
+        servers.away = { key in
+            OwnServers.all.contains { OwnServerSecrets.read($0.id) == nil && ($0.kind == .opds || "key|server|" + serverName($0) == key) }
+        }
+        all.append(servers)
         for (service, name) in services {
             all.append(secret("key|debrid|" + name, { DebridAccounts.shared.key(for: service) }, { DebridAccounts.shared.setKey($0, for: service) }))
         }
+        for (key, name) in [("key|omdb", SettingKey<String>.omdbKey), ("key|rpdb", .rpdbKey), ("key|mdblist", .mdblistKey), ("key|fanart", .fanartKey),
+                            ("key|wyzie", .wyzieApiKey), ("key|theintrodb", .theIntroDbKey)] {
+            all.append(secret(key, { AppSettings.shared[name] }, { if AppSettings.shared[name] != $0 { AppSettings.shared[name] = $0 } }))
+        }
+        all += sessionLines(sealed)
+        // The profile's PIN. The pads here take four digits, so a longer one from another device is left out.
+        var pin = secret("key|pin", { AppSettings.shared.activeProfile.pin }, { value in
+            var profile = AppSettings.shared.activeProfile
+            guard !profile.isKid, profile.pin != value, value.isEmpty || (value.count == 4 && value.allSatisfy { ("0"..."9").contains($0) }) else { return }
+            profile.pin = value
+            AppSettings.shared.updateProfile(profile)
+        })
+        pin.away = { _ in !AppSettings.shared.activeProfile.pin.isEmpty }
+        all.append(pin)
+        all.append(LinkLine(key: CloudAddons.family, read: { AddonStore.shared.syncValues }, write: { AddonStore.shared.applySynced($0) }, retry: true))
+        // Manga, book and stream extensions, the same way.
+        all.append(ExtensionHost.placer.line)
+        // How Home is arranged, addon rows included, the same on every Harbor (an addon row's name can hold a key, so the plain
+        // `set|tvos|` ones leave addon rows out).
+        let settings = AppSettings.shared
+        all.append(CloudLayout.line(names: {
+            CloudLayout.tv(AddonStore.shared.addons.map { addon in
+                CloudLayout.Addon(url: addon.transportUrl, manifest: addon.manifest.id, catalogs: (addon.manifest.catalogs ?? []).map { ($0.type, $0.id) })
+            })
+        }, rows: { _ in
+            let numbered = settings[.homeNumberedRows]
+            return CloudLayout.Shared(order: settings[.homeRowOrder], hidden: settings[.homeHiddenRows], names: settings[.homeRowNames],
+                                      ranked: numbered.filter(\.value).map(\.key), plain: numbered.filter { !$0.value }.map(\.key),
+                                      shown: settings[.homeExtraRows])
+        }, apply: { rows in
+            var numbered = Dictionary(rows.plain.map { ($0, false) }) { a, _ in a }
+            for id in rows.ranked { numbered[id] = true }
+            if settings[.homeRowOrder] != rows.order { settings[.homeRowOrder] = rows.order }
+            if settings[.homeHiddenRows] != rows.hidden { settings[.homeHiddenRows] = rows.hidden }
+            if settings[.homeExtraRows] != rows.shown { settings[.homeExtraRows] = rows.shown }
+            if settings[.homeRowNames] != rows.names { settings[.homeRowNames] = rows.names }
+            if settings[.homeNumberedRows] != numbered { settings[.homeNumberedRows] = numbered }
+            // Another Apple TV may still send a row by its old name.
+            HomeLayout.adoptOldChoices()
+        }, carry: {
+            UserDefaults.standard.data(forKey: "home.sharedCarry." + settings.activeProfileID)
+                .flatMap { try? JSONDecoder().decode(CloudLayout.Carry.self, from: $0) } ?? CloudLayout.Carry()
+        }, keep: { carry in
+            if let data = try? JSONEncoder().encode(carry) { UserDefaults.standard.set(data, forKey: "home.sharedCarry." + settings.activeProfileID) }
+        }))
         return all
+    }
+
+    /// Tracker and Stremio sign-ins. A sign-out never spreads (`away`), and an older pair never replaces a newer one.
+    private static func sessionLines(_ sealed: (String, @escaping () -> LinkLine.Values?, @escaping (LinkLine.Values) -> Void) -> LinkLine) -> [LinkLine] {
+        func session(_ key: String, _ read: @escaping () -> LinkValue?, _ adopt: @escaping (LinkValue) -> Void) -> LinkLine {
+            var line = sealed(key, { read().map { [key: $0] } ?? [:] }, { changes in
+                if let value = changes[key], !value.isNull { adopt(value) }
+            })
+            line.away = { _ in true }
+            return line
+        }
+        func ms(_ date: Date) -> LinkValue { .number((date.timeIntervalSince1970 * 1000).rounded()) }
+        return [
+            session("key|trakt", {
+                guard let s = TraktAPI.session else { return nil }
+                var out: [String: LinkValue] = ["accessToken": .string(s.accessToken), "refreshToken": .string(s.refreshToken),
+                                                "createdAt": .number(s.createdAt), "expiresIn": .number(s.expiresIn)]
+                if let name = s.username { out["username"] = .string(name) }
+                return .object(out)
+            }, { value in
+                // Harbor's own Trakt app only: this app has no place for the viewer's own.
+                guard value["own"]?.bool != true, let access = value["accessToken"]?.token, let refresh = value["refreshToken"]?.token,
+                      let created = value["createdAt"]?.number, let lasts = value["expiresIn"]?.number, created > 0, lasts > 0 else { return }
+                if let held = TraktAPI.session, held.accessToken == access || held.createdAt > created { return }
+                TraktAPI.store(TraktSession(accessToken: access, refreshToken: refresh, createdAt: created, expiresIn: lasts, username: value["username"]?.text(100)))
+            }),
+            session("key|simkl", {
+                SimklAPI.session.map { s in .object(s.username.map { ["accessToken": .string(s.accessToken), "username": .string($0)] } ?? ["accessToken": .string(s.accessToken)]) }
+            }, { value in
+                guard value["own"]?.bool != true, let access = value["accessToken"]?.token, SimklAPI.session?.accessToken != access else { return }
+                SimklAPI.store(SimklSession(accessToken: access, username: value["username"]?.text(100)))
+            }),
+            session("key|anilist", {
+                AniListAPI.session.map { s in .object(["accessToken": .string(s.accessToken), "userId": .number(Double(s.userID)), "userName": .string(s.username), "expiresAt": ms(s.expiresAt)]) }
+            }, { value in
+                guard let access = value["accessToken"]?.token, AniListAPI.session?.accessToken != access, let id = value["userId"]?.number, id > 0, id < 1e12,
+                      let ends = value["expiresAt"]?.moment, ends > Date() else { return }
+                AniListAPI.store(AniListSession(accessToken: access, userID: Int(id), username: value["userName"]?.text(100) ?? "AniList", expiresAt: ends))
+            }),
+            session("key|mal", {
+                guard let s = MALAPI.session else { return nil }
+                var out: [String: LinkValue] = ["accessToken": .string(s.accessToken), "refreshToken": .string(s.refreshToken), "expiresAt": ms(s.expiresAt), "userName": .string(s.username)]
+                if s.ownApp { out["own"] = .bool(true); out["clientId"] = .string(s.clientID) }
+                return .object(out)
+            }, { value in
+                guard let access = value["accessToken"]?.token, let refresh = value["refreshToken"]?.token, let ends = value["expiresAt"]?.moment else { return }
+                let own = value["own"]?.bool == true
+                let client = own ? (value["clientId"]?.token ?? "") : MALAPI.harborClientID
+                guard !own || client == MALAPI.ownClientID else { return }
+                if let held = MALAPI.session, held.accessToken == access || held.expiresAt > ends { return }
+                MALAPI.store(MALSession(accessToken: access, refreshToken: refresh, expiresAt: ends, username: value["userName"]?.text(100) ?? "MyAnimeList", clientID: client, ownApp: own))
+            }),
+            session("key|stremio", { StremioAccount.shared.sharedSession }, { StremioAccount.shared.adoptShared($0) }),
+        ]
+    }
+
+    /// The same server on two devices, whatever each calls it.
+    private static func serverName(_ server: OwnServer) -> String {
+        let address = OwnServerSecrets.read(server.id)?.feed ?? server.base
+        return stamp(Data([server.kind.rawValue, address, server.usesKey ? "" : server.username ?? ""].joined(separator: "\n").utf8))
     }
 
     private static func webAddress(_ value: LinkValue?) -> String? {

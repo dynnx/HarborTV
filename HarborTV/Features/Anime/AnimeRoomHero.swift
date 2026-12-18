@@ -16,11 +16,22 @@ struct AnimeRoomHero: View {
     var body: some View {
         let slides = model.slides
         if slides.isEmpty {
-            ZStack {
-                if !model.heroLoaded { ProgressView().scaleEffect(1.4) }
+            ZStack(alignment: .bottomLeading) {
+                if !model.heroLoaded {
+                    if Studio.on { skeleton } else { ProgressView().scaleEffect(1.4) }
+                }
             }
             .frame(maxWidth: .infinity)
             .frame(height: model.heroLoaded ? 140 : height)
+        } else if Studio.on {
+            let place = min(index, slides.count - 1), slide = slides[place]
+            let award = model.hero.awards[slide.id].map(AnimeAwardPill.text)
+            StudioHero(item: slide, eyebrow: award ?? eyebrow(slide), detail: award == nil ? nil : eyebrow(slide),
+                       overviewLines: 3, index: place, count: slides.count, height: height) {
+                actions(slide, count: slides.count)
+            }
+            .defaultFocus($focus, .play)
+            .onChange(of: slides.map(\.id)) { _, _ in index = 0 }
         } else {
             let slide = slides[min(index, slides.count - 1)]
             ZStack(alignment: .bottomLeading) {
@@ -44,8 +55,20 @@ struct AnimeRoomHero: View {
     }
 
     private func eyebrow(_ slide: MediaItem) -> String? {
-        if let source = model.hero.trendingSource[slide.id] { return "Trending on \(source) · \(slide.isAnimeMovie ? "Film" : "Series")" }
+        if let source = model.hero.trendingSource[slide.id] { return "Trending on \(source)\(Studio.on ? ", " : " · ")\(slide.isAnimeMovie ? "Film" : "Series")" }
         return slide.isAnimeMovie ? "Film" : "Series"
+    }
+
+    private var skeleton: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            StudioSkeleton(radius: 8).frame(width: 220, height: 22)
+            StudioSkeleton(radius: 12).frame(width: 620, height: 64)
+            StudioSkeleton(radius: 8).frame(width: 420, height: 24)
+            StudioSkeleton(radius: 100).frame(width: 190, height: 64).padding(.top, 10)
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func actions(_ slide: MediaItem, count: Int) -> some View {
@@ -66,7 +89,10 @@ struct AnimeRoomHero: View {
                 .buttonStyle(HarborButtonStyle(.secondary))
                 .focused($focus, equals: .details)
 
-            if count > 1 {
+            if count > 1, Studio.on {
+                StudioIconButton(symbol: "chevron.right", label: "\(min(index, count - 1) + 1) of \(count)", onArt: true) { step(count) }
+                    .focused($focus, equals: .next)
+            } else if count > 1 {
                 Button { step(count) } label: {
                     Label("\(min(index, count - 1) + 1) of \(count)", systemImage: "chevron.right")
                         .labelStyle(AnimeTrailingIconLabelStyle())
@@ -80,7 +106,8 @@ struct AnimeRoomHero: View {
 
     private func step(_ count: Int) {
         let next = (min(index, count - 1) + 1) % count
-        if AppSettings.shared[.reduceMotion] { index = next } else { withAnimation(.easeInOut(duration: 0.35)) { index = next } }
+        if Studio.on { withAnimation(.studio(0.4)) { index = next } }
+        else if AppSettings.shared[.reduceMotion] { index = next } else { withAnimation(.easeInOut(duration: 0.35)) { index = next } }
     }
 
     /// Play goes straight to the stream picker (the episode in progress, or the first); titles that cannot be

@@ -209,7 +209,8 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
             set("sid", "no")
             set("secondary-sid", "no")
             set("aid", "auto")
-            set("vid", "auto")
+            // Audiobook files often hold their cover as a picture track; the player shows its own.
+            set("vid", options.parts.isEmpty ? "auto" : "no")
             set("pause", "no")
             MPVEngine.command(handle, ["loadfile", MPVEngine.target(options), "replace"])
         }
@@ -218,6 +219,13 @@ final class MPVEngine: PlayerEngine, @unchecked Sendable {
     /// The file to load: the URL itself, or an mpv edit list that plays a separate sound track with the video.
     /// Each part carries its byte length (`%n%`), so the URLs need no escaping.
     private static func target(_ options: PlayerLoadOptions) -> String {
+        if options.parts.count > 1 {
+            // Lengths are given, so only the file being heard is opened.
+            return "edl://" + options.parts.map { part in
+                let link = part.url.absoluteString, title = part.title
+                return "%\(link.utf8.count)%\(link),start=0,length=\(String(format: "%.3f", part.duration)),title=%\(title.utf8.count)%\(title)"
+            }.joined(separator: ";")
+        }
         guard let audio = options.audioURL else { return options.url.absoluteString }
         func part(_ url: URL) -> String {
             let text = url.absoluteString

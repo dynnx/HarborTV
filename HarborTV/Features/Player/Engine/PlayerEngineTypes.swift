@@ -259,6 +259,8 @@ struct PlayerLoadOptions {
     var url: URL
     /// A separate sound track to play with `url`.
     var audioURL: URL?
+    /// Files played one after another as a single one. When set, only their sound is used.
+    var parts: [PlaybackPart] = []
     var headers: [String: String] = [:]
     var startAt: Double?
     var isLive = false

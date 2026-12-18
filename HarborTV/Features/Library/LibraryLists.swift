@@ -40,8 +40,47 @@ private struct LibraryListPrompts: ViewModifier {
     @Bindable var editor: LibraryListEditor
     let adding: MediaItem?
     let onDeleted: ((CustomList) -> Void)?
+    /// The page closes once the dialog is gone.
+    @State private var deleted: CustomList?
 
     func body(content: Content) -> some View {
+        if Studio.on { studio(content) } else { classic(content) }
+    }
+
+    private func studio(_ content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: $editor.creating) {
+                LibraryListNameDialog(title: "New list", confirm: "Create", editor: editor) {
+                    _ = CustomListsStore.shared.create(name: editor.name, adding: adding)
+                }
+            }
+            .fullScreenCover(isPresented: $editor.renaming) {
+                LibraryListNameDialog(title: "Rename list", confirm: "Save", editor: editor) {
+                    if let list = editor.target { CustomListsStore.shared.rename(list.id, to: editor.name) }
+                }
+            }
+            .fullScreenCover(isPresented: $editor.deleting, onDismiss: {
+                guard let list = deleted else { return }
+                deleted = nil
+                CustomListsStore.shared.delete(list.id)
+                onDeleted?(list)
+            }) {
+                StudioDialog(title: "Delete \(editor.target?.name ?? "this list")?",
+                             message: "The list goes away. Its titles stay in your library and history.", width: 700) {
+                    HStack(spacing: 16) {
+                        Button("Cancel") { editor.deleting = false }.buttonStyle(.studio())
+                        Button("Delete", role: .destructive) {
+                            deleted = editor.target
+                            editor.deleting = false
+                        }
+                        .buttonStyle(.studio(.danger))
+                    }
+                }
+                .presentationBackground(.clear)
+            }
+    }
+
+    private func classic(_ content: Content) -> some View {
         content
             .alert("New list", isPresented: $editor.creating) {
                 TextField("Name", text: $editor.name)
@@ -68,6 +107,55 @@ private struct LibraryListPrompts: ViewModifier {
     }
 }
 
+private struct LibraryListNameDialog: View {
+    let title: String
+    let confirm: String
+    @Bindable var editor: LibraryListEditor
+    let save: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        StudioDialog(title: title, width: 700) {
+            TextField("Name", text: $editor.name).font(.studio(Studio.bodySize))
+            HStack(spacing: 16) {
+                Button(confirm) {
+                    save()
+                    dismiss()
+                }
+                .buttonStyle(.studio(.primary))
+                Button("Cancel") { dismiss() }.buttonStyle(.studio())
+            }
+        }
+        .presentationBackground(.clear)
+    }
+}
+
+/// The first four posters of a list as one square picture.
+private struct LibraryListCover: View {
+    let list: CustomList
+    var side: CGFloat = 200
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let items = list.items.filter { $0.poster != nil }.prefix(4)
+        Group {
+            if items.count == 4 {
+                let half = CGSize(width: side / 2, height: side / 2)
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(half.width), spacing: 0), count: 2), spacing: 0) {
+                    ForEach(items) { StudioArt(title: "", image: $0.poster, size: half) }
+                }
+            } else if let first = items.first {
+                StudioArt(title: "", image: first.poster, size: CGSize(width: side, height: side))
+            } else {
+                theme.elevated.overlay { Image(systemName: "list.star").font(.system(size: 44)).foregroundStyle(theme.inkSubtle) }
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
 enum LibraryRoutes {
     /// One custom list as a full page.
     static func customList(_ list: CustomList, model: LibraryRoomModel) -> Route {
@@ -89,12 +177,12 @@ struct LibraryListsSection: View {
 
     var body: some View {
         let lists = CustomListsStore.shared.lists
-        VStack(alignment: .leading, spacing: 44) {
+        VStack(alignment: .leading, spacing: Studio.on ? Metrics.rowSpacing : 44) {
             HStack(spacing: 20) {
                 Button { editor.create() } label: { Label("New list", systemImage: "plus") }
                     .buttonStyle(HarborButtonStyle(.primary, compact: true))
                 if !lists.isEmpty {
-                    Text(lists.count == 1 ? "1 list" : "\(lists.count) lists").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                    Text(lists.count == 1 ? "1 list" : "\(lists.count) lists").font(.harborCaption).foregroundStyle(theme.quietInk)
                 }
                 Spacer(minLength: 0)
             }
@@ -129,26 +217,37 @@ struct LibraryListRail: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
             HStack(alignment: .center, spacing: 16) {
                 Text(list.name).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(1)
-                Text(LibraryListText.count(list)).font(.harborCaption).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                Text(LibraryListText.count(list)).font(.harborCaption).foregroundStyle(theme.quietInk).lineLimit(1)
                     .padding(.trailing, 12)
                 if !list.items.isEmpty {
                     Button(action: onOpen) { Label("Open", systemImage: "square.grid.2x2") }
                         .buttonStyle(HarborButtonStyle(.ghost, compact: true))
                 }
-                Button(action: onRename) { Label("Rename", systemImage: "pencil") }
-                    .buttonStyle(HarborButtonStyle(.ghost, compact: true))
-                Button(action: onDelete) { Label("Delete", systemImage: "trash") }
-                    .buttonStyle(HarborButtonStyle(.destructive, compact: true))
+                if Studio.on {
+                    Menu {
+                        Button(action: onRename) { Label("Rename", systemImage: "pencil") }
+                        Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .buttonStyle(StudioIconStyle(size: 50))
+                    .accessibilityLabel("More for \(list.name)")
+                } else {
+                    Button(action: onRename) { Label("Rename", systemImage: "pencil") }
+                        .buttonStyle(HarborButtonStyle(.ghost, compact: true))
+                    Button(action: onDelete) { Label("Delete", systemImage: "trash") }
+                        .buttonStyle(HarborButtonStyle(.destructive, compact: true))
+                }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Metrics.gutter)
             .focusSection()
 
             if entries.isEmpty {
-                Text(emptyLine).font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                Text(emptyLine).font(.harborCaption).foregroundStyle(theme.quietInk)
                     .frame(maxWidth: 1100, alignment: .leading)
                     .padding(.horizontal, Metrics.gutter)
             } else {
@@ -178,7 +277,7 @@ struct LibraryListPage: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 36) {
                 if let list {
-                    header(list)
+                    if Studio.on { studioHeader(list) } else { header(list) }
                     if list.items.isEmpty {
                         StatusView(symbol: "list.star", title: "This list is empty",
                                    message: "Open any title, choose More, then Add to list.")
@@ -194,6 +293,27 @@ struct LibraryListPage: View {
             .padding(.bottom, 80)
         }
         .libraryListPrompts(editor, onDeleted: { _ in dismiss() })
+    }
+
+    private func studioHeader(_ list: CustomList) -> some View {
+        HStack(alignment: .bottom, spacing: 32) {
+            LibraryListCover(list: list)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("List").font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted)
+                Text(list.name).font(.studioTitle(Studio.titleSize)).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+                Text(LibraryListText.count(list)).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted)
+                HStack(spacing: 16) {
+                    Button { editor.rename(list) } label: { Label("Rename", systemImage: "pencil") }
+                        .buttonStyle(.studio(size: .small))
+                    Button { editor.delete(list) } label: { Label("Delete", systemImage: "trash") }
+                        .buttonStyle(.studio(.danger, size: .small))
+                }
+                .padding(.top, 10)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .focusSection()
     }
 
     private func header(_ list: CustomList) -> some View {

@@ -60,7 +60,30 @@ struct AddonsRoomView: View {
         }
     }
 
+    @ViewBuilder
     private var header: some View {
+        if Studio.on { studioHeader } else { classicHeader }
+    }
+
+    private var studioHeader: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            StudioPageHeader(title: "Addons", subtitle: "\(store.addons.count) installed · community index by stremio-addons.net") {
+                HStack(spacing: 16) {
+                    Button { navigate(.ownServers) } label: { Label("Your servers", systemImage: "books.vertical") }
+                        .buttonStyle(.studio(size: .small))
+                    Button { navigate(.mangaExtensions) } label: { Label("Extensions", systemImage: "puzzlepiece.extension") }
+                        .buttonStyle(.studio(size: .small))
+                    Button { navigate(AddonURLEntryView.route()) } label: { Label("Add by URL", systemImage: "plus") }
+                        .buttonStyle(.studio(.primary, size: .small))
+                }
+            }
+            .focusSection()
+            StudioTabs(options: Pane.allCases.map { ($0, $0 == .installed ? "\($0.title) (\(store.addons.count))" : $0.title) }, selection: $pane)
+            AddonsAccountStrip().padding(.horizontal, Metrics.gutter).focusSection()
+        }
+    }
+
+    private var classicHeader: some View {
         VStack(alignment: .leading, spacing: 26) {
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -82,6 +105,10 @@ struct AddonsRoomView: View {
                 }
                 .buttonStyle(HarborButtonStyle(.secondary, compact: true))
                 .padding(.leading, 12)
+                Button { navigate(.mangaExtensions) } label: { Label("Extensions", systemImage: "puzzlepiece.extension") }
+                    .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                Button { navigate(.ownServers) } label: { Label("Your servers", systemImage: "books.vertical") }
+                    .buttonStyle(HarborButtonStyle(.secondary, compact: true))
             }
             AddonsAccountStrip()
         }
@@ -102,8 +129,8 @@ struct AddonsAccountStrip: View {
         let account = StremioAccount.shared
         HStack(spacing: 18) {
             Image(systemName: account.isSignedIn ? (store.lastPushSucceeded ? "arrow.triangle.2.circlepath.circle.fill" : "exclamationmark.icloud.fill") : "icloud.slash")
-                .font(.system(size: 34, weight: .medium))
-                .foregroundStyle(account.isSignedIn && store.lastPushSucceeded ? theme.accent : theme.inkSubtle)
+                .font(.system(size: Studio.on ? 30 : 34, weight: Studio.on ? .regular : .medium))
+                .foregroundStyle(account.isSignedIn && store.lastPushSucceeded ? theme.addonSymbolInk : theme.addonHintInk)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title(account)).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(1)
                 Text(detail(account)).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(2)
@@ -127,13 +154,14 @@ struct AddonsAccountStrip: View {
                 } label: {
                     Label("Sign in to Stremio", systemImage: "person.crop.circle.badge.plus")
                 }
-                .buttonStyle(HarborButtonStyle(.primary, compact: true))
+                // In Studio "Add by URL" is the page's one white button.
+                .buttonStyle(HarborButtonStyle(Studio.on ? .secondary : .primary, compact: true))
             }
         }
         .padding(.horizontal, 26)
         .padding(.vertical, 18)
-        .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: 1))
+        .background(theme.addonPanelFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: Studio.on ? 0 : 1))
     }
 
     private func title(_ account: StremioAccount) -> String {
@@ -168,14 +196,14 @@ struct AddonsNoticeBanner: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(notice.isError ? theme.danger : theme.accent)
+                .foregroundStyle(notice.isError ? theme.danger : theme.addonGoodInk)
             Text(notice.text).foregroundStyle(theme.ink).lineLimit(2)
             Spacer(minLength: 0)
         }
         .font(.harborLabel)
         .padding(.horizontal, 26)
         .padding(.vertical, 16)
-        .background((notice.isError ? theme.danger.opacity(0.18) : theme.accentSoft), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Studio.on ? theme.elevated : (notice.isError ? theme.danger.opacity(0.18) : theme.accentSoft), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .transition(.opacity)
     }
 }
@@ -194,8 +222,8 @@ struct AddonsDiscoverPane: View {
         let showAdult = settings[.showAdult]
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             if !model.hasLoadedDiscover {
-                RowSkeleton(title: "Trending now", style: .landscape)
-                RowSkeleton(title: "Top community addons", style: .landscape)
+                AddonsLoading(title: "Trending now")
+                AddonsLoading(title: "Top community addons")
             } else if model.discoverIsEmpty {
                 StatusView(symbol: "wifi.exclamationmark", title: "The addon directory is not answering",
                            message: "You can still add an addon with its manifest URL, or manage the ones you have under Installed.",
@@ -255,15 +283,18 @@ struct AddonSpotlightCard: View {
             ZStack(alignment: .leading) {
                 theme.surface
                 RemoteImage(url: addon.background, maxPixel: 1920) { Color.clear }
-                LinearGradient(stops: [
-                    .init(color: theme.canvas.opacity(0.96), location: 0),
-                    .init(color: theme.canvas.opacity(0.8), location: 0.45),
-                    .init(color: theme.canvas.opacity(0.15), location: 1),
-                ], startPoint: .leading, endPoint: .trailing)
+                // Studio shades artwork only; a plain card stays flat.
+                if !Studio.on || addon.background != nil {
+                    LinearGradient(stops: [
+                        .init(color: theme.canvas.opacity(0.96), location: 0),
+                        .init(color: theme.canvas.opacity(0.8), location: 0.45),
+                        .init(color: theme.canvas.opacity(0.15), location: 1),
+                    ], startPoint: .leading, endPoint: .trailing)
+                }
                 HStack(alignment: .center, spacing: 36) {
                     AddonLogoView(addon: addon, size: 190)
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(isTrending ? "TRENDING NOW" : "TOP RATED").font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+                        AddonEyebrow(text: isTrending ? "Trending now" : "Top rated")
                         Text(addon.name).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                         HStack(spacing: 16) {
                             if let stars = addon.stars { AddonStarsLabel(stars: stars, font: .harborLabel).foregroundStyle(theme.ink) }
@@ -282,6 +313,6 @@ struct AddonSpotlightCard: View {
             .frame(maxWidth: .infinity)
             .frame(height: 340)
         }
-        .buttonStyle(CardButtonStyle(radius: 28, focusScale: 1.02))
+        .buttonStyle(CardButtonStyle(radius: Studio.on ? Studio.groupRadius : 28, focusScale: 1.02))
     }
 }

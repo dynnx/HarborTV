@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// What the iPhone remote shows over everything else on the TV, the player included: the pairing code, the title being
+/// What the iPhone remote and other Harbors show over everything else on the TV, the player included: the pairing code, the title being
 /// opened and short notices. It lives in a window of its own that never takes focus.
 @Observable
 @MainActor
@@ -73,11 +73,32 @@ private struct RemoteOverlayView: View {
 
     var body: some View {
         ZStack {
-            if let pairing = model.pairing {
+            if let pairing = model.pairing, Studio.on {
+                VStack(spacing: 14) {
+                    Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 36)).foregroundStyle(theme.ink)
+                        .frame(width: 96, height: 96).background(theme.raised, in: Circle()).padding(.bottom, 10)
+                    Text("Pair \(pairing.device)").font(.studioTitle(40)).foregroundStyle(theme.ink).lineLimit(1)
+                    Text("Enter this code in Harbor on that device").font(.studio(Studio.bodySize)).foregroundStyle(theme.inkMuted)
+                    HStack(spacing: 18) {
+                        ForEach(Array(pairing.code.enumerated()), id: \.offset) { _, digit in
+                            Text(String(digit)).font(.studio(80, .semibold)).monospacedDigit()
+                                .foregroundStyle(theme.ink)
+                                .frame(width: 112, height: 136)
+                                .background(theme.raised, in: RoundedRectangle(cornerRadius: Studio.groupRadius, style: .continuous))
+                        }
+                    }
+                    .padding(.vertical, 22)
+                    Text("Not you? Ignore this and it goes away in two minutes.").font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+                }
+                .padding(.horizontal, 80).padding(.vertical, 56)
+                .frame(maxWidth: 1000)
+                .studioPanel()
+                .transition(.scale(scale: 0.98).combined(with: .opacity))
+            } else if let pairing = model.pairing {
                 VStack(spacing: 22) {
-                    Image(systemName: "iphone.gen3.radiowaves.left.and.right").font(.system(size: 54)).foregroundStyle(theme.accent)
+                    Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 54)).foregroundStyle(theme.accent)
                     Text("Pair \(pairing.device)").font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1)
-                    Text("Enter this code in Harbor on the iPhone").font(.harborBody).foregroundStyle(theme.inkMuted)
+                    Text("Enter this code in Harbor on that device").font(.harborBody).foregroundStyle(theme.inkMuted)
                     HStack(spacing: 22) {
                         ForEach(Array(pairing.code.enumerated()), id: \.offset) { _, digit in
                             Text(String(digit)).font(.system(size: 92, weight: .bold, design: .rounded)).monospacedDigit()
@@ -96,7 +117,22 @@ private struct RemoteOverlayView: View {
                 .transition(.scale(scale: 0.95).combined(with: .opacity))
             }
             VStack(spacing: 20) {
-                if let opening = model.opening {
+                if let opening = model.opening, Studio.on {
+                    HStack(spacing: 24) {
+                        if let poster = opening.poster {
+                            RemoteImage(url: poster, maxPixel: 240) { theme.raised }
+                                .frame(width: 72, height: 108).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(opening.title).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(theme.ink).lineLimit(1)
+                            Text("Finding a source…").font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+                        }
+                        ProgressView().padding(.leading, 12)
+                    }
+                    .padding(.leading, opening.poster == nil ? 32 : 18).padding(.trailing, 36).padding(.vertical, 18)
+                    .studioPanel(radius: Studio.groupRadius)
+                    .transition(.offset(y: -20).combined(with: .opacity))
+                } else if let opening = model.opening {
                     HStack(spacing: 26) {
                         if let poster = opening.poster {
                             RemoteImage(url: poster, maxPixel: 240) { Color.white.opacity(0.08) }
@@ -112,7 +148,12 @@ private struct RemoteOverlayView: View {
                     .background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                if let notice = model.notice {
+                if let notice = model.notice, Studio.on {
+                    Text(notice).font(.studio(Studio.labelSize, .medium)).foregroundStyle(theme.ink).multilineTextAlignment(.center)
+                        .padding(.horizontal, 34).padding(.vertical, 20)
+                        .studioPanel(radius: 34)
+                        .transition(.offset(y: -20).combined(with: .opacity))
+                } else if let notice = model.notice {
                     Text(notice).font(.harborLabel).foregroundStyle(.white).multilineTextAlignment(.center)
                         .padding(.horizontal, 34).padding(.vertical, 18)
                         .background(.black.opacity(0.88), in: Capsule())
@@ -123,8 +164,8 @@ private struct RemoteOverlayView: View {
             .padding(.top, 60)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.easeOut(duration: 0.28), value: model.pairing)
-        .animation(.easeOut(duration: 0.28), value: model.opening)
-        .animation(.easeOut(duration: 0.28), value: model.notice)
+        .animation(.player(0.28), value: model.pairing)
+        .animation(.player(0.28), value: model.opening)
+        .animation(.player(0.28), value: model.notice)
     }
 }

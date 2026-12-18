@@ -19,46 +19,49 @@ struct SublingSettingsSection: View {
     @State private var problem: String?
 
     var body: some View {
-        ToggleRow(symbol: "character.book.closed", title: "Subling", detail: "Learn a language from subtitles: every word can be looked up and saved while you watch",
-                  isOn: settings.binding(.sublingAvailable))
-        if settings[.sublingAvailable] {
-            SettingsHeading("Languages")
-            language("I'm learning", "graduationcap", .sublingTarget)
-            language("I speak", "person", .sublingNative)
-            if settings[.sublingTarget] == settings[.sublingNative] { SettingsNote("Pick two different languages.") }
+        SettingsStack(spacing: 14) {
+            ToggleRow(symbol: "character.book.closed", title: "Subling", detail: "Learn a language from subtitles: every word can be looked up and saved while you watch",
+                      isOn: settings.binding(.sublingAvailable))
+            if settings[.sublingAvailable] {
+                SettingsHeading("Languages")
+                language("I'm learning", "graduationcap", .sublingTarget)
+                language("I speak", "person", .sublingNative)
+                if settings[.sublingTarget] == settings[.sublingNative] { SettingsNote("Pick two different languages.") }
 
-            SettingsHeading("On the picture")
-            ToggleRow(symbol: "text.bubble", title: "Translation under the line", isOn: settings.binding(.sublingTranslation))
-            PickerRow(symbol: "text.below.photo", title: "Meanings under words", options: SublingMeanings.allCases, selection: settings.binding(.sublingMeanings)) { $0.label }
-            ToggleRow(symbol: "textformat.superscript", title: "Furigana and pinyin", detail: "How to read Japanese and Chinese words, above them", isOn: settings.binding(.sublingReadings))
-            ToggleRow(symbol: "underline", title: "Underline words", detail: "Blue for new words, amber for the ones you are learning", isOn: settings.binding(.sublingUnderlines))
+                SettingsHeading("On the picture")
+                ToggleRow(symbol: "text.bubble", title: "Translation under the line", isOn: settings.binding(.sublingTranslation))
+                PickerRow(symbol: "text.below.photo", title: "Meanings under words", options: SublingMeanings.allCases, selection: settings.binding(.sublingMeanings)) { $0.label }
+                ToggleRow(symbol: "textformat.superscript", title: "Furigana and pinyin", detail: "How to read Japanese and Chinese words, above them", isOn: settings.binding(.sublingReadings))
+                ToggleRow(symbol: "underline", title: "Underline words", detail: "Blue for new words, amber for the ones you are learning", isOn: settings.binding(.sublingUnderlines))
 
-            SettingsHeading("Words and cards")
-            if let counts {
-                SettingsInfoRow(symbol: "textformat.abc", title: "\(name(settings[.sublingTarget])) words", value: "\(counts.known) known · \(counts.learning) learning")
-                ForEach(counts.decks) { deck in
-                    SettingsActionRow(symbol: "rectangle.on.rectangle.angled", title: "Review \(deck.name) cards", value: deck.due > 0 ? "\(deck.due) due" : "Done for today") {
-                        if deck.due > 0 { reviewing = deck }
+                SettingsHeading("Words and cards")
+                if let counts {
+                    SettingsInfoRow(symbol: "textformat.abc", title: "\(name(settings[.sublingTarget])) words", value: "\(counts.known) known · \(counts.learning) learning")
+                    ForEach(counts.decks) { deck in
+                        SettingsActionRow(symbol: "rectangle.on.rectangle.angled", title: "Review \(deck.name) cards", value: deck.due > 0 ? "\(deck.due) due" : "Done for today") {
+                            if deck.due > 0 { reviewing = deck }
+                        }
+                    }
+                    if !counts.decks.isEmpty {
+                        SettingsActionRow(symbol: "list.bullet.rectangle", title: "Saved cards", value: "\(counts.decks.reduce(0) { $0 + $1.total })") { browsing = true }
                     }
                 }
-                if !counts.decks.isEmpty {
-                    SettingsActionRow(symbol: "list.bullet.rectangle", title: "Saved cards", value: "\(counts.decks.reduce(0) { $0 + $1.total })") { browsing = true }
-                }
-            }
-            SettingsActionRow(symbol: "clock.arrow.circlepath", title: "Words you looked up", value: "") { list = .history }
-            SettingsActionRow(symbol: "bookmark", title: "Lines you kept", value: "") { list = .bookmarks }
-            if let problem { SettingsNote(problem) }
+                SettingsActionRow(symbol: "clock.arrow.circlepath", title: "Words you looked up", value: "") { list = .history }
+                SettingsActionRow(symbol: "bookmark", title: "Lines you kept", value: "") { list = .bookmarks }
+                if let problem { SettingsNote(problem) }
 
-            SettingsHeading("Sync")
-            SublingSyncPanel(sync: sync)
-            SettingsNote("Lines and words are sent to Google Translate, Microsoft Translator or MyMemory to be translated, and words are looked up in Wiktionary, Tatoeba and Jisho. Google speaks them, and word lists come from GitHub.")
+                SettingsHeading("Sync")
+                SublingSyncPanel(sync: sync)
+                SettingsNote("Lines and words are sent to Google Translate, Microsoft Translator or MyMemory to be translated, and words are looked up in Wiktionary, Tatoeba and Jisho. Google speaks them, and word lists come from GitHub.")
+            }
+            Color.clear.frame(height: 1)
+                .onChange(of: sync.status?.lastSync) { reload() }
+                .task(id: "\(settings[.sublingAvailable])\(settings[.sublingTarget])\(settings[.sublingNative])\(settings.activeProfileID)") { await load() }
+                .fullScreenCover(item: $reviewing, onDismiss: reload) { SublingReviewView(deck: $0) }
+                .fullScreenCover(item: $list) { SublingListView(kind: $0) }
+                .fullScreenCover(isPresented: $browsing, onDismiss: reload) { SublingCardsView() }
+                .settingsBlock()
         }
-        Color.clear.frame(height: 1)
-            .onChange(of: sync.status?.lastSync) { reload() }
-            .task(id: "\(settings[.sublingAvailable])\(settings[.sublingTarget])\(settings[.sublingNative])\(settings.activeProfileID)") { await load() }
-            .fullScreenCover(item: $reviewing, onDismiss: reload) { SublingReviewView(deck: $0) }
-            .fullScreenCover(item: $list) { SublingListView(kind: $0) }
-            .fullScreenCover(isPresented: $browsing, onDismiss: reload) { SublingCardsView() }
     }
 
     private func name(_ code: String) -> String { languages.first { $0.code == code }?.name ?? code }
@@ -127,13 +130,13 @@ struct SublingReviewView: View {
                 VStack(spacing: 34) {
                     Text("\(deck.name) · \(turn?.left ?? 0) left").font(.harborLabel).foregroundStyle(theme.inkMuted)
                     Spacer(minLength: 0)
-                    Text(marked(card)).font(.system(size: 58, weight: .semibold)).foregroundStyle(theme.ink).multilineTextAlignment(.center).lineLimit(4)
+                    Text(marked(card)).font(.system(size: Studio.on ? 54 : 58, weight: .semibold)).foregroundStyle(theme.ink).multilineTextAlignment(.center).lineLimit(4)
                     VStack(spacing: 18) {
                         Text([card.word, card.reading].filter { !$0.isEmpty }.joined(separator: "  ·  ")).font(.harborRowTitle).foregroundStyle(theme.inkMuted)
-                        Text(card.wordTranslation).font(.harborTitle).foregroundStyle(theme.accent)
+                        Text(card.wordTranslation).font(.harborTitle).foregroundStyle(Studio.on ? theme.ink : theme.accent)
                         Text(card.sentenceTranslation).font(.harborRowTitle).foregroundStyle(theme.ink)
                         Text(card.definition).font(.harborBody).foregroundStyle(theme.inkMuted).lineLimit(3)
-                        Text(card.title).font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                        Text(card.title).font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
                     }
                     .multilineTextAlignment(.center)
                     .opacity(revealed ? 1 : 0)
@@ -160,6 +163,8 @@ struct SublingReviewView: View {
                     .disabled(busy)
                 }
                 .padding(80)
+            } else if turn != nil || problem != nil, Studio.on {
+                StudioEmpty(symbol: problem == nil ? "checkmark" : "exclamationmark.triangle", title: problem ?? "Done for today", actionTitle: "Close") { dismiss() }
             } else if turn != nil || problem != nil {
                 VStack(spacing: 30) {
                     Text(problem ?? "Done for today").font(.harborTitle).foregroundStyle(theme.ink)
@@ -178,7 +183,9 @@ struct SublingReviewView: View {
 
     private func marked(_ card: SublingSavedCard) -> AttributedString {
         var text = AttributedString(card.sentence.isEmpty ? card.word : card.sentence)
-        if let range = text.range(of: card.word, options: .caseInsensitive) { text[range].foregroundColor = theme.accent }
+        if let range = text.range(of: card.word, options: .caseInsensitive) {
+            if Studio.on { text[range].underlineStyle = .single } else { text[range].foregroundColor = theme.accent }
+        }
         return text
     }
 
@@ -208,6 +215,7 @@ struct SublingCardsView: View {
     @State private var removing: SublingSavedCard?
     @State private var problem: String?
     @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ZStack {
@@ -216,7 +224,15 @@ struct SublingCardsView: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     Text("Saved cards").font(.harborTitle).foregroundStyle(theme.ink).padding(.bottom, 16)
                     if let problem { SettingsNote(problem) }
-                    if cards?.isEmpty == true { SettingsNote("No cards yet. Open a word while watching and choose Save card.") }
+                    if cards == nil, problem == nil { SublingListSkeleton() }
+                    if cards?.isEmpty == true {
+                        if Studio.on {
+                            StudioEmpty(symbol: "rectangle.on.rectangle.angled", title: "No cards yet", message: "Open a word while watching and choose Save card.",
+                                        actionTitle: "Close") { dismiss() }
+                        } else {
+                            SettingsNote("No cards yet. Open a word while watching and choose Save card.")
+                        }
+                    }
                     ForEach(cards ?? []) { card in
                         Button { removing = card } label: {
                             ListRowLabel(title: card.word.isEmpty ? card.sentence : "\(card.word)  –  \(card.wordTranslation)", detail: card.sentence, value: card.title)
@@ -228,15 +244,20 @@ struct SublingCardsView: View {
             }
         }
         .task { await load() }
-        .confirmationDialog("Remove this card?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { card in
-            Button("Remove", role: .destructive) {
-                Task {
-                    let _: Bool? = try? await SublingEngine.shared.call("cards.remove", ["id": card.id])
-                    await load()
-                }
-            }
+        .confirmationDialog("Remove this card?", isPresented: Binding(get: { removing != nil && !Studio.on }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { card in
+            Button("Remove", role: .destructive) { remove(card) }
             Button("Keep", role: .cancel) {}
         } message: { Text($0.word.isEmpty ? $0.sentence : $0.word) }
+        .fullScreenCover(item: Binding(get: { Studio.on ? removing : nil }, set: { removing = $0 })) { card in
+            SublingRemoveDialog(title: "Remove this card?", message: card.word.isEmpty ? card.sentence : card.word) { remove(card) }
+        }
+    }
+
+    private func remove(_ card: SublingSavedCard) {
+        Task {
+            let _: Bool? = try? await SublingEngine.shared.call("cards.remove", ["id": card.id])
+            await load()
+        }
     }
 
     private func load() async {
@@ -253,6 +274,7 @@ struct SublingListView: View {
     @State private var removing: Entry?
     @State private var problem: String?
     @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ZStack {
@@ -261,7 +283,12 @@ struct SublingListView: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     Text(kind == .history ? "Words you looked up" : "Lines you kept").font(.harborTitle).foregroundStyle(theme.ink).padding(.bottom, 16)
                     if let problem { SettingsNote(problem) }
-                    if entries?.isEmpty == true {
+                    if entries == nil, problem == nil { SublingListSkeleton() }
+                    if entries?.isEmpty == true, Studio.on {
+                        StudioEmpty(symbol: kind == .history ? "clock.arrow.circlepath" : "bookmark", title: "Nothing here yet",
+                                    message: kind == .history ? "Words you open while watching show up here" : "Open a word while watching and choose Keep line",
+                                    actionTitle: "Close") { dismiss() }
+                    } else if entries?.isEmpty == true {
                         Button {} label: { ListRowLabel(title: "Nothing here yet", detail: kind == .history ? "Words you open while watching show up here" : "Open a word while watching and choose Keep line") }
                             .buttonStyle(ListRowButtonStyle())
                     }
@@ -276,18 +303,48 @@ struct SublingListView: View {
             }
         }
         .task { await load() }
-        .confirmationDialog("Remove this line?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { entry in
-            Button("Remove", role: .destructive) {
-                Task {
-                    let _: Bool? = try? await SublingEngine.shared.call("bookmarks.remove", ["id": entry.id])
-                    await load()
-                }
-            }
+        .confirmationDialog("Remove this line?", isPresented: Binding(get: { removing != nil && !Studio.on }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { entry in
+            Button("Remove", role: .destructive) { remove(entry) }
             Button("Keep", role: .cancel) {}
         } message: { Text($0.word) }
+        .fullScreenCover(item: Binding(get: { Studio.on ? removing : nil }, set: { removing = $0 })) { entry in
+            SublingRemoveDialog(title: "Remove this line?", message: entry.word) { remove(entry) }
+        }
+    }
+
+    private func remove(_ entry: Entry) {
+        Task {
+            let _: Bool? = try? await SublingEngine.shared.call("bookmarks.remove", ["id": entry.id])
+            await load()
+        }
     }
 
     private func load() async {
         do { entries = try await SublingEngine.shared.call(kind.rawValue) } catch { problem = error.localizedDescription }
+    }
+}
+
+/// Studio's question before a card or a line goes.
+private struct SublingRemoveDialog: View {
+    let title: String
+    let message: String
+    let remove: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        StudioDialog(title: title, message: message) {
+            HStack(spacing: 18) {
+                Button("Remove", role: .destructive) { dismiss(); remove() }.buttonStyle(.studio(.danger))
+                Button("Keep") { dismiss() }.buttonStyle(.studio())
+            }
+        }
+        .presentationBackground(.clear)
+    }
+}
+
+/// Rows still loading; the classic look shows nothing.
+private struct SublingListSkeleton: View {
+    var body: some View {
+        if Studio.on { ForEach(0..<7, id: \.self) { _ in StudioSkeleton().frame(height: 88) } }
     }
 }

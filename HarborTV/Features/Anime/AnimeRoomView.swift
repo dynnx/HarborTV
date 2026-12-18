@@ -73,10 +73,17 @@ struct AnimeRoomView: View {
     @ViewBuilder
     private var topPicks: some View {
         if !model.topPicks.isEmpty || model.topPicksLoading {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 20) {
                 RowHeader(title: "Top picks for you", subtitle: model.topPicksLoading && !model.topPicks.isEmpty ? "Updating…" : nil)
                 genreFilter
-                if model.topPicks.isEmpty {
+                if model.topPicks.isEmpty, Studio.on {
+                    HStack(spacing: Metrics.cardSpacing) {
+                        ForEach(0..<9, id: \.self) { _ in StudioSkeleton().frame(width: Metrics.posterSize.width, height: Metrics.posterSize.height) }
+                    }
+                    .padding(.horizontal, Metrics.gutter)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipped()
+                } else if model.topPicks.isEmpty {
                     RowSkeleton(title: nil).padding(.top, -48)
                 } else {
                     AnimeTitleRail(title: nil, items: model.topPicks, badge: model.badge(for:))
@@ -92,7 +99,7 @@ struct AnimeRoomView: View {
             HStack(spacing: 14) {
                 Label("Tune picks", systemImage: "slider.horizontal.3")
                     .font(.harborCaption)
-                    .foregroundStyle(theme.inkSubtle)
+                    .foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
                     .padding(.trailing, 6)
                 ForEach(AnimeGenre.options) { genre in
                     Chip(title: genre.label, symbol: favorites.contains(genre.id) ? "checkmark" : nil, selected: favorites.contains(genre.id)) {

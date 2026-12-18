@@ -45,7 +45,7 @@ struct MangaCoverCard: View {
         let button = Button(action: action) {
             ZStack(alignment: .bottom) {
                 MangaCoverArt(manga: manga)
-                CardMarks(progress: progress, watched: false, badge: badge, rating: manga.rating)
+                CardMarks(progress: progress, watched: false, badge: badge, rating: Studio.cardLabels ? manga.rating : nil)
             }
             .frame(width: size.width, height: size.height)
         }
@@ -54,9 +54,11 @@ struct MangaCoverCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Studio.on ? 20 : 14) {
             cover.focused($focused)
-            if showsTitle {
+            if showsTitle, Studio.on {
+                StudioCardText(title: manga.title, detail: caption, width: size.width)
+            } else if showsTitle {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(manga.title).font(.harborCaption).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
                     if let caption { Text(caption).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1) }
@@ -136,7 +138,7 @@ struct WebLinkScreen: View {
             Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2).multilineTextAlignment(.center)
             Text(message).font(.harborBody).foregroundStyle(theme.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 1000)
             QRCodeView(string: url, size: 340)
-            Text(url).font(.harborCaption).foregroundStyle(theme.inkSubtle).lineLimit(1).truncationMode(.middle).frame(maxWidth: 1000)
+            Text(url).font(.harborCaption).foregroundStyle(theme.readingQuiet).lineLimit(1).truncationMode(.middle).frame(maxWidth: 1000)
             Button("Done") { dismiss() }.buttonStyle(HarborButtonStyle(.primary))
         }
         .padding(Metrics.gutter)
@@ -147,5 +149,117 @@ struct WebLinkScreen: View {
 extension Route {
     static func webLink(_ title: String, _ message: String, url: String) -> Route {
         Route(id: "web:\(url)") { WebLinkScreen(title: title, message: message, url: url) }
+    }
+}
+
+// MARK: - Shared by Manga and Books
+
+extension HarborTheme {
+    /// Small print: a step brighter in Studio, so it can be read from the sofa.
+    var readingQuiet: Color { Studio.on ? inkMuted : inkSubtle }
+}
+
+/// A titled block of rows on a room's page: a card with hairlines in Studio, rows with gaps in the classic look.
+struct ReadingGroup<Rows: View>: View {
+    let title: String
+    /// What the rows are about: under the card in Studio, above the rows in the classic look.
+    var note: String? = nil
+    @ViewBuilder var rows: () -> Rows
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Group {
+            if Studio.on {
+                StudioGroup(title, footer: note, rows: rows)
+            } else {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(title).font(.harborRowTitle).foregroundStyle(theme.ink)
+                    if let note { Text(note).font(.harborCaption).foregroundStyle(theme.inkMuted) }
+                    rows()
+                }
+            }
+        }
+        .frame(maxWidth: 1300, alignment: .leading)
+        .padding(.horizontal, Metrics.gutter)
+        .focusSection()
+    }
+}
+
+/// Rows of a list loading. Studio only.
+struct ReadingRowsSkeleton: View {
+    var count = 6
+    var body: some View {
+        VStack(spacing: 10) { ForEach(0..<count, id: \.self) { _ in StudioSkeleton().frame(height: 76) } }
+            .padding(.horizontal, Metrics.gutter)
+    }
+}
+
+struct ReadingChoice {
+    let title: String
+    var role: ButtonRole? = nil
+    var action: () -> Void = {}
+}
+
+extension View {
+    /// A question or a notice: `StudioDialog` in Studio, the system's own in the classic look.
+    func readingDialog(_ title: String, isPresented: Binding<Bool>, message: String? = nil, isAlert: Bool = false, choices: [ReadingChoice]) -> some View {
+        modifier(ReadingDialog(title: title, isPresented: isPresented, message: message, isAlert: isAlert, choices: choices))
+    }
+}
+
+private struct ReadingDialog: ViewModifier {
+    let title: String
+    @Binding var isPresented: Bool
+    let message: String?
+    let isAlert: Bool
+    let choices: [ReadingChoice]
+    /// Runs once the dialog is gone, because it may leave the page the dialog belongs to.
+    @State private var chosen: (() -> Void)?
+    @Environment(\.theme) private var theme
+
+    private func shown(_ here: Bool) -> Binding<Bool> {
+        Binding(get: { isPresented && here }, set: { if !$0 { isPresented = false } })
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .alert(title, isPresented: shown(!Studio.on && isAlert)) { buttons } message: { if let message { Text(message) } }
+            .confirmationDialog(title, isPresented: shown(!Studio.on && !isAlert), titleVisibility: .visible) { buttons } message: { if let message { Text(message) } }
+            .fullScreenCover(isPresented: shown(Studio.on), onDismiss: { let act = chosen; chosen = nil; act?() }) {
+                ReadingDialogPanel(title: title, message: message, choices: choices) { chosen = $0.action; isPresented = false }
+                    .environment(\.theme, theme)
+                    .presentationBackground(.clear)
+            }
+    }
+
+    private var buttons: some View {
+        ForEach(choices.indices, id: \.self) { i in Button(choices[i].title, role: choices[i].role, action: choices[i].action) }
+    }
+}
+
+private struct ReadingDialogPanel: View {
+    /// Kept as they were when the dialog opened, so nothing changes while it fades.
+    @State var title: String
+    @State var message: String?
+    @State var choices: [ReadingChoice]
+    let choose: (ReadingChoice) -> Void
+
+    var body: some View {
+        StudioDialog(title: title, message: message) {
+            HStack(spacing: 20) {
+                ForEach(ordered, id: \.title) { choice in
+                    Button(choice.title, role: choice.role) { choose(choice) }.buttonStyle(.studio(kind(choice)))
+                }
+            }
+            .focusSection()
+        }
+    }
+
+    /// Something that removes starts on Cancel.
+    private var ordered: [ReadingChoice] { choices.contains { $0.role == .destructive } ? choices.reversed() : choices }
+
+    private func kind(_ choice: ReadingChoice) -> StudioButtonStyle.Kind {
+        if choice.role == .destructive { return .danger }
+        return choices.contains { $0.role == .destructive } || choice.title != choices.first?.title ? .secondary : .primary
     }
 }

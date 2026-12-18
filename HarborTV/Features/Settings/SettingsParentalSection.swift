@@ -36,7 +36,7 @@ struct SettingsParentalSection: View {
     var body: some View {
         let profile = settings.activeProfile
         let parentPIN = SettingsLock.parentPIN
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             if profile.isKid {
                 kidLimits(profile)
             } else {
@@ -44,7 +44,7 @@ struct SettingsParentalSection: View {
                 Button { toggleAdult(parentPIN) } label: {
                     ListRowLabel(symbol: "eye.slash", title: "Show adult content",
                                  detail: parentPIN.isEmpty ? "Adult addons, catalogs and search results" : "Changing this asks for the PIN",
-                                 value: settings[.showAdult] ? "On" : "Off")
+                                 isOn: settings[.showAdult])
                 }
                 .buttonStyle(ListRowButtonStyle())
 
@@ -63,7 +63,7 @@ struct SettingsParentalSection: View {
                 }
 
                 SettingsHeading("Hide from this profile")
-                guardedToggle(.hideLiveTV, symbol: RoomID.live.symbol, title: "Hide Live TV", detail: "Its room leaves the sidebar")
+                guardedToggle(.hideLiveTV, symbol: RoomID.live.symbol, title: "Hide Live TV", detail: Studio.on ? "Its room leaves the menu" : "Its room leaves the sidebar")
                 guardedToggle(.hideAnimeAndManga, symbol: RoomID.anime.symbol, title: "Hide anime and manga", detail: "Their rooms, rows on Home and search results")
 
                 SettingsHeading("Kids")
@@ -103,7 +103,7 @@ struct SettingsParentalSection: View {
             }
             if SettingsLock.parentPIN.isEmpty { apply() } else { guarded = GuardedChange(subtitle: "Needed to change this", apply: apply) }
         } label: {
-            ListRowLabel(symbol: symbol, title: title, detail: detail, value: settings[key] ? "On" : "Off")
+            ListRowLabel(symbol: symbol, title: title, detail: detail, isOn: settings[key])
         }
         .buttonStyle(ListRowButtonStyle())
     }
@@ -124,9 +124,10 @@ struct SettingsParentalSection: View {
 
     @ViewBuilder
     private func kidLimits(_ profile: Profile) -> some View {
-        let rooms = RoomID.allCases.filter { $0 != .settings && $0 != .kids && RoomRegistry.views[$0] != nil }
+        let rooms = RoomID.allCases.filter { $0 != .settings && $0 != .kids && $0 != .videos && RoomRegistry.views[$0] != nil }
         Text("\(profile.name) is a kid profile. Adult content is always hidden, and titles are limited to the ratings below.")
-            .font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+            .font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+            .settingsBlock()
 
         SettingsHeading("Limits")
         PickerRow(symbol: "birthday.cake", title: "Age level", detail: "Younger levels tighten the rating caps further",

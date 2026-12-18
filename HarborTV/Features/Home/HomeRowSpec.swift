@@ -167,7 +167,10 @@ enum HomeRowCatalog {
             rail("trakt-upcoming", .series, "Up Next on Trakt") { await trakt.upNext(days: 14, limit: size) },
             rail("trakt-recs-movies", .movie, "Trakt Recommends: Movies") { await trakt.recommendedMovies(limit: size) },
             rail("trakt-recs-shows", .series, "Trakt Recommends: Series") { await trakt.recommendedShows(limit: size) },
-        ]
+        ] + (TrackerLibrary.shared.traktLists ?? []).filter { $0.owner == nil }.prefix(8).map { list in
+            HomeRowSpec(id: "trakt-list:\(list.id)", title: list.name, subtitle: "Your Trakt list", kind: .trakt, noDedup: true,
+                        load: { try await trakt.items(of: list, limit: size) }, seeAll: TraktListRoute.page(list))
+        }
     }
 
     // MARK: Addon catalogs

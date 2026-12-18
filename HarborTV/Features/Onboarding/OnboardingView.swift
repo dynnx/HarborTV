@@ -50,12 +50,12 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 18) {
                 Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
-                    .frame(width: 46, height: 46).foregroundStyle(theme.accent)
+                    .frame(width: 46, height: 46).foregroundStyle(theme.addonGoodInk)
                 Text("Harbor").font(.harborRowTitle).foregroundStyle(theme.ink)
                 Spacer()
                 HStack(spacing: 10) {
                     ForEach(OnboardingStep.allCases, id: \.self) { item in
-                        Capsule().fill(item == step ? theme.accent : (item.rawValue < step.rawValue ? theme.inkMuted : theme.raised))
+                        Capsule().fill(item == step ? theme.addonGoodInk : (item.rawValue < step.rawValue ? theme.inkMuted : theme.raised))
                             .frame(width: item == step ? 44 : 14, height: 8)
                     }
                 }
@@ -86,7 +86,7 @@ struct OnboardingView: View {
         if AppSettings.shared[.reduceMotion] {
             step = target
         } else {
-            withAnimation(.easeInOut(duration: 0.3)) { step = target }
+            withAnimation(Studio.on ? .studio(0.26) : .easeInOut(duration: 0.3)) { step = target }
         }
     }
 
@@ -109,7 +109,7 @@ struct OnboardingStepLayout<Controls: View, Aside: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 90) {
             VStack(alignment: .leading, spacing: 18) {
-                Text(step.eyebrow.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+                AddonEyebrow(text: step.eyebrow)
                 Text(step.headline).font(.harborHero).foregroundStyle(theme.ink).minimumScaleFactor(0.6).lineLimit(2)
                 Text(step.summary).font(.harborBody).foregroundStyle(theme.inkMuted).lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
@@ -147,5 +147,16 @@ struct OnboardingFooter: View {
         }
         .padding(.top, 18)
         .defaultFocus($focus, .primary)
+        .takesSetupFocus($focus)
+    }
+}
+
+extension View {
+    /// The step before this one fades out with focus still on its button, so the new step has to ask for it.
+    func takesSetupFocus(_ focus: FocusState<OnboardingFocus?>.Binding) -> some View {
+        task {
+            try? await Task.sleep(for: .milliseconds(60))
+            if !Task.isCancelled { focus.wrappedValue = .primary }
+        }
     }
 }

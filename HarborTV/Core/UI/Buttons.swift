@@ -20,6 +20,15 @@ private struct CardButtonBody: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            StudioCardStyle(radius: radius ?? theme.cardRadius, scale: min(focusScale, Studio.cardLift)).makeBody(configuration: configuration)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         let r = radius ?? theme.cardRadius
         configuration.label
             .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
@@ -59,6 +68,14 @@ private struct HarborButtonBody: View {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.theme) private var theme
 
+    private var studioKind: StudioButtonStyle.Kind {
+        switch kind {
+        case .primary: .primary
+        case .secondary: .secondary
+        case .ghost: .quiet
+        case .destructive: .danger
+        }
+    }
     private var fill: Color {
         if focused { return kind == .destructive ? theme.danger : theme.ink }
         switch kind {
@@ -78,6 +95,15 @@ private struct HarborButtonBody: View {
     }
 
     var body: some View {
+        if Studio.on {
+            StudioButtonStyle(kind: studioKind, size: compact ? .small : .regular).makeBody(configuration: configuration)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         configuration.label
             .font(compact ? .harborCaption : .harborLabel)
             .fontWeight(.semibold)
@@ -114,6 +140,15 @@ private struct ListRowBody: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            StudioListRowBody(configuration: configuration, selected: selected)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         configuration.label
             .foregroundStyle(focused ? theme.canvas : theme.ink)
             .environment(\.rowIsFocused, focused)
@@ -147,13 +182,17 @@ struct ListRowLabel: View {
     var value: String? = nil
     var checked = false
     var showsChevron = false
+    /// For a row that switches something: a switch in Studio, "On" or "Off" in the classic look.
+    var isOn: Bool? = nil
     @Environment(\.rowIsFocused) private var focused
     @Environment(\.theme) private var theme
 
     var body: some View {
+        let studio = Studio.on
         HStack(spacing: 20) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 28, weight: .medium)).frame(width: 40)
+                let icon = Image(systemName: symbol).font(.system(size: studio ? 25 : 28, weight: studio ? .regular : .medium)).frame(width: 40)
+                if studio { icon.foregroundStyle(focused ? theme.canvas : theme.inkMuted) } else { icon }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.harborLabel).lineLimit(1)
@@ -163,10 +202,11 @@ struct ListRowLabel: View {
                 }
             }
             Spacer(minLength: 16)
-            if let value {
+            if let value = value ?? isOn.flatMap({ studio ? nil : ($0 ? "On" : "Off") }) {
                 Text(value).font(.harborLabel).lineLimit(1)
                     .foregroundStyle(focused ? theme.canvas.opacity(0.75) : theme.inkMuted)
             }
+            if studio, let isOn { StudioSwitch(isOn: isOn) }
             if checked { Image(systemName: "checkmark").font(.system(size: 24, weight: .bold)) }
             if showsChevron {
                 Image(systemName: "chevron.right").font(.system(size: 20, weight: .semibold))
@@ -185,9 +225,10 @@ struct ToggleRow: View {
 
     var body: some View {
         Button { isOn.toggle() } label: {
-            ListRowLabel(symbol: symbol, title: title, detail: detail, value: isOn ? "On" : "Off")
+            ListRowLabel(symbol: symbol, title: title, detail: detail, isOn: isOn)
         }
         .buttonStyle(ListRowButtonStyle())
+        .accessibilityValue(Studio.on ? (isOn ? "On" : "Off") : "")
     }
 }
 
@@ -248,6 +289,15 @@ private struct ChipBody: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            StudioChipStyle(selected: selected).makeBody(configuration: configuration)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         configuration.label
             .font(.harborCaption)
             .lineLimit(1)

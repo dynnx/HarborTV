@@ -25,7 +25,12 @@ struct LiveGuideView: View {
                 .padding(.top, 36)
                 .frame(height: 226, alignment: .topLeading)
             controls
-            if model.channels.isEmpty {
+            if Studio.on, store.channels.isEmpty, store.isLoading {
+                LiveRowsSkeleton(caption: "Loading your playlist", height: LiveGuideModel.rowHeight - 12)
+                    .padding(.horizontal, Metrics.gutter)
+                    .padding(.top, 12)
+                Spacer(minLength: 0)
+            } else if model.channels.isEmpty {
                 StatusView(symbol: "calendar.badge.exclamationmark", title: "No channels to show",
                            message: store.channels.isEmpty ? "Add a playlist in Live TV to fill the guide." : "This filter has no channels.",
                            actionTitle: store.channels.isEmpty ? nil : "Show all channels") { model.setFilter(.all) }
@@ -54,7 +59,7 @@ struct LiveGuideView: View {
         .onChange(of: store.guideOrder.count) { _, _ in model.reloadChannels(keeping: model.channel) }
         .onChange(of: store.favorites.count) { _, _ in if model.filter == .favorites { model.reloadChannels(keeping: model.channel) } }
         .onChange(of: guide.indexes.count) { _, _ in model.updateRange() }
-        .sheet(item: $detail) { selection in
+        .liveSheet(item: $detail) { selection in
             LiveProgrammeSheet(selection: selection, scope: model.scope) { detail = nil }
                 .environment(\.theme, theme)
         }
@@ -118,7 +123,7 @@ struct LiveGuideView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Text("\(model.row + 1) of \(model.channels.count.formatted())")
-                    .font(.harborTiny).monospacedDigit().foregroundStyle(theme.inkSubtle)
+                    .font(.harborTiny).monospacedDigit().foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
                     .frame(width: LiveGuideModel.columnWidth, height: LiveGuideModel.rulerHeight, alignment: .leading)
                 LiveGuideRuler(viewStart: viewStart, viewEnd: viewEnd, now: clock.now)
                     .frame(width: model.laneWidth, height: LiveGuideModel.rulerHeight, alignment: .topLeading)
@@ -137,6 +142,7 @@ struct LiveGuideView: View {
                         .clipped()
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: viewStart)
                 }
+                .overlay(alignment: .bottom) { if Studio.on { Rectangle().fill(theme.edgeSoft).frame(height: 1) } }
                 .id(channel.id)
             }
             Spacer(minLength: 0)
@@ -145,8 +151,8 @@ struct LiveGuideView: View {
         .overlay(alignment: .topLeading) {
             if nowX >= 0, nowX <= model.laneWidth {
                 Rectangle()
-                    .fill(theme.danger)
-                    .frame(width: 3, height: size.height - LiveGuideModel.rulerHeight + 10)
+                    .fill(Studio.on ? theme.ink.opacity(0.85) : theme.danger)
+                    .frame(width: Studio.on ? 2 : 3, height: size.height - LiveGuideModel.rulerHeight + 10)
                     .offset(x: LiveGuideModel.columnWidth + nowX - 1.5, y: LiveGuideModel.rulerHeight - 10)
                     .allowsHitTesting(false)
             }
@@ -211,9 +217,13 @@ private struct LiveGuideDetailPanel: View {
                     .frame(width: 250, height: 140)
                     .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(channel.name.uppercased()).font(.harborTiny).tracking(2).foregroundStyle(theme.accent).lineLimit(1)
+                    if Studio.on {
+                        Text(channel.name).font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    } else {
+                        Text(channel.name.uppercased()).font(.harborTiny).tracking(2).foregroundStyle(theme.accent).lineLimit(1)
+                    }
                     Text(cell?.programme?.title ?? "No listing for this time")
-                        .font(.system(size: 44, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                        .font(Studio.on ? .studioTitle(40) : .system(size: 44, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                     HStack(spacing: 16) {
                         if let cell {
                             Text(timeText(cell)).font(.harborLabel).foregroundStyle(theme.inkMuted)
@@ -221,7 +231,7 @@ private struct LiveGuideDetailPanel: View {
                         stateBadge
                         if let programme = cell?.programme { LiveProgrammeMarks(programme: programme, channel: channel) }
                         if let category = cell?.programme?.category, !category.isEmpty {
-                            Text(category).font(.harborLabel).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                            Text(category).font(.harborLabel).foregroundStyle(quiet).lineLimit(1)
                         }
                     }
                     if let notice {
@@ -230,7 +240,7 @@ private struct LiveGuideDetailPanel: View {
                         Text(summary).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(2).lineSpacing(3)
                     }
                     if notice == nil, cell != nil {
-                        Text("Hold Select to record or set a reminder").font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                        Text("Hold Select to record or set a reminder").font(.harborTiny).foregroundStyle(quiet)
                     }
                 }
                 Spacer(minLength: 0)
@@ -239,6 +249,8 @@ private struct LiveGuideDetailPanel: View {
             }
         }
     }
+
+    private var quiet: Color { Studio.on ? theme.inkMuted : theme.inkSubtle }
 
     private func timeText(_ cell: LiveGuideCell) -> String {
         let start = cell.programme?.start ?? cell.start, end = cell.programme?.end ?? cell.end
@@ -254,12 +266,12 @@ private struct LiveGuideDetailPanel: View {
                 badge(cell.programme.map { "Live · \(LiveFormat.minutesLeft($0, now: now))" } ?? "On now", symbol: "play.fill", tint: theme.danger)
             } else if end <= now {
                 if let programme = cell.programme, IPTVPlayback.canCatchUp(channel: channel, programme: programme, now: now) {
-                    badge("Replay available", symbol: "clock.arrow.circlepath", tint: theme.accent)
+                    badge("Replay available", symbol: "clock.arrow.circlepath", tint: Studio.on ? theme.ink : theme.accent)
                 } else {
-                    badge("Aired", symbol: "checkmark", tint: theme.inkSubtle)
+                    badge("Aired", symbol: "checkmark", tint: quiet)
                 }
             } else {
-                badge("Upcoming", symbol: "clock", tint: theme.inkSubtle)
+                badge("Upcoming", symbol: "clock", tint: quiet)
             }
         }
     }
@@ -285,21 +297,37 @@ private struct LiveGuideRuler: View {
                 let tick = first.addingTimeInterval(Double(index) * LiveGuideModel.slot)
                 let x = CGFloat(tick.timeIntervalSince(viewStart)) * LiveGuideModel.pointsPerSecond
                 let onHour = Int(tick.timeIntervalSince1970) % 3600 == 0
-                HStack(spacing: 10) {
-                    Rectangle().fill(theme.edge).frame(width: 2, height: onHour ? 26 : 16)
-                    Text(LiveFormat.time(tick)).font(.harborTiny).monospacedDigit().foregroundStyle(onHour ? theme.inkMuted : theme.inkSubtle)
+                if Studio.on {
+                    Text(LiveFormat.time(tick)).font(.studio(20, onHour ? .semibold : .regular)).monospacedDigit()
+                        .foregroundStyle(onHour ? theme.ink : theme.inkMuted)
+                        .fixedSize()
+                        .offset(x: x + 14, y: 12)
+                } else {
+                    HStack(spacing: 10) {
+                        Rectangle().fill(theme.edge).frame(width: 2, height: onHour ? 26 : 16)
+                        Text(LiveFormat.time(tick)).font(.harborTiny).monospacedDigit().foregroundStyle(onHour ? theme.inkMuted : theme.inkSubtle)
+                    }
+                    .fixedSize()
+                    .offset(x: x, y: 10)
                 }
-                .fixedSize()
-                .offset(x: x, y: 10)
             }
             let nowX = CGFloat(now.timeIntervalSince(viewStart)) * LiveGuideModel.pointsPerSecond
             if now >= viewStart, now <= viewEnd {
-                Text(LiveFormat.time(now))
-                    .font(.harborTiny).monospacedDigit().foregroundStyle(.white)
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(theme.danger, in: Capsule())
-                    .fixedSize()
-                    .offset(x: max(0, nowX - 40), y: 8)
+                if Studio.on {
+                    Text(LiveFormat.time(now))
+                        .font(.studio(19, .semibold)).monospacedDigit().foregroundStyle(theme.canvas)
+                        .padding(.horizontal, 14).frame(height: 34)
+                        .background(theme.ink, in: Capsule())
+                        .fixedSize()
+                        .offset(x: max(0, nowX - 50), y: 8)
+                } else {
+                    Text(LiveFormat.time(now))
+                        .font(.harborTiny).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(theme.danger, in: Capsule())
+                        .fixedSize()
+                        .offset(x: max(0, nowX - 40), y: 8)
+                }
             }
         }
     }
@@ -314,6 +342,31 @@ private struct LiveGuideChannelCell: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(spacing: 16) {
+            LiveLogoTile(channel: channel, padding: 10)
+                .frame(width: 100, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(channel.name).font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.ink).lineLimit(number == nil ? 2 : 1)
+                if let number { Text(number).font(.studio(19)).monospacedDigit().foregroundStyle(theme.inkMuted).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+            if favorite { Image(systemName: "star.fill").font(.system(size: 15)).foregroundStyle(theme.inkMuted).accessibilityLabel("Favorite") }
+        }
+        .padding(.leading, 10).padding(.trailing, 22)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous)
+                .fill(current ? (focused ? theme.raised : theme.surface) : .clear)
+                .padding(.vertical, 6).padding(.trailing, 10)
+        )
+    }
+
+    private var classic: some View {
         HStack(spacing: 14) {
             Text(number ?? "").font(.harborTiny).monospacedDigit().foregroundStyle(theme.inkSubtle).frame(width: 52, alignment: .trailing).lineLimit(1)
             RemoteImage(url: channel.logoURL, maxPixel: 160, contentMode: .fit) {
@@ -374,18 +427,20 @@ private struct LiveGuideLane: View {
         let live = cell.start <= now && now < cell.end
         let past = cell.end <= now
         let lit = isCursor && focused
+        let studio = Studio.on
+        let radius: CGFloat = 10
         let fill: Color = lit ? theme.ink : (isCursor ? theme.raised : (cell.programme == nil ? theme.surface.opacity(0.35)
                                                                          : (live ? theme.elevated : theme.surface)))
-        let ink: Color = lit ? theme.canvas : (past && !isCursor ? theme.inkSubtle : theme.ink)
-        let quiet: Color = lit ? theme.canvas.opacity(0.7) : theme.inkSubtle
+        let ink: Color = lit ? theme.canvas : (past && !isCursor ? (studio ? theme.inkMuted : theme.inkSubtle) : theme.ink)
+        let quiet: Color = lit ? theme.canvas.opacity(0.7) : (studio ? theme.inkMuted : theme.inkSubtle)
         return ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill)
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill)
             if live, let programme = cell.programme, !lit {
                 // How far through the programme, measured on the visible part of the block.
                 GeometryReader { geo in
                     let shownStart = max(programme.start, viewStart)
                     let fraction = max(0, min(1, now.timeIntervalSince(shownStart) / max(1, min(programme.end, viewEnd).timeIntervalSince(shownStart))))
-                    Rectangle().fill(theme.accent).frame(width: geo.size.width * fraction, height: 4)
+                    Rectangle().fill(studio ? theme.ink.opacity(0.8) : theme.accent).frame(width: geo.size.width * fraction, height: 4)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -397,7 +452,7 @@ private struct LiveGuideLane: View {
                             Image(systemName: "clock.arrow.circlepath").font(.system(size: 16, weight: .semibold)).foregroundStyle(quiet)
                         }
                         Text(cell.programme?.title ?? (hasGuide ? "No listing" : "No guide data"))
-                            .font(.harborCaption).foregroundStyle(cell.programme == nil ? quiet : ink).lineLimit(1)
+                            .font(studio ? .studio(22, .medium) : .harborCaption).foregroundStyle(cell.programme == nil ? quiet : ink).lineLimit(1)
                         if !past, let programme = cell.programme { LiveProgrammeMarks(programme: programme, channel: channel, tint: lit ? theme.canvas : nil) }
                     }
                     if width >= Self.fullWidth, let programme = cell.programme {
@@ -408,6 +463,8 @@ private struct LiveGuideLane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
         }
+        // Over, and no way to watch it again.
+        .opacity(studio && past && !catchup && !isCursor ? 0.6 : 1)
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(lit ? theme.ink : (isCursor ? theme.edge : .clear), lineWidth: 2)
@@ -426,8 +483,71 @@ struct LiveProgrammeSheet: View {
     @FocusState private var watchFocused: Bool
 
     var body: some View {
+        if Studio.on {
+            StudioDialog(width: 1340) { studio }.defaultFocus($watchFocused, true)
+        } else {
+            classic
+        }
+    }
+
+    private var studio: some View {
         let channel = selection.channel
-        VStack(alignment: .leading, spacing: 26) {
+        return VStack(alignment: .leading, spacing: 24) {
+            HStack(spacing: 30) {
+                LiveLogoTile(channel: channel, padding: 20)
+                    .frame(width: 220, height: 124)
+                    .background(theme.raised)
+                    .clipShape(RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(channel.name).font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    Text(selection.programme?.title ?? "No listing for this time").font(.studioTitle(40)).foregroundStyle(theme.ink).lineLimit(2)
+                    if let programme = selection.programme {
+                        Text([LiveFormat.when(programme), "\(max(1, Int(programme.duration / 60))) min", programme.category?.nilIfEmpty]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    }
+                }
+            }
+            if let programme = selection.programme {
+                Text(programme.summary?.nilIfEmpty ?? "The guide has no description for this programme.")
+                    .font(.studio(Studio.bodySize)).foregroundStyle(theme.ink.opacity(0.8)).lineSpacing(5).lineLimit(9)
+                if programme.end <= Date(), !IPTVPlayback.canCatchUp(channel: channel, programme: programme) {
+                    Text("This programme has aired and this channel has no catch-up archive for it.")
+                        .font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+                }
+            }
+            HStack(spacing: 18) {
+                Button(action: watch) { Label("Watch live", systemImage: "play.fill") }
+                    .buttonStyle(.studio(.primary))
+                    .focused($watchFocused)
+                    .accessibilityLabel("Watch \(channel.name) now")
+                Button { IPTVStore.shared.toggleFavorite(channel) } label: {
+                    Label(IPTVStore.shared.isFavorite(channel) ? "Favorited" : "Favorite channel",
+                          systemImage: IPTVStore.shared.isFavorite(channel) ? "star.fill" : "star")
+                }
+                .buttonStyle(.studio())
+                Button("Close", action: close).buttonStyle(.studio(.quiet))
+            }
+            .focusSection()
+            .padding(.top, 10)
+            if let programme = selection.programme, programme.end > Date() {
+                HStack(spacing: 16) { LiveProgrammeActions(programme: programme, channel: channel) }
+                    .buttonStyle(.studio(size: .small))
+                    .focusSection()
+                Text("Reminders and recordings need Harbor to be open at the time.").font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+            }
+        }
+    }
+
+    private func watch() {
+        close()
+        // Let the sheet finish closing; the player is presented from the window's root.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { LivePlaybackCoordinator.play(selection.channel, in: scope) }
+    }
+
+    private var classic: some View {
+        let channel = selection.channel
+        return VStack(alignment: .leading, spacing: 26) {
             HStack(spacing: 28) {
                 LiveLogoTile(channel: channel, padding: 16)
                     .frame(width: 200, height: 112)
@@ -451,11 +571,7 @@ struct LiveProgrammeSheet: View {
                 }
             }
             HStack(spacing: 18) {
-                Button {
-                    close()
-                    // Let the sheet finish closing; the player is presented from the window's root.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { LivePlaybackCoordinator.play(channel, in: scope) }
-                } label: {
+                Button(action: watch) {
                     Label("Watch \(channel.name) now", systemImage: "play.fill")
                 }
                 .buttonStyle(HarborButtonStyle(.primary))

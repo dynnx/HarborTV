@@ -11,9 +11,14 @@ struct LiveSetupView: View {
         ScrollView {
             HStack(alignment: .top, spacing: 60) {
                 VStack(alignment: .leading, spacing: 30) {
-                    Image(systemName: "dot.radiowaves.left.and.right")
-                        .font(.system(size: 64, weight: .light))
-                        .foregroundStyle(theme.accent)
+                    if Studio.on {
+                        Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 36)).foregroundStyle(theme.inkMuted)
+                            .frame(width: 96, height: 96).background(theme.elevated, in: Circle())
+                    } else {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .font(.system(size: 64, weight: .light))
+                            .foregroundStyle(theme.accent)
+                    }
                     if store.suggestions.isEmpty {
                         Text("Bring your own channels").font(.harborTitle).foregroundStyle(theme.ink)
                         Text("Live TV plays the playlists you add. Harbor turns them into a channel lineup with a TV guide, favorites, catch-up and Multiview. It does not come with channels of its own.")
@@ -40,7 +45,7 @@ struct LiveSetupView: View {
                     .focused($addFocused)
                     .padding(.top, 8)
                 }
-                .frame(maxWidth: 880, alignment: .leading)
+                .frame(maxWidth: Studio.on ? (StudioMenu.isPinned ? 500 : 800) : 880, alignment: .leading)
 
                 if let panel = LiveSetupHooks.phonePanel {
                     VStack(alignment: .leading, spacing: 20) {
@@ -64,12 +69,12 @@ struct LiveSetupView: View {
     private func way(symbol: String, title: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 22) {
             Image(systemName: symbol)
-                .font(.system(size: 30, weight: .medium))
+                .font(.system(size: Studio.on ? 26 : 30, weight: Studio.on ? .regular : .medium))
                 .foregroundStyle(theme.ink)
                 .frame(width: 64, height: 64)
-                .background(theme.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Studio.on ? theme.elevated : theme.raised, in: RoundedRectangle(cornerRadius: Studio.on ? Studio.cardRadius : 16, style: .continuous))
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink)
+                Text(title).font(.harborLabel).fontWeight(Studio.on ? .semibold : .bold).foregroundStyle(theme.ink)
                 Text(text).font(.harborLabel).foregroundStyle(theme.inkMuted).lineSpacing(3)
             }
         }

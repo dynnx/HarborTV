@@ -86,6 +86,13 @@ struct MangaReaderView: View {
         switch model.phase {
         case .loading:
             LoadingView(caption: model.chapter?.label)
+        case .failed(let message) where Studio.on:
+            VStack(spacing: 0) {
+                StudioEmpty(symbol: "exclamationmark.triangle", title: "Couldn't open this chapter", message: message)
+                Text("Press Select for the reader menu to retry or pick another chapter.").font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+            }
+            .frame(width: size.width, height: size.height)
+            .background(theme.canvas)
         case .failed(let message):
             VStack(spacing: 18) {
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 64, weight: .light)).foregroundStyle(theme.inkSubtle)
@@ -145,7 +152,7 @@ struct MangaReaderPage: View {
                          onLoad: { model.setAspect(index, size: $0) }) { failed in
             VStack(spacing: 14) {
                 if failed {
-                    Image(systemName: "photo.badge.exclamationmark").font(.system(size: 54, weight: .light))
+                    Image(systemName: "photo.badge.exclamationmark").font(.system(size: Studio.on ? 36 : 54, weight: Studio.on ? .regular : .light))
                     Text("Page \(index + 1) did not load").font(.harborCaption)
                 } else {
                     ProgressView().scaleEffect(1.4)

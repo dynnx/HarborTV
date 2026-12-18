@@ -201,7 +201,7 @@ enum LiveMultiviewDoor {
             guard var top = PlayerWindow.main?.rootViewController else { return }
             while let next = top.presentedViewController { top = next }
             let theme = HarborTheme.preset(AppSettings.shared[.themeID])
-            let host = UIHostingController(rootView: LiveMultiviewView().environment(\.theme, theme).tint(theme.accent).preferredColorScheme(.dark)
+            let host = UIHostingController(rootView: LiveMultiviewView().environment(\.theme, theme).themeTint(theme).preferredColorScheme(.dark)
                 .background(Color.black.ignoresSafeArea()))
             host.modalPresentationStyle = .fullScreen
             top.present(host, animated: true)

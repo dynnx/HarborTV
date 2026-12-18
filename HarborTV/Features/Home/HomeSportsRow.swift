@@ -44,7 +44,7 @@ struct HomeSportsRow: View {
                     // Keeps the refresh below alive without leaving a gap in the page.
                     Color.clear.frame(height: 0)
                 } else {
-                    CardRow(title: HomeLayout.name(HomeRowID.sports) ?? "Your games", items: slots, id: \.id, spacing: 34) { slot in
+                    CardRow(title: HomeLayout.name(HomeRowID.sports) ?? "Your games", items: slots, id: \.id, spacing: Studio.on ? Studio.cardGap : 34) { slot in
                         switch slot {
                         case .game(let game):
                             SportsGameCard(game: game, followed: favorites.involvesFollowedTeam(game)) { navigate(SportsRoutes.match(game)) }

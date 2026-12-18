@@ -11,13 +11,17 @@ struct SettingsPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(title).font(.harborTitle).foregroundStyle(theme.ink)
-                    if let subtitle {
-                        Text(subtitle).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                if Studio.on {
+                    SettingsTitle(title, subtitle: subtitle)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(title).font(.harborTitle).foregroundStyle(theme.ink)
+                        if let subtitle {
+                            Text(subtitle).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .padding(.bottom, 18)
                 }
-                .padding(.bottom, 18)
                 content()
             }
             .frame(maxWidth: width, alignment: .leading)
@@ -29,7 +33,104 @@ struct SettingsPage<Content: View>: View {
     }
 }
 
-/// A small caps heading between groups of rows.
+/// The Studio page title for screens that already keep the gutter themselves.
+struct SettingsTitle: View {
+    let title: String
+    var subtitle: String? = nil
+
+    init(_ title: String, subtitle: String? = nil) { self.title = title; self.subtitle = subtitle }
+
+    var body: some View {
+        StudioPageHeader(title: title, subtitle: subtitle)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, -Metrics.gutter)
+            .padding(.bottom, 12)
+    }
+}
+
+// MARK: - Rows in groups
+
+/// What a view is to the `SettingsStack` around it. Anything unmarked is a row.
+enum SettingsPiece { case row, heading, note, block }
+
+extension ContainerValues {
+    @Entry var settingsPiece: SettingsPiece = .row
+}
+
+extension View {
+    /// Keeps a view that is not a row (a form, swatches, a panel) out of the cards of a `SettingsStack`.
+    func settingsBlock() -> some View { environment(\.studioGrouped, false).containerValue(\.settingsPiece, .block) }
+
+    /// A flat card around a block in Studio. The classic look has none.
+    func settingsPanel() -> some View { modifier(SettingsPanel()) }
+}
+
+private struct SettingsPanel: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        if Studio.on {
+            content.padding(36)
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: Studio.groupRadius, style: .continuous))
+        } else {
+            content
+        }
+    }
+}
+
+/// The rows of a section. In Studio every run of rows between headings and notes sits in one `StudioGroup`;
+/// the classic look is a plain column.
+///
+///     SettingsStack { SettingsHeading("Motion"); ToggleRow(…); ToggleRow(…); SettingsNote("…") }
+struct SettingsStack<Content: View>: View {
+    var spacing: CGFloat = 12
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if Studio.on {
+            Group(subviews: content()) { pieces in
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Self.runs(pieces)) { run in
+                        if run.isCard {
+                            StudioGroup { ForEach(run.pieces) { $0 } }
+                        } else {
+                            ForEach(run.pieces) { $0 }
+                        }
+                    }
+                }
+            }
+            // Set out here because the rows take their environment from this place, not from the card they end up in.
+            .environment(\.studioGrouped, true)
+        } else {
+            VStack(alignment: .leading, spacing: spacing, content: content)
+        }
+    }
+
+    private struct Run: Identifiable {
+        let id: AnyHashable
+        let isCard: Bool
+        var pieces: [Subview]
+    }
+
+    /// A card is named after what stands above it, so rows coming and going inside it do not move the focus.
+    private static func runs(_ pieces: SubviewsCollection) -> [Run] {
+        var runs: [Run] = []
+        var above: AnyHashable = "top"
+        for piece in pieces {
+            if piece.containerValues.settingsPiece != .row {
+                above = AnyHashable(piece.id)
+                runs.append(Run(id: above, isCard: false, pieces: [piece]))
+            } else if let last = runs.indices.last, runs[last].isCard {
+                runs[last].pieces.append(piece)
+            } else {
+                runs.append(Run(id: [AnyHashable("card"), above], isCard: true, pieces: [piece]))
+            }
+        }
+        return runs
+    }
+}
+
+/// A small caps heading between groups of rows; a plain title in Studio.
 struct SettingsHeading: View {
     let text: String
     @Environment(\.theme) private var theme
@@ -37,8 +138,17 @@ struct SettingsHeading: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text.uppercased()).font(.harborTiny).tracking(2).foregroundStyle(theme.inkSubtle)
-            .padding(.top, 26).padding(.bottom, 2).padding(.leading, 6)
+        Group {
+            if Studio.on {
+                Text(text).font(.studio(Studio.bodySize, .semibold)).foregroundStyle(theme.ink)
+                    .padding(.top, 26).padding(.leading, 8)
+            } else {
+                Text(text.uppercased()).font(.harborTiny).tracking(2).foregroundStyle(theme.inkSubtle)
+                    .padding(.top, 26).padding(.bottom, 2).padding(.leading, 6)
+            }
+        }
+        .accessibilityAddTraits(.isHeader)
+        .containerValue(\.settingsPiece, .heading)
     }
 }
 
@@ -50,9 +160,11 @@ struct SettingsNote: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.harborCaption).foregroundStyle(theme.inkSubtle)
+        Text(text).font(Studio.on ? .studio(Studio.metaSize) : .harborCaption)
+            .foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 6).padding(.top, 4)
+            .padding(.horizontal, Studio.on ? 8 : 6).padding(.top, Studio.on ? 0 : 4)
+            .containerValue(\.settingsPiece, .note)
     }
 }
 
@@ -62,13 +174,22 @@ struct SettingsInfoRow: View {
     let title: String
     var detail: String? = nil
     var value: String? = nil
+    @Environment(\.studioGrouped) private var grouped
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ListRowLabel(symbol: symbol, title: title, detail: detail, value: value)
-            .padding(.horizontal, 28).padding(.vertical, 18)
-            .foregroundStyle(theme.ink)
-            .background(theme.surface.opacity(0.45), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        if Studio.on {
+            ListRowLabel(symbol: symbol, title: title, detail: detail, value: value)
+                .padding(.horizontal, 24).padding(.vertical, 16)
+                .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+                .foregroundStyle(theme.ink)
+                .background(grouped ? .clear : theme.surface, in: RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
+        } else {
+            ListRowLabel(symbol: symbol, title: title, detail: detail, value: value)
+                .padding(.horizontal, 28).padding(.vertical, 18)
+                .foregroundStyle(theme.ink)
+                .background(theme.surface.opacity(0.45), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
     }
 }
 
@@ -123,6 +244,7 @@ enum SettingsCheckOutcome: Equatable {
 /// A one-line result under a form: green tick or red warning.
 struct SettingsOutcomeLine: View {
     let outcome: SettingsCheckOutcome
+    @Environment(\.studioGrouped) private var grouped
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -132,7 +254,8 @@ struct SettingsOutcomeLine: View {
             Text(outcome.text).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
         }
         .font(.harborLabel)
-        .padding(.horizontal, 6).padding(.vertical, 8)
+        .padding(.horizontal, Studio.on && grouped ? 24 : 6).padding(.vertical, Studio.on && grouped ? 18 : 8)
+        .frame(maxWidth: Studio.on && grouped ? .infinity : nil, alignment: .leading)
     }
 }
 
@@ -148,7 +271,7 @@ struct SettingsField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(label).font(.harborCaption).foregroundStyle(theme.inkMuted).padding(.leading, 6)
+            Text(label).font(.harborCaption).foregroundStyle(theme.inkMuted).padding(.leading, Studio.on ? 8 : 6)
             Group {
                 if secure {
                     SecureField(placeholder, text: $text)
@@ -160,6 +283,34 @@ struct SettingsField: View {
             .keyboardType(keyboard)
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
+        }
+        .settingsBlock()
+    }
+}
+
+/// Numbered instructions.
+struct SettingsSteps: View {
+    let steps: [String]
+    var font: Font = .harborCaption
+    var numberWidth: CGFloat = 26
+    /// The classic look; Studio always uses the muted ink.
+    var color: Color? = nil
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+            if Studio.on {
+                HStack(alignment: .firstTextBaseline, spacing: 18) {
+                    Text("\(index + 1)").font(.studio(Studio.microSize, .semibold)).foregroundStyle(theme.ink)
+                        .frame(width: 36, height: 36).background(theme.raised, in: Circle())
+                    Text(step).font(font).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text("\(index + 1)").font(font).foregroundStyle(theme.accent).frame(width: numberWidth, alignment: .leading)
+                    Text(step).font(font).foregroundStyle(color ?? theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }
@@ -183,7 +334,7 @@ extension View {
         frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.background)
             .environment(\.theme, theme)
-            .tint(theme.accent)
+            .themeTint(theme)
     }
 }
 

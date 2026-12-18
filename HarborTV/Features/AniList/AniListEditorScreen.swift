@@ -38,6 +38,93 @@ struct AniListEditorScreen: View {
     private var limit: Int { max(entry.total ?? entry.released ?? 9999, entry.progress) }
 
     var body: some View {
+        Group {
+            if Studio.on { studio } else { classic }
+        }
+        .onChange(of: status) { _, now in if now == .completed, let total = entry.total { progress = total } }
+        .confirmationDialog("Remove \(entry.title) from your AniList?", isPresented: Binding(get: { confirmRemove && !Studio.on }, set: { confirmRemove = $0 }), titleVisibility: .visible) {
+            Button("Remove", role: .destructive, action: remove)
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Its progress and score on AniList are deleted.") }
+        .fullScreenCover(isPresented: Binding(get: { confirmRemove && Studio.on }, set: { confirmRemove = $0 })) {
+            StudioDialog(title: "Remove \(entry.title) from your AniList?", message: "Its progress and score on AniList are deleted.") {
+                HStack(spacing: 16) {
+                    Button("Cancel") { confirmRemove = false }.buttonStyle(.studio(.secondary))
+                    Button("Remove") { confirmRemove = false; remove() }.buttonStyle(.studio(.danger))
+                }
+            }
+            .environment(\.theme, theme)
+            .presentationBackground(.clear)
+        }
+    }
+
+    private var statusRow: some View {
+        PickerRow(symbol: status.symbol, title: "Status", options: AniListStatus.allCases, selection: $status) { $0.title(entry.kind) }
+    }
+
+    private var progressRow: some View {
+        AniListStepper(title: entry.kind == .anime ? "Episodes watched" : "Chapters read",
+                       value: entry.total.map { "\(progress) of \($0)" } ?? "\(progress)",
+                       steps: [-10, -1, 1, 10].map { step in (step > 0 ? "+\(step)" : "\(step)", { progress = min(limit, max(0, progress + step)) }) })
+    }
+
+    private var scoreRow: some View {
+        AniListStepper(title: "Score", value: score > 0 ? String(format: "%.1f", score) : "Not scored",
+                       steps: [("−1", { change(-1) }), ("−½", { change(-0.5) }), ("+½", { change(0.5) }), ("+1", { change(1) })])
+    }
+
+    private var studio: some View {
+        ScrollView {
+            HStack(alignment: .top, spacing: 70) {
+                MangaCoverArt(manga: entry.summary, maxWidth: 800)
+                    .frame(width: 360, height: 540)
+                    .clipShape(RoundedRectangle(cornerRadius: Studio.groupRadius, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 32) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(entry.title).font(.studioTitle(Studio.titleSize)).foregroundStyle(theme.ink).lineLimit(2)
+                        Text((["AniList"] + [entry.year.map(String.init), entry.total.map { "\($0) \(entry.unit)s" }].compactMap { $0 }).joined(separator: ", "))
+                            .font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    StudioGroup {
+                        statusRow
+                        progressRow
+                        scoreRow
+                    }
+                    if let failure { SettingsOutcomeLine(outcome: .failed(failure)) }
+                    HStack(spacing: 16) {
+                        Button(isSaving ? "Saving…" : "Save", action: save).buttonStyle(.studio(.primary)).disabled(isSaving)
+                        Button("Cancel") { dismiss() }.buttonStyle(.studio(.secondary))
+                    }
+                    .focusSection()
+                    StudioGroup {
+                        if let manga {
+                            Button { navigate(.aniListMatch(manga)) } label: {
+                                ListRowLabel(symbol: "arrow.left.arrow.right", title: "This is a different title", showsChevron: true)
+                            }
+                            .buttonStyle(ListRowButtonStyle())
+                        }
+                        Button { navigate(.aniListPage(entry)) } label: { ListRowLabel(symbol: "qrcode", title: "Open on AniList", showsChevron: true) }
+                            .buttonStyle(ListRowButtonStyle())
+                        if entry.entryID != nil {
+                            Button { confirmRemove = true } label: { ListRowLabel(symbol: "trash", title: "Remove from my list") }
+                                .buttonStyle(ListRowButtonStyle())
+                                .disabled(isSaving)
+                        }
+                    }
+                }
+                .frame(maxWidth: 1100, alignment: .leading)
+                .focusSection()
+            }
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.vertical, 60)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var classic: some View {
         ScrollView {
             HStack(alignment: .top, spacing: 70) {
                 VStack(alignment: .leading, spacing: 18) {
@@ -51,12 +138,9 @@ struct AniListEditorScreen: View {
                 .frame(width: 400, alignment: .leading)
                 VStack(alignment: .leading, spacing: 18) {
                     Text("AniList").font(.harborTitle).foregroundStyle(theme.ink)
-                    PickerRow(symbol: status.symbol, title: "Status", options: AniListStatus.allCases, selection: $status) { $0.title(entry.kind) }
-                    AniListStepper(title: entry.kind == .anime ? "Episodes watched" : "Chapters read",
-                                   value: entry.total.map { "\(progress) of \($0)" } ?? "\(progress)",
-                                   steps: [-10, -1, 1, 10].map { step in (step > 0 ? "+\(step)" : "\(step)", { progress = min(limit, max(0, progress + step)) }) })
-                    AniListStepper(title: "Score", value: score > 0 ? String(format: "%.1f", score) : "Not scored",
-                                   steps: [("−1", { change(-1) }), ("−½", { change(-0.5) }), ("+½", { change(0.5) }), ("+1", { change(1) })])
+                    statusRow
+                    progressRow
+                    scoreRow
                     if let failure { SettingsOutcomeLine(outcome: .failed(failure)) }
                     HStack(spacing: 20) {
                         Button(isSaving ? "Saving…" : "Save", action: save).buttonStyle(HarborButtonStyle(.primary)).disabled(isSaving)
@@ -85,11 +169,6 @@ struct AniListEditorScreen: View {
             .padding(.vertical, 60)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .onChange(of: status) { _, now in if now == .completed, let total = entry.total { progress = total } }
-        .confirmationDialog("Remove \(entry.title) from your AniList?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remove", role: .destructive, action: remove)
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Its progress and score on AniList are deleted.") }
     }
 
     private func change(_ step: Double) { score = min(10, max(0, score + step)) }
@@ -118,6 +197,27 @@ private struct AniListStepper: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.studio(Studio.labelSize, .medium)).foregroundStyle(theme.ink)
+                Text(value).font(.studio(Studio.metaSize)).monospacedDigit().foregroundStyle(theme.inkMuted)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 16)
+            ForEach(steps, id: \.label) { step in
+                Button(step.label, action: step.act).buttonStyle(.studio(.secondary, size: .small)).accessibilityLabel("\(title) \(step.label)")
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+        .focusSection()
+    }
+
+    private var classic: some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.harborLabel).foregroundStyle(theme.ink)
@@ -141,6 +241,7 @@ private struct AniListLookupScreen: View {
     @State private var entry: AniListEntry?
     @State private var missing = false
     @Environment(\.navigate) private var navigate
+    @Environment(\.theme) private var theme
 
     var body: some View {
         if let entry {
@@ -149,8 +250,26 @@ private struct AniListLookupScreen: View {
             StatusView(symbol: "questionmark.circle", title: "Not found on AniList", message: "AniList has no entry by this name, or couldn't be reached.",
                        actionTitle: manga == nil ? nil : "Match it by hand", action: manga.map { manga in { navigate(.aniListMatch(manga)) } })
         } else {
-            LoadingView(caption: "Looking on AniList").task { entry = await lookup(); missing = entry == nil }
+            Group {
+                if Studio.on { skeleton } else { LoadingView(caption: "Looking on AniList") }
+            }
+            .task { entry = await lookup(); missing = entry == nil }
         }
+    }
+
+    private var skeleton: some View {
+        HStack(alignment: .top, spacing: 70) {
+            StudioSkeleton(radius: Studio.groupRadius).frame(width: 360, height: 540)
+            VStack(alignment: .leading, spacing: 32) {
+                Text("Looking on AniList").font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted)
+                StudioSkeleton(radius: 12).frame(width: 520, height: 44)
+                StudioSkeleton(radius: Studio.groupRadius).frame(height: 260)
+            }
+            .frame(maxWidth: 1100, alignment: .leading)
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .padding(.vertical, 60)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -173,12 +292,18 @@ struct AniListMatchScreen: View {
                 RoomTitle(title: "Match on AniList", subtitle: "Choose the entry that \(manga.title) should update.").padding(.bottom, 16)
                 Group {
                     TextField("Title", text: $query).font(.harborBody).autocorrectionDisabled()
-                    if isSearching, hits.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(40) }
+                    if isSearching, hits.isEmpty {
+                        if Studio.on {
+                            ForEach(0..<4, id: \.self) { _ in StudioSkeleton().frame(height: 140) }
+                        } else {
+                            ProgressView().frame(maxWidth: .infinity).padding(40)
+                        }
+                    }
                     ForEach(hits) { hit in
                         Button { choose(hit) } label: {
                             HStack(spacing: 24) {
                                 MangaCoverArt(manga: hit.summary).frame(width: 72, height: 108).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                ListRowLabel(title: hit.title, detail: [hit.year.map(String.init), hit.total.map { "\($0) chapters" }].compactMap { $0 }.joined(separator: " · "),
+                                ListRowLabel(title: hit.title, detail: [hit.year.map(String.init), hit.total.map { "\($0) chapters" }].compactMap { $0 }.joined(separator: Studio.on ? ", " : " · "),
                                              checked: MangaTracking.shared.links[manga.id]?.anilistID == hit.id)
                             }
                         }

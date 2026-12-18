@@ -7,6 +7,43 @@ struct SettingsThemeSwatch: View {
     var size = CGSize(width: 280, height: 190)
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    /// A small page: the menu's edge, two cards, the theme's ink and accent, its name.
+    private var studio: some View {
+        ZStack(alignment: .topLeading) {
+            theme.background
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    ForEach([theme.surface, theme.elevated, theme.raised], id: \.self) { tone in
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tone).frame(width: 46, height: 64)
+                    }
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(theme.canvas)
+                            .frame(width: 38, height: 38).background(theme.ink, in: Circle())
+                            .frame(maxHeight: .infinity, alignment: .top)
+                    }
+                }
+                .frame(height: 64)
+                HStack(spacing: 8) {
+                    Capsule().fill(theme.ink).frame(width: 46, height: 10)
+                    Capsule().fill(theme.ink.opacity(0.3)).frame(width: 30, height: 10)
+                    Circle().fill(theme.accent).frame(width: 10, height: 10)
+                }
+                .padding(.top, 16)
+                Spacer(minLength: 0)
+                Text(theme.name).font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.ink).lineLimit(1)
+            }
+            .padding(20)
+        }
+        .frame(width: size.width, height: size.height)
+        // Dark themes would melt into the page without it.
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(theme.edge, lineWidth: 1))
+    }
+
+    private var classic: some View {
         ZStack(alignment: .bottomLeading) {
             theme.background
             VStack(alignment: .leading, spacing: 12) {
@@ -46,6 +83,7 @@ struct SettingsThemeGrid: View {
         }
         .padding(.vertical, 16).padding(.horizontal, 10)
         .focusSection()
+        .settingsBlock()
     }
 }
 
@@ -55,6 +93,12 @@ struct SettingsThemeButton: View {
     var isCustom = false
     @State private var deleting = false
 
+    /// A saved theme this app doesn't have shows as Studio, so Studio is the one to tick.
+    private var selected: Bool {
+        let chosen = AppSettings.shared[.themeID]
+        return theme.id == chosen || (theme.id == HarborTheme.studio.id && Studio.on && !HarborTheme.isKnown(chosen))
+    }
+
     var body: some View {
         Button {
             if AppSettings.shared[.reduceMotion] {
@@ -63,7 +107,7 @@ struct SettingsThemeButton: View {
                 withAnimation(.easeInOut(duration: 0.35)) { _ = ThemeStore.shared.use(theme.id) }
             }
         } label: {
-            SettingsThemeSwatch(theme: theme, selected: theme.id == AppSettings.shared[.themeID])
+            SettingsThemeSwatch(theme: theme, selected: selected)
         }
         .buttonStyle(CardButtonStyle(radius: 18, focusScale: 1.06))
         .contextMenu {
@@ -94,9 +138,10 @@ private struct SettingsCustomThemes: View {
             }
             .padding(.vertical, 16).padding(.horizontal, 10)
             .focusSection()
+            .settingsBlock()
             SettingsNote("Colors and background. The layout stays this app's own. Hold a theme to delete it.")
         }
-        ToggleRow(symbol: "appletv.and.iphone", title: "Use the same theme on all devices",
+        ToggleRow(symbol: Studio.on ? "laptopcomputer.and.iphone" : "appletv.and.iphone", title: "Use the same theme on all devices",
                   detail: "This Apple TV follows when you change the theme on a linked device",
                   isOn: Binding(get: { store.followsOthers }, set: { store.followsOthers = $0 }))
     }
@@ -123,7 +168,9 @@ private struct SettingsAccentRows: View {
         let chosen = settings[.accentID]
         let own = HarborTheme.named(settings[.themeID]).accent
         SettingsHeading("Accent color")
-        Text(HarborAccent.name(chosen)).font(.harborBody).foregroundStyle(theme.inkMuted)
+        Text(HarborAccent.name(chosen)).font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(theme.inkMuted)
+            .padding(.leading, Studio.on ? 8 : 0)
+            .settingsBlock()
         HStack(spacing: 30) {
             swatch(own, selected: HarborAccent.color(chosen) == nil, symbol: "paintpalette.fill", name: "From the theme") { settings[.accentID] = "" }
             ForEach(HarborAccent.options, id: \.id) { option in
@@ -132,6 +179,7 @@ private struct SettingsAccentRows: View {
         }
         .padding(.vertical, 16).padding(.horizontal, 10)
         .focusSection()
+        .settingsBlock()
         SettingsLinkRow(symbol: "eyedropper", title: "Your own color", value: HarborAccent.normalized(chosen)?.uppercased() ?? "Not set") { Self.spec.route }
     }
 
@@ -140,7 +188,7 @@ private struct SettingsAccentRows: View {
             ZStack {
                 color
                 if selected || symbol != nil {
-                    Image(systemName: selected ? "checkmark" : symbol ?? "").font(.system(size: 30, weight: .bold))
+                    Image(systemName: selected ? "checkmark" : symbol ?? "").font(.system(size: 30, weight: Studio.on ? .semibold : .bold))
                         .foregroundStyle(color.isBright ? .black : .white)
                 }
             }
@@ -158,15 +206,17 @@ struct SettingsAppearanceSection: View {
     private var settings: AppSettings { .shared }
 
     private var rooms: [RoomID] {
-        RoomID.allCases.filter { $0 != .settings && RoomRegistry.views[$0] != nil }
+        RoomID.allCases.filter { $0 != .settings && ($0 != .videos || !VideoSites.usable.isEmpty) && RoomRegistry.views[$0] != nil }
     }
 
     var body: some View {
         let current = HarborTheme.named(settings[.themeID])
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             SettingsHeading("Theme")
             Text(Festive.themeOn ? "Christmas colors are on. \(current.name) comes back after the season." : "\(current.name). \(current.blurb)")
-                .font(.harborBody).foregroundStyle(theme.inkMuted)
+                .font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(theme.inkMuted)
+                .padding(.leading, Studio.on ? 8 : 0)
+                .settingsBlock()
             SettingsThemeGrid()
             SettingsCustomThemes()
             SettingsAccentRows()
@@ -178,6 +228,31 @@ struct SettingsAppearanceSection: View {
             SettingsHeading("Motion")
             ToggleRow(symbol: "wind", title: "Reduce motion", detail: "Fewer moving backdrops, fades instead of slides",
                       isOn: settings.binding(.reduceMotion))
+
+            if Studio.on {
+                SettingsHeading("Cards")
+                ToggleRow(symbol: "tag", title: "Labels on cards", detail: "New, Up next, time left and scores",
+                          isOn: settings.binding(.studioCardLabels))
+            }
+
+            SettingsHeading("Menu")
+            PickerRow(symbol: "sidebar.left", title: "Menu position", detail: "Down the left side, or across the top of the screen",
+                      options: MenuPosition.allCases, selection: Binding(
+                          get: { MenuPosition.current },
+                          set: { settings[.menuPosition] = $0.rawValue })) { $0.title }
+            if Studio.on, MenuPosition.current == .left {
+                PickerRow(symbol: "sidebar.squares.left", title: "Menu style", detail: "A column beside the page, or a panel over it",
+                          options: MenuStyle.allCases, selection: Binding(
+                              get: { MenuStyle.current },
+                              set: { settings[.menuStyle] = $0.rawValue })) { $0.title }
+                ToggleRow(symbol: "sidebar.leading", title: "Collapse menu", detail: "Out of sight while you browse. Off: it stays open beside the page",
+                          isOn: settings.binding(MenuStyle.current.collapse))
+            }
+            SettingsNote(Studio.on
+                ? (MenuPosition.current == .top ? "Press Up at the top of a room to reach the menu, or press Back." : "Move left to reach the menu, or press Back at the top of a room.")
+                : MenuPosition.current == .top
+                ? "The top bar folds away as you scroll down a room; press Up to bring it back. Rooms that do not fit in it are under More."
+                : "The sidebar folds down to a small tab while you browse a room. Move left to open it again.")
 
             SettingsHeading("Rooms")
             PickerRow(symbol: "door.left.hand.open", title: "Open Harbor on", options: [""] + StartRoom.choices.map(\.rawValue),
@@ -196,7 +271,7 @@ struct SettingsAppearanceSection: View {
                         settings[.hiddenRooms] = hidden
                     }))
             }
-            SettingsNote("Rooms turned off leave the sidebar for this profile. Settings always stays.")
+            SettingsNote(Studio.on ? "Rooms turned off leave the menu for this profile. Settings always stays." : "Rooms turned off leave the sidebar for this profile. Settings always stays.")
         }
     }
 }
@@ -204,6 +279,30 @@ struct SettingsAppearanceSection: View {
 extension SettingKey where Value == String {
     /// The room Harbor opens on (a `RoomID`); empty is Home, or Kids in a kid profile.
     static let startRoom = SettingKey("general.startRoom", default: "")
+    /// Where the room menu sits (a `MenuPosition`). The left sidebar unless the viewer picks the top bar.
+    static let menuPosition = SettingKey("appearance.menuPosition", default: MenuPosition.left.rawValue)
+    /// How Studio draws the left menu (a `MenuStyle`). Stays on this Apple TV.
+    static let menuStyle = SettingKey("appearance.menuStyle", default: MenuStyle.floating.rawValue)
+}
+
+/// The room menu down the left or across the top: `StudioShell` in Studio, the system's own in Harbor classic.
+enum MenuPosition: String, CaseIterable {
+    case left, top
+
+    var title: String { self == .top ? "Top" : "Left" }
+
+    @MainActor static var current: MenuPosition { MenuPosition(rawValue: AppSettings.shared[.menuPosition]) ?? .left }
+}
+
+/// Studio's left menu: a column joined to the edge of the screen, or a panel over the page.
+enum MenuStyle: String, CaseIterable {
+    case classic, floating
+
+    var title: String { self == .classic ? "Classic" : "Floating" }
+    /// Each style has its own "Collapse menu".
+    var collapse: SettingKey<Bool> { self == .classic ? .menuClassicCollapse : .menuCollapse }
+
+    @MainActor static var current: MenuStyle { MenuStyle(rawValue: AppSettings.shared[.menuStyle]) ?? .floating }
 }
 
 /// Which room opens first.
@@ -211,10 +310,10 @@ enum StartRoom {
     private static var standard: RoomID { AppSettings.shared.activeProfile.isKid ? .kids : .home }
 
     /// Rooms the viewer can see, other than the usual one, which is listed as the empty choice.
-    static var choices: [RoomID] { AppGates.visibleRooms.filter { $0 != standard && $0 != .settings && $0 != .search } }
+    @MainActor static var choices: [RoomID] { AppGates.visibleRooms.filter { $0 != standard && $0 != .settings && $0 != .search } }
 
     /// The viewer's choice while it is still in the sidebar.
-    static var current: RoomID {
+    @MainActor static var current: RoomID {
         guard let room = RoomID(rawValue: AppSettings.shared[.startRoom]), AppGates.visibleRooms.contains(room) else { return standard }
         return room
     }

@@ -104,6 +104,19 @@ final class BrowseRoomModel {
 }
 
 extension ContinueWatchingEntry {
+    /// "S2 E4"
+    var browseTag: String? {
+        guard let season, let episode else { return nil }
+        return "S\(season) E\(episode)"
+    }
+
+    /// "23 min left"
+    var browseTimeLeft: String? {
+        guard !isUpNext, duration > 0 else { return nil }
+        let minutes = Int((remaining / 60).rounded())
+        return minutes > 0 ? "\(minutes) min left" : nil
+    }
+
     /// "S2 · E4 · 23 min left"
     var browseSubtitle: String? {
         var parts: [String] = []

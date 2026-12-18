@@ -53,6 +53,92 @@ enum SportsFormat {
     }
 }
 
+/// What differs between Harbor classic and Studio in the Sports screens.
+extension Font.Weight {
+    static var sportsBold: Font.Weight { Studio.on ? .semibold : .bold }
+    static var sportsHeavy: Font.Weight { Studio.on ? .semibold : .heavy }
+}
+
+extension HarborTheme {
+    /// Chosen or highlighted text and icons.
+    var sportsMark: Color { Studio.on ? ink : accent }
+    /// The quietest text.
+    var sportsQuiet: Color { Studio.on ? inkMuted : inkSubtle }
+    /// A small name beside the main text, such as the game or app.
+    var sportsTag: Color { Studio.on ? inkMuted : accent }
+}
+
+/// The background of a sports card: flat in Studio, a soft fade or a team's colour in the classic look.
+struct SportsCardFill: View {
+    var tint: Color? = nil
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if Studio.on {
+            theme.surface
+        } else {
+            LinearGradient(colors: [tint ?? theme.elevated, theme.surface], startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
+enum SportsLook {
+    /// The space between cards in a row: the shared one in Studio, the given one in the classic look.
+    static func gap(_ classic: CGFloat) -> CGFloat { Studio.on ? Studio.cardGap : classic }
+    /// Between stacked blocks that each take focus, so the ring has room in Studio.
+    static func rowGap(_ classic: CGFloat) -> CGFloat { Studio.on ? 14 : classic }
+}
+
+/// W, L or D as a calm square, for the Studio look.
+struct SportsResultMark: View {
+    let letter: String
+    /// nil for a draw.
+    let won: Bool?
+    var size: CGFloat = 28
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text(letter).font(.system(size: size * 0.6, weight: .semibold))
+            .foregroundStyle(won.map { $0 ? Color(red: 0.36, green: 0.78, blue: 0.52) : theme.danger } ?? theme.inkMuted)
+            .frame(width: size, height: size)
+            .background(theme.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
+/// List rows: one flat card in Studio, separate rows in the classic look.
+struct SportsRowGroup<Rows: View>: View {
+    /// Only shown in Studio.
+    var title: String? = nil
+    var footer: String? = nil
+    /// Between the rows of the classic look.
+    var spacing: CGFloat = 12
+    var lazy = false
+    @ViewBuilder var rows: () -> Rows
+
+    var body: some View {
+        if Studio.on {
+            StudioGroup(title, footer: footer, rows: rows)
+        } else if lazy {
+            LazyVStack(spacing: spacing) { rows() }
+        } else {
+            VStack(spacing: spacing) { rows() }
+        }
+    }
+}
+
+/// The red "Live" pill of the Studio look.
+struct SportsLivePill: View {
+    var text = "Live"
+    var large = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text(text).font(.studio(large ? Studio.labelSize : Studio.metaSize, .semibold)).foregroundStyle(.white).lineLimit(1)
+            .padding(.horizontal, large ? 16 : 12).padding(.vertical, large ? 7 : 4)
+            .background(theme.danger, in: Capsule(style: .continuous))
+    }
+}
+
 /// A team, athlete or league mark with a monogram when the feed has no image.
 struct SportsLogo: View {
     let url: URL?
@@ -82,7 +168,7 @@ struct SportsLogo: View {
         ZStack {
             Circle().fill(theme.raised)
             Text(SportsFormat.monogram(name))
-                .font(.system(size: max(18, size * 0.34), weight: .bold))
+                .font(.system(size: max(18, size * 0.34), weight: .sportsBold))
                 .foregroundStyle(theme.inkMuted)
         }
     }
@@ -95,8 +181,21 @@ struct SportsStatusPill: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    @ViewBuilder private var studio: some View {
         let text = SportsFormat.status(game)
-        HStack(spacing: 8) {
+        if game.isLive {
+            SportsLivePill(text: game.detail.isEmpty ? "Live" : text, large: large)
+        } else {
+            Text(text).font(.studio(large ? Studio.labelSize : Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted).lineLimit(1)
+        }
+    }
+
+    private var classic: some View {
+        let text = SportsFormat.status(game)
+        return HStack(spacing: 8) {
             if game.isLive {
                 Circle().fill(.white).frame(width: 8, height: 8)
                 Text("LIVE").fontWeight(.heavy)
@@ -136,11 +235,9 @@ struct SportsGameCard: View {
             }
             .padding(22)
             .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-            .background(
-                LinearGradient(colors: [theme.elevated, theme.surface], startPoint: .top, endPoint: .bottom)
-            )
+            .background(SportsCardFill())
             .overlay(alignment: .top) {
-                if game.isLive { Rectangle().fill(theme.danger).frame(height: 4) }
+                if game.isLive, !Studio.on { Rectangle().fill(theme.danger).frame(height: 4) }
             }
         }
         .buttonStyle(CardButtonStyle(focusScale: 1.06))
@@ -158,7 +255,7 @@ struct SportsGameCard: View {
                 Text(game.league).font(.harborTiny).foregroundStyle(theme.inkMuted)
             }
             if followed {
-                Image(systemName: "star.fill").font(.system(size: 18)).foregroundStyle(theme.accent)
+                Image(systemName: "star.fill").font(.system(size: 18)).foregroundStyle(theme.sportsTag)
             }
             Spacer(minLength: 8)
             SportsStatusPill(game: game)
@@ -178,31 +275,31 @@ struct SportsGameCard: View {
         return HStack(spacing: 14) {
             SportsLogo(url: side.logoURL, name: side.name, size: 48, portrait: side.isAthlete)
             if let rank = side.rank {
-                Text("\(rank)").font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                Text("\(rank)").font(.harborTiny).foregroundStyle(theme.sportsQuiet)
             }
-            Text(side.name).font(.harborLabel).fontWeight(open && side.winner ? .bold : .medium)
+            Text(side.name).font(.harborLabel).fontWeight(open && side.winner ? .sportsBold : .medium)
                 .foregroundStyle(lost ? theme.inkMuted : theme.ink).lineLimit(1).minimumScaleFactor(0.75)
             if side.serving == true, game.isLive {
-                Circle().fill(theme.accent).frame(width: 9, height: 9)
+                Circle().fill(theme.sportsMark).frame(width: 9, height: 9)
             }
             Spacer(minLength: 8)
             if open, game.state != .pre, !side.score.isEmpty {
-                Text(side.score).font(.system(size: 34, weight: .bold)).monospacedDigit()
+                Text(side.score).font(.system(size: 34, weight: .sportsBold)).monospacedDigit()
                     .foregroundStyle(lost ? theme.inkMuted : theme.ink)
             } else if game.state == .pre, let record = side.record {
-                Text(record).font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                Text(record).font(.harborTiny).foregroundStyle(theme.sportsQuiet)
             }
         }
     }
 
     private var fieldBody: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(game.title).font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).lineLimit(2)
+            Text(game.title).font(.harborLabel).fontWeight(.sportsBold).foregroundStyle(theme.ink).lineLimit(2)
             let leaders = game.field.isEmpty ? [game.home, game.away].filter { !$0.name.isEmpty } : Array(game.field.prefix(3))
             if game.state != .pre, SportsSettings.shared.shows(game) {
                 ForEach(Array(leaders.prefix(3).enumerated()), id: \.offset) { _, side in
                     HStack(spacing: 10) {
-                        Text(side.score.isEmpty ? "–" : side.score).font(.harborTiny).monospacedDigit().foregroundStyle(theme.inkSubtle)
+                        Text(side.score.isEmpty ? "–" : side.score).font(.harborTiny).monospacedDigit().foregroundStyle(theme.sportsQuiet)
                             .frame(width: 58, alignment: .leading)
                         Text(side.name).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(1)
                     }
@@ -213,7 +310,7 @@ struct SportsGameCard: View {
 
     private var footer: some View {
         let text = (SportsSettings.shared.shows(game) ? game.moment : nil) ?? SportsFormat.stage(game) ?? SportsFormat.broadcasts(game) ?? game.context?.venue.nilIfEmpty
-        return Text(text ?? " ").font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+        return Text(text ?? " ").font(.harborTiny).foregroundStyle(theme.sportsQuiet).lineLimit(1)
     }
 
     private var accessibilityText: String {
@@ -236,7 +333,7 @@ struct SportsGameRail: View {
     @State private var favorites = SportsFavoritesStore.shared
 
     var body: some View {
-        CardRow(title: title, subtitle: subtitle, items: games, id: \.uid, spacing: 30) { game in
+        CardRow(title: title, subtitle: subtitle, items: games, id: \.uid, spacing: SportsLook.gap(30)) { game in
             SportsGameCard(game: game, followed: favorites.involvesFollowedTeam(game), onFocus: onFocus) {
                 navigate(SportsRoutes.match(game))
             }
@@ -258,10 +355,27 @@ struct SportsFocusBlock<Content: View>: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        if Studio.on {
+            padded
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
+                .focusable(true)
+                .focused($focused)
+                .studioFocus(focused, scale: 1)
+                .zIndex(focused ? 1 : 0)
+        } else {
+            classic
+        }
+    }
+
+    private var padded: some View {
         content()
             .padding(.horizontal, 22)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var classic: some View {
+        padded
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(focused ? theme.raised : theme.surface.opacity(0.55))

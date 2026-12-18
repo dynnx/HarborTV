@@ -17,8 +17,8 @@ struct SportsManageView: View {
                           subtitle: "\(favorites.leagueKeys.count) \(favorites.leagueKeys.count == 1 ? "league" : "leagues") · \(followed) \(followed == 1 ? "team" : "teams") followed")
 
                 if !favorites.teams.isEmpty {
-                    CardRow(title: "Your teams", items: favorites.teams, id: \.uid, spacing: 30) { team in
-                        VStack(spacing: 12) {
+                    CardRow(title: "Your teams", items: favorites.teams, id: \.uid, spacing: SportsLook.gap(30)) { team in
+                        VStack(spacing: Studio.on ? 20 : 12) {
                             Button { navigate(SportsRoutes.team(team)) } label: {
                                 SportsLogo(url: team.logoURL, name: team.name, size: 120).padding(24)
                                     .background(theme.surface)
@@ -34,12 +34,12 @@ struct SportsManageView: View {
 
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 14) {
-                        Chip(title: "This page", symbol: "rectangle.grid.1x2", selected: group == "page") { group = "page" }
+                        Chip(title: "This page", symbol: Studio.on ? nil : "rectangle.grid.1x2", selected: group == "page") { group = "page" }
                         ForEach(SportsLeagueCatalog.populatedGroups) { g in
                             let count = SportsLeagueCatalog.leagues(in: g.key).filter { favorites.follows(league: $0.key) }.count
-                            Chip(title: count > 0 ? "\(g.name) · \(count)" : g.name, symbol: g.symbol, selected: group == g.key) { group = g.key }
+                            Chip(title: count > 0 ? "\(g.name) · \(count)" : g.name, symbol: Studio.on ? nil : g.symbol, selected: group == g.key) { group = g.key }
                         }
-                        Chip(title: "Esports", symbol: "gamecontroller.fill", selected: group == "esports") { group = "esports" }
+                        Chip(title: "Esports", symbol: Studio.on ? nil : "gamecontroller.fill", selected: group == "esports") { group = "esports" }
                     }
                     .padding(.horizontal, Metrics.gutter)
                     .padding(.vertical, 14)
@@ -63,32 +63,48 @@ struct SportsManageView: View {
 
     private var pageList: some View {
         let sports = SportsBoardStore.shared.esportsTitles.map(\.shortName) + SportsLeagueCatalog.populatedGroups.filter { favorites.groups.contains($0.key) }.map(\.name)
-        return LazyVStack(spacing: 12) {
-            Button { navigate(SportsRoutes.choose) } label: {
-                ListRowLabel(symbol: "checklist", title: "Sports you watch", detail: sports.isEmpty ? "Nothing picked yet" : sports.joined(separator: ", "), showsChevron: true)
+        let shown = SportsSettings.shared
+        return LazyVStack(spacing: Studio.on ? 40 : 12) {
+            part("What you watch") {
+                Button { navigate(SportsRoutes.choose) } label: {
+                    ListRowLabel(symbol: "checklist", title: "Sports you watch", detail: sports.isEmpty ? "Nothing picked yet" : sports.joined(separator: ", "), showsChevron: true)
+                }
+                .buttonStyle(ListRowButtonStyle())
+                ToggleRow(symbol: "star", title: "Only my teams", detail: "Leaves out every game without a team you follow", isOn: Binding(get: { favorites.onlyMyTeams }, set: { favorites.onlyMyTeams = $0 }))
             }
-            .buttonStyle(ListRowButtonStyle())
-            ToggleRow(symbol: "star", title: "Only my teams", detail: "Leaves out every game without a team you follow", isOn: Binding(get: { favorites.onlyMyTeams }, set: { favorites.onlyMyTeams = $0 }))
-            ForEach(SportsCalendarSport.allCases, id: \.self) { sport in
-                ToggleRow(symbol: sport.symbol, title: sport.title, detail: "The season calendar, with reminders", isOn: Binding(get: { favorites.watches(sport) }, set: { favorites.setWatches(sport, $0) }))
+            part("Season calendars") {
+                ForEach(SportsCalendarSport.allCases, id: \.self) { sport in
+                    ToggleRow(symbol: sport.symbol, title: sport.title, detail: "The season calendar, with reminders", isOn: Binding(get: { favorites.watches(sport) }, set: { favorites.setWatches(sport, $0) }))
+                }
             }
-            let shown = SportsSettings.shared
-            ToggleRow(symbol: "eye.slash", title: "Hide scores", detail: "Covers scores and results until you ask for them", isOn: Binding(get: { shown.hidesScores }, set: { shown.hidesScores = $0 }))
-            if shown.oddsAllowed {
-                ToggleRow(symbol: "percent", title: "Show betting odds", detail: "The lines ESPN lists with a game, under Facts", isOn: Binding(get: { shown.showsOdds }, set: { shown.showsOdds = $0 }))
-                ToggleRow(symbol: "chart.pie", title: "Prediction market percentages", detail: "What people on Polymarket expect, under Facts", isOn: Binding(get: { shown.showsMarketOdds }, set: { shown.showsMarketOdds = $0 }))
+            part("Scores") {
+                ToggleRow(symbol: "eye.slash", title: "Hide scores", detail: "Covers scores and results until you ask for them", isOn: Binding(get: { shown.hidesScores }, set: { shown.hidesScores = $0 }))
+                if shown.oddsAllowed {
+                    ToggleRow(symbol: "percent", title: "Show betting odds", detail: "The lines ESPN lists with a game, under Facts", isOn: Binding(get: { shown.showsOdds }, set: { shown.showsOdds = $0 }))
+                    ToggleRow(symbol: "chart.pie", title: "Prediction market percentages", detail: "What people on Polymarket expect, under Facts", isOn: Binding(get: { shown.showsMarketOdds }, set: { shown.showsMarketOdds = $0 }))
+                }
             }
-            ForEach(SportsPageRow.allCases) { row in
-                ToggleRow(title: row.name, isOn: Binding(get: { favorites.shows(row) }, set: { favorites.set(row, shown: $0) }))
+            part("Rows on this page") {
+                ForEach(SportsPageRow.allCases) { row in
+                    ToggleRow(title: row.name, isOn: Binding(get: { favorites.shows(row) }, set: { favorites.set(row, shown: $0) }))
+                }
             }
         }
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
     }
 
+    /// A titled card of rows in Studio; in the classic look the rows just follow each other.
+    @ViewBuilder
+    private func part<Rows: View>(_ title: String, @ViewBuilder rows: @escaping () -> Rows) -> some View {
+        if Studio.on { StudioGroup(title, rows: rows) } else { rows() }
+    }
+
+    /// Soccer alone has some 150 leagues, so Studio's card is built here around lazy rows; `StudioGroup` makes them all at once.
     private var leagueList: some View {
-        LazyVStack(spacing: 12) {
-            ForEach(SportsLeagueCatalog.leagues(in: group)) { league in
+        let leagues = SportsLeagueCatalog.leagues(in: group)
+        return LazyVStack(spacing: Studio.on ? 0 : 12) {
+            ForEach(leagues) { league in
                 let following = favorites.follows(league: league.key)
                 let teams = favorites.teams.filter { $0.leagueKey == league.key }.count
                 HStack(spacing: 14) {
@@ -103,17 +119,24 @@ struct SportsManageView: View {
                         .buttonStyle(HarborButtonStyle(.secondary, compact: true))
                     }
                 }
+                .padding(.top, Studio.on && league.id != leagues.first?.id ? 1 : 0)
+                .background(alignment: .top) {
+                    if Studio.on, league.id != leagues.first?.id { Rectangle().fill(theme.edgeSoft).frame(height: 1).padding(.horizontal, 28) }
+                }
             }
         }
+        .environment(\.studioGrouped, Studio.on)
+        .padding(Studio.on ? 8 : 0)
+        .background(Studio.on ? theme.surface : .clear, in: RoundedRectangle(cornerRadius: Studio.groupRadius, style: .continuous))
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
     }
 
     private var esportsList: some View {
-        LazyVStack(spacing: 12) {
+        SportsRowGroup(lazy: true) {
             Button { navigate(SportsRoutes.esportsPicker(nil)) } label: {
                 let count = SportsEsportsStore.shared.teams.count
-                ListRowLabel(symbol: "star", title: "Esports teams", detail: "Follow teams in VALORANT, League, Counter-Strike and Dota", value: count > 0 ? "\(count) followed" : nil, showsChevron: true)
+                ListRowLabel(symbol: "star", title: "Esports teams", detail: "Follow teams in VALORANT, Rocket League, Counter-Strike and more", value: count > 0 ? "\(count) followed" : nil, showsChevron: true)
             }
             .buttonStyle(ListRowButtonStyle())
             ForEach(SportsEsportsTitle.allCases) { title in
@@ -157,7 +180,7 @@ struct SportsTeamPickerView: View {
     @State private var favorites = SportsFavoritesStore.shared
     @Environment(\.theme) private var theme
 
-    private let columns = Array(repeating: GridItem(.fixed(250), spacing: 30), count: 6)
+    private var columns: [GridItem] { Array(repeating: GridItem(.fixed(250), spacing: 30), count: StudioMenu.columns) }
 
     var body: some View {
         ScrollView {
@@ -177,14 +200,14 @@ struct SportsTeamPickerView: View {
                         LazyVGrid(columns: columns, alignment: .leading, spacing: 36) {
                             ForEach(teams, id: \.uid) { team in
                                 let following = favorites.follows(teamID: team.id, leagueKey: team.leagueKey)
-                                VStack(spacing: 12) {
+                                VStack(spacing: Studio.on ? 20 : 12) {
                                     Button { favorites.toggle(team: team) } label: {
                                         SportsLogo(url: team.logoURL, name: team.name, size: 130)
                                             .frame(width: 250, height: 190)
-                                            .background(theme.surface)
+                                            .background(following && Studio.on ? theme.raised : theme.surface)
                                             .overlay(alignment: .topTrailing) {
                                                 if following {
-                                                    Image(systemName: "star.fill").font(.system(size: 26)).foregroundStyle(theme.accent).padding(14)
+                                                    Image(systemName: "star.fill").font(.system(size: 26)).foregroundStyle(theme.sportsMark).padding(14)
                                                 }
                                             }
                                     }

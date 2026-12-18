@@ -121,9 +121,9 @@ struct LiveVODView: View {
     var body: some View {
         @Bindable var model = model
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
+            LazyVStack(alignment: .leading, spacing: Studio.on ? 34 : 28) {
                 HStack(alignment: .center, spacing: 30) {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: Studio.on ? 8 : 6) {
                         Text("On demand").font(.harborTitle).foregroundStyle(theme.ink)
                         Text(subtitle).font(.harborLabel).foregroundStyle(theme.inkMuted).lineLimit(1)
                     }
@@ -164,8 +164,12 @@ struct LiveVODView: View {
         VStack(alignment: .leading, spacing: 4) {
             ScrollView(.horizontal) {
                 HStack(spacing: 14) {
-                    Chip(title: "Movies", symbol: "film", selected: model.kind == .movies) { model.kind = .movies }
-                    Chip(title: "Series", symbol: "tv", selected: model.kind == .series) { model.kind = .series }
+                    if Studio.on {
+                        StudioSegments(options: [(.movies, "Movies"), (.series, "Series")], selection: Binding(get: { model.kind }, set: { model.kind = $0 }))
+                    } else {
+                        Chip(title: "Movies", symbol: "film", selected: model.kind == .movies) { model.kind = .movies }
+                        Chip(title: "Series", symbol: "tv", selected: model.kind == .series) { model.kind = .series }
+                    }
                     if sources.count > 1 {
                         Rectangle().fill(theme.edge).frame(width: 2, height: 30).padding(.horizontal, 6)
                         ForEach(sources) { playlist in
@@ -203,7 +207,15 @@ struct LiveVODView: View {
             let state = vod.state(of: current.id)
             let library = vod.library(for: current.id)
             if library == nil, state.isLoading || state == .idle {
-                LoadingView(caption: "Loading the on-demand library").frame(height: 420)
+                if Studio.on {
+                    VStack(alignment: .leading, spacing: 30) {
+                        Text("Loading the on-demand library").font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted)
+                            .padding(.horizontal, Metrics.gutter)
+                        StudioRowSkeleton(showsTitles: true)
+                    }
+                } else {
+                    LoadingView(caption: "Loading the on-demand library").frame(height: 420)
+                }
             } else if library == nil, let failure = state.error {
                 StatusView(symbol: "film.stack", title: "The library could not be loaded", message: failure, actionTitle: "Try again") {
                     Task { await vod.load(current, force: true); model.libraryChanged() }

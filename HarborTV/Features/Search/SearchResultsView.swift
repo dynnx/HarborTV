@@ -3,10 +3,17 @@ import SwiftUI
 /// The rails for one query: top results, movies, shows, anime, people, one rail per addon catalog, channels.
 struct SearchResultsView: View {
     let model: SearchRoomModel
+    /// Studio's pills over the results.
+    @State private var picked = SearchKind.all
     @Environment(\.navigate) private var navigate
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         statusLine
         if model.tmdbUnavailable, model.hasResults {
             Text("TMDB did not answer, so these results come from Cinemeta and may be incomplete.")
@@ -23,6 +30,137 @@ struct SearchResultsView: View {
         }
         if ParentalGate.allows(room: .manga), !model.kidMode { MangaResultsRail(query: model.shownQuery) }
     }
+
+    // MARK: Studio
+
+    private var kinds: [SearchKind] {
+        SearchKind.allCases.filter { kind in
+            switch kind {
+            case .all, .movies, .shows: true
+            case .anime: hasAnimeRoom
+            case .people: model.hasTMDB
+            case .channels: !isHidden(.live) && ParentalGate.allows(room: .live) && IPTVStore.shared.hasPlaylists
+            case .manga: ParentalGate.allows(room: .manga)
+            }
+        }
+    }
+    private var kind: SearchKind { kinds.contains(picked) ? picked : .all }
+    private var hasAnimeRoom: Bool { !isHidden(.anime) && ParentalGate.allows(room: .anime) }
+    private func isHidden(_ room: RoomID) -> Bool { AppSettings.shared[.hiddenRooms].contains(room.rawValue) }
+
+    @ViewBuilder
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            StudioSegments(options: kinds.map { ($0, $0.title) }, selection: Binding(get: { kind }, set: { picked = $0 }))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .focusSection()
+            studioStatus
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .padding(.bottom, -24)
+
+        if kind == .all {
+            if model.hasResults {
+                rails.opacity(model.isStale ? 0.55 : 1)
+            } else if model.isSearching || model.isStale {
+                RowSkeleton(title: "Movies")
+                RowSkeleton(title: "Shows")
+            } else {
+                empty
+            }
+        } else if kind != .manga {
+            studioKind
+        }
+        if kinds.contains(.manga), !model.kidMode, kind == .all || kind == .manga { MangaResultsRail(query: model.shownQuery) }
+    }
+
+    /// One quiet line, always as tall, so the rows under it never jump.
+    private var studioStatus: some View {
+        HStack(spacing: 14) {
+            if kind == .manga {
+                Text("Matches from your manga sources show up here.")
+            } else if model.isSearching {
+                ProgressView().scaleEffect(0.7).frame(width: 28, height: 28)
+                Text("Searching")
+            } else if model.tmdbUnavailable, model.hasResults {
+                Text("TMDB did not answer, so these results come from Cinemeta and may be incomplete.")
+            } else if model.hasResults {
+                let count = model.resultCount
+                Text("\(count) \(count == 1 ? "result" : "results") for \u{201C}\(model.shownQuery)\u{201D}")
+            }
+        }
+        .font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted).lineLimit(1)
+        .frame(height: 30)
+    }
+
+    /// Everything of the chosen kind, as grids: the fused results first, then what each addon adds.
+    @ViewBuilder
+    private var studioKind: some View {
+        let sections = studioSections
+        let isEmpty = sections.isEmpty && !(kind == .people && !model.people.isEmpty) && !(kind == .channels && !model.channels.isEmpty)
+        let waiting = model.isSearching || model.isStale
+        if isEmpty, waiting {
+            RowSkeleton(title: kind.title)
+        } else if isEmpty, !model.hasResults {
+            empty
+        } else if isEmpty {
+            StatusView(symbol: "magnifyingglass", title: "No \(kind.phrase) for \u{201C}\(model.shownQuery)\u{201D}",
+                       message: "Other kinds of results did match.", actionTitle: "Show everything") { picked = .all }
+        } else {
+            Group {
+                if kind == .people {
+                    gridSection("People", count: model.people.count) {
+                        LazyVGrid(columns: columns(210), alignment: .leading, spacing: 48) {
+                            ForEach(model.people) { personCard($0) }
+                        }
+                        .padding(.horizontal, Metrics.gutter)
+                        .focusSection()
+                    }
+                } else if kind == .channels {
+                    gridSection("Channels", count: model.channels.count) {
+                        LazyVGrid(columns: columns(440), alignment: .leading, spacing: Metrics.cardSpacing) {
+                            ForEach(model.channels) { channelCard($0) }
+                        }
+                        .padding(.horizontal, Metrics.gutter)
+                        .focusSection()
+                    }
+                } else {
+                    ForEach(sections) { section in
+                        gridSection(section.title, count: section.items.count) { MediaGrid(items: section.items, onSelect: open) }
+                    }
+                }
+            }
+            .opacity(model.isStale ? 0.55 : 1)
+        }
+    }
+
+    private var studioSections: [SearchRoomModel.AddonRail] {
+        let own: [MediaItem]
+        switch kind {
+        case .movies: own = model.movies
+        case .shows: own = model.shows
+        case .anime: own = model.anime
+        default: return []
+        }
+        let addons = model.addonRails.compactMap { rail -> SearchRoomModel.AddonRail? in
+            let items = rail.items.filter { kind.holds($0.type, animeApart: hasAnimeRoom) }
+            return items.isEmpty ? nil : .init(id: rail.id, title: rail.title, items: items)
+        }
+        return (own.isEmpty ? [] : [.init(id: "harbor-\(kind)", title: kind.title, items: own)]) + addons
+    }
+
+    private func columns(_ width: CGFloat) -> [GridItem] {
+        [GridItem(.adaptive(minimum: width, maximum: width), spacing: Metrics.cardSpacing, alignment: .top)]
+    }
+
+    private func gridSection(_ title: String, count: Int, @ViewBuilder grid: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 30) {
+            RowHeader(title: title, subtitle: "\(count) \(count == 1 ? "result" : "results")")
+            grid()
+        }
+    }
+
+    // MARK: Rows
 
     private var statusLine: some View {
         HStack(spacing: 14) {
@@ -54,12 +192,7 @@ struct SearchResultsView: View {
             MediaRow(title: rail.title, subtitle: "\(rail.items.count)", items: rail.items, onSelect: open)
         }
         if !model.channels.isEmpty {
-            CardRow(title: "Channels", items: model.channels, id: \.id, spacing: 28) { channel in
-                SearchChannelCard(channel: channel) {
-                    model.commit()
-                    IPTVPlayback.play(channel)
-                }
-            }
+            CardRow(title: "Channels", items: model.channels, id: \.id, spacing: Studio.on ? Metrics.cardSpacing : 28) { channelCard($0) }
         }
         if model.pending.contains(.addons) { RowSkeleton(title: "Addons") }
     }
@@ -67,12 +200,21 @@ struct SearchResultsView: View {
     @ViewBuilder
     private var peopleRail: some View {
         if !model.people.isEmpty {
-            CardRow(title: "People", items: model.people, id: \.id) { credit in
-                PersonCard(credit: credit) {
-                    model.commit()
-                    navigate(.person(credit.id, name: credit.name))
-                }
-            }
+            CardRow(title: "People", items: model.people, id: \.id) { personCard($0) }
+        }
+    }
+
+    private func personCard(_ credit: Credit) -> some View {
+        PersonCard(credit: credit) {
+            model.commit()
+            navigate(.person(credit.id, name: credit.name))
+        }
+    }
+
+    private func channelCard(_ channel: IPTVChannel) -> some View {
+        SearchChannelCard(channel: channel) {
+            model.commit()
+            IPTVPlayback.play(channel)
         }
     }
 
@@ -102,6 +244,37 @@ struct SearchResultsView: View {
     }
 }
 
+/// What Studio's pills over the results keep.
+private enum SearchKind: CaseIterable {
+    case all, movies, shows, anime, people, channels, manga
+
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .movies: "Movies"
+        case .shows: "Shows"
+        case .anime: "Anime"
+        case .people: "People"
+        case .channels: "Channels"
+        case .manga: "Manga"
+        }
+    }
+
+    /// Inside a sentence: "No movies for …".
+    var phrase: String { title.lowercased() }
+
+    /// Without an Anime pill, anime from addons stays with the shows.
+    func holds(_ type: MediaType, animeApart: Bool) -> Bool {
+        switch self {
+        case .all: true
+        case .movies: type == .movie
+        case .shows: type == .series || type == .tv || (type == .anime && !animeApart)
+        case .anime: type == .anime
+        case .people, .channels, .manga: false
+        }
+    }
+}
+
 /// A Live TV channel hit: logo, name, group and playlist. Selecting it tunes straight in.
 private struct SearchChannelCard: View {
     let channel: IPTVChannel
@@ -113,17 +286,18 @@ private struct SearchChannelCard: View {
     }
 
     var body: some View {
+        let studio = Studio.on
         Button(action: action) {
             HStack(spacing: 20) {
                 RemoteImage(url: channel.logoURL, maxPixel: 200, contentMode: .fit) {
-                    Image(systemName: "tv").font(.system(size: 30, weight: .medium)).foregroundStyle(theme.inkSubtle)
+                    Image(systemName: "tv").font(.system(size: 30, weight: studio ? .regular : .medium)).foregroundStyle(theme.inkSubtle)
                 }
                 .frame(width: 84, height: 84)
-                .background(theme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(theme.elevated, in: RoundedRectangle(cornerRadius: studio ? 10 : 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(channel.name).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(1)
                     if !detail.isEmpty {
-                        Text(detail).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                        Text(detail).font(studio ? .studio(20) : .harborTiny).foregroundStyle(studio ? theme.inkMuted : theme.inkSubtle).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)

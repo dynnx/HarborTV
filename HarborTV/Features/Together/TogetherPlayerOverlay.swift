@@ -35,13 +35,13 @@ struct TogetherPlayerOverlay: View {
                 }
                 if store.chatInPlayer, let message = store.latestMessage {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(message.name).fontWeight(.bold)
+                        Text(message.name).fontWeight(Studio.on ? .semibold : .bold)
                             .foregroundStyle(store.color(ofSender: message.from, name: message.name))
                         Text(message.text).foregroundStyle(.white).lineLimit(3)
                     }
                     .font(.harborLabel)
                     .padding(.horizontal, 26).padding(.vertical, 16)
-                    .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .background(Studio.on ? Studio.onArt : .black.opacity(0.7), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .frame(maxWidth: 820, alignment: .trailing)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
@@ -53,7 +53,7 @@ struct TogetherPlayerOverlay: View {
                         }
                     }
                     .padding(.horizontal, 20).padding(.vertical, 10)
-                    .background(.black.opacity(0.55), in: Capsule())
+                    .background(Studio.on ? Studio.onArt : .black.opacity(0.55), in: Capsule())
                 }
             }
         }
@@ -61,14 +61,16 @@ struct TogetherPlayerOverlay: View {
         .padding(.trailing, Metrics.gutter)
         .padding(.top, 70)
         .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.22), value: store.activity)
-        .animation(.easeOut(duration: 0.22), value: store.latestMessage)
-        .animation(.easeOut(duration: 0.22), value: store.reactions)
-        .animation(.easeOut(duration: 0.22), value: store.syncNotice)
-        .animation(.easeOut(duration: 0.22), value: store.connection)
+        .animation(curve, value: store.activity)
+        .animation(curve, value: store.latestMessage)
+        .animation(curve, value: store.reactions)
+        .animation(curve, value: store.syncNotice)
+        .animation(curve, value: store.connection)
         .onAppear { store.overlayAppeared() }
         .onDisappear { store.overlayDisappeared() }
     }
+
+    private var curve: Animation? { Studio.on ? .studio() : .easeOut(duration: 0.22) }
 
     private func pill(_ text: String, symbol: String, count: Int) -> some View {
         HStack(spacing: 16) {
@@ -83,6 +85,6 @@ struct TogetherPlayerOverlay: View {
         }
         .font(.harborLabel)
         .padding(.horizontal, 30).padding(.vertical, 16)
-        .background(.black.opacity(0.7), in: Capsule())
+        .background(Studio.on ? Studio.onArt : .black.opacity(0.7), in: Capsule())
     }
 }

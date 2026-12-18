@@ -20,6 +20,9 @@ settings:
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "1.2.0"
     CURRENT_PROJECT_VERSION: "3"
+    # The full version the app shows and compares with GitHub releases, beta suffix included ("1.3.0-beta.2").
+    # Apple's own version fields stay numeric. scripts/release.sh sets it; Info.plist has it as HarborVersion.
+    HARBOR_VERSION: "$(MARKETING_VERSION)"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
 targets:
   HarborTV:
@@ -30,11 +33,14 @@ targets:
         excludes:
           - Resources/Subling
           - Resources/MangaExtensions
+          - Resources/AddonFormats
       # Subling's JavaScript, kept as a folder in the app (Services/Subling/SublingEngine.swift runs it).
       - path: HarborTV/Resources/Subling
         type: folder
       # What manga extensions run on (Services/Manga/Extensions/MangaScript.swift).
       - path: HarborTV/Resources/MangaExtensions
+        type: folder
+      - path: HarborTV/Resources/AddonFormats
         type: folder
     dependencies:
       - package: MPVKit

@@ -83,6 +83,7 @@ struct PlayerScreen: View {
             // Everything in this group is display only; hit testing is off so it can never shadow the surface's focus.
             Group {
                 PlayerLoadingBackdrop(session: session)
+                if !session.request.parts.isEmpty { PlayerSoundBackdrop(session: session) }
                 if controls.mode == .transport || controls.mode == .menu {
                     PlayerTransportOverlay(controls: controls)
                         .transition(.opacity)
@@ -105,19 +106,19 @@ struct PlayerScreen: View {
             }
             if controls.mode == .wordCard, let card = controls.subling.card {
                 SublingCardView(card: card, controls: controls)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .transition(.playerSide)
             }
             if case .panel(let kind) = controls.mode {
                 PlayerPanelHost(kind: kind, controls: controls)
                     .id(kind)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .transition(.playerSide)
             }
             if case .failed(let failure) = session.phase {
                 PlayerErrorView(failure: failure, session: session)
             }
         }
-        .animation(.easeOut(duration: 0.22), value: controls.mode)
-        .animation(.easeOut(duration: 0.22), value: session.phase)
+        .animation(.player(0.22), value: controls.mode)
+        .animation(.player(0.22), value: session.phase)
         #if DEBUG
         .task { await PlayerDebugRoutes.drive(controls) }
         #endif
@@ -136,6 +137,51 @@ struct PlayerScreen: View {
 enum PlayerLayout {
     static let bottomInset: CGFloat = 56
     static let menuRowHeight: CGFloat = 70
+    /// Between the rows of a panel.
+    static var rowSpacing: CGFloat { Studio.on ? 4 : 12 }
+}
+
+extension Animation {
+    static func player(_ duration: Double) -> Animation? { Studio.on ? .studio(duration) : .easeOut(duration: duration) }
+}
+
+extension AnyTransition {
+    /// How panels, cards and prompts come in from the right.
+    static var playerSide: AnyTransition { (Studio.on ? AnyTransition.offset(x: 28) : .move(edge: .trailing)).combined(with: .opacity) }
+}
+
+extension PlayerSession {
+    /// Studio's loading screen covers the player: nothing to see yet, and no cover of an audiobook to show instead.
+    var showsLoader: Bool { Studio.on && phase == .opening && !state.hasVideo && request.parts.isEmpty }
+}
+
+/// What is listened to: its cover, and the chapter being read.
+private struct PlayerSoundBackdrop: View {
+    let session: PlayerSession
+
+    var body: some View {
+        let request = session.request
+        let studio = Studio.on
+        ZStack {
+            RemoteImage(url: request.artwork, maxPixel: 600) { Color.black }
+                .scaledToFill().blur(radius: 70).opacity(studio ? 0.34 : 0.5)
+            VStack(spacing: 34) {
+                RemoteImage(url: request.artwork, maxPixel: 900, contentMode: .fit) { ArtPlaceholder(symbol: "headphones") }
+                    .frame(width: 460, height: 460)
+                    .clipShape(RoundedRectangle(cornerRadius: studio ? Studio.groupRadius : 22, style: .continuous))
+                    .opacity(session.phase == .opening ? 0.4 : 1)
+                if let chapter = request.chapter(at: session.state.position) {
+                    Text(chapter.title).font(studio ? .studio(30, .medium) : .harborRowTitle).foregroundStyle(.white.opacity(0.85)).lineLimit(2).multilineTextAlignment(.center)
+                        .frame(maxWidth: 1100)
+                }
+            }
+            .padding(.bottom, 120)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
+        .clipped()
+        .ignoresSafeArea()
+    }
 }
 
 /// Artwork behind the spinner until the first frame arrives.
@@ -143,6 +189,57 @@ private struct PlayerLoadingBackdrop: View {
     let session: PlayerSession
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    /// The artwork, dim and out of focus, with the title's logo, what is happening and where it comes from.
+    @ViewBuilder
+    private var studio: some View {
+        if session.showsLoader {
+            let request = session.request
+            ZStack {
+                Color.black
+                    .overlay {
+                        RemoteImage(url: request.item?.backdrop ?? request.episode?.thumbnail, maxPixel: 900) { Color.black }
+                            .blur(radius: 24, opaque: true)
+                            .opacity(0.34)
+                    }
+                    .clipped()
+                VStack(spacing: 16) {
+                    name(request)
+                    PlayerStudioLine(session: session)
+                    HStack(spacing: 16) {
+                        ProgressView()
+                        Text(session.isReconnecting ? "Reconnecting…" : "Loading…").font(.studio(Studio.labelSize)).foregroundStyle(.white.opacity(0.85))
+                    }
+                    .padding(.top, 22)
+                    if let source = request.sourceLabel?.split(separator: "\n").first, !source.isEmpty {
+                        Text(source).font(.studio(Studio.metaSize)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 1000)
+            }
+            .ignoresSafeArea()
+            .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private func name(_ request: PlaybackRequest) -> some View {
+        let text = Text(request.title).font(.studioTitle(52)).foregroundStyle(.white).lineLimit(2)
+        if let logo = request.item?.logo {
+            StudioLogo(url: logo, box: CGSize(width: 900, height: 170), alignment: .center) { text }
+                .frame(width: 900, height: 170)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(request.title)
+        } else {
+            text
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         if session.phase == .opening, !session.state.hasVideo, let backdrop = session.request.item?.backdrop ?? session.request.episode?.thumbnail {
             RemoteImage(url: backdrop, maxPixel: 1920) { Color.black }
                 .overlay(Color.black.opacity(0.6))
@@ -160,6 +257,7 @@ private struct PlayerStatusLayer: View {
     private var status: String? {
         let state = session.state
         if case .failed = session.phase { return nil }
+        if session.showsLoader { return nil }
         if session.phase == .opening { return session.isReconnecting ? "Reconnecting…" : "Loading…" }
         if state.pausedForCache { return state.cachePercent > 0 ? "Buffering \(min(99, state.cachePercent))%" : "Buffering…" }
         return nil
@@ -167,7 +265,15 @@ private struct PlayerStatusLayer: View {
 
     var body: some View {
         ZStack {
-            if let status {
+            if let status, Studio.on {
+                HStack(spacing: 18) {
+                    ProgressView()
+                    Text(status).font(.studio(Studio.labelSize, .medium)).foregroundStyle(.white).monospacedDigit()
+                }
+                .padding(.horizontal, 30).frame(height: 76)
+                .background(Studio.onArt, in: Capsule())
+                .transition(.opacity)
+            } else if let status {
                 VStack(spacing: 22) {
                     ProgressView().scaleEffect(1.6)
                     Text(status).font(.harborLabel).foregroundStyle(.white.opacity(0.9)).monospacedDigit()
@@ -180,7 +286,7 @@ private struct PlayerStatusLayer: View {
                 Label(String(format: "%g× while held", boost), systemImage: "forward.fill")
                     .font(.harborLabel).foregroundStyle(.white).monospacedDigit()
                     .padding(.horizontal, 30).padding(.vertical, 16)
-                    .background(.black.opacity(0.7), in: Capsule())
+                    .background(Studio.on ? Studio.onArt : .black.opacity(0.7), in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 150)
                     .transition(.opacity)
@@ -188,15 +294,15 @@ private struct PlayerStatusLayer: View {
                 Text(notice)
                     .font(.harborLabel).foregroundStyle(.white)
                     .padding(.horizontal, 30).padding(.vertical, 16)
-                    .background(.black.opacity(0.7), in: Capsule())
+                    .background(Studio.on ? Studio.onArt : .black.opacity(0.7), in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 150)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition((Studio.on ? AnyTransition.offset(y: -16) : .move(edge: .top)).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: status)
-        .animation(.easeOut(duration: 0.2), value: session.notice)
-        .animation(.easeOut(duration: 0.2), value: session.boostSpeed)
+        .animation(.player(0.2), value: status)
+        .animation(.player(0.2), value: session.notice)
+        .animation(.player(0.2), value: session.boostSpeed)
     }
 }
 
@@ -209,6 +315,30 @@ private struct PlayerErrorView: View {
 
     var body: some View {
         ZStack {
+            if Studio.on { studio } else { classic }
+        }
+        .onAppear {
+            // The UIKit surface lets go of focus a moment after this appears, and nothing else asks for it.
+            Task {
+                try? await Task.sleep(for: .milliseconds(80))
+                first = true
+            }
+        }
+    }
+
+    private var studio: some View {
+        ZStack {
+            theme.canvas.opacity(0.92).ignoresSafeArea()
+            VStack(spacing: 0) {
+                StudioEmpty(symbol: "exclamationmark.triangle", title: failure.title, message: failure.detail)
+                    .padding(.bottom, -24)
+                buttons
+            }
+        }
+    }
+
+    private var classic: some View {
+        ZStack {
             Color.black.opacity(0.82).ignoresSafeArea()
             VStack(spacing: 26) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -218,28 +348,24 @@ private struct PlayerErrorView: View {
                     Text(detail).font(.harborBody).foregroundStyle(theme.inkMuted)
                         .multilineTextAlignment(.center).lineLimit(3).frame(maxWidth: 1100)
                 }
-                HStack(spacing: 28) {
-                    if failure.canTryAnotherStream {
-                        Button("Try another stream") { session.tryAnotherStream() }
-                            .buttonStyle(HarborButtonStyle(.primary))
-                            .focused($first)
-                    }
-                    Button("Retry") { session.retry() }
-                        .buttonStyle(HarborButtonStyle(failure.canTryAnotherStream ? .secondary : .primary))
-                        .modifier(FocusWhen(focus: $first, active: !failure.canTryAnotherStream))
-                    Button("Close") { session.close() }
-                        .buttonStyle(HarborButtonStyle(.secondary))
-                }
-                .padding(.top, 14)
+                buttons.padding(.top, 14)
             }
             .padding(60)
         }
-        .onAppear {
-            // The UIKit surface lets go of focus a moment after this appears, and nothing else asks for it.
-            Task {
-                try? await Task.sleep(for: .milliseconds(80))
-                first = true
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 28) {
+            if failure.canTryAnotherStream {
+                Button("Try another stream") { session.tryAnotherStream() }
+                    .buttonStyle(HarborButtonStyle(.primary))
+                    .focused($first)
             }
+            Button("Retry") { session.retry() }
+                .buttonStyle(HarborButtonStyle(failure.canTryAnotherStream ? .secondary : .primary))
+                .modifier(FocusWhen(focus: $first, active: !failure.canTryAnotherStream))
+            Button("Close") { session.close() }
+                .buttonStyle(HarborButtonStyle(.secondary))
         }
     }
 
@@ -268,7 +394,7 @@ struct PlayerStatsHUD: View {
         }
         .font(.system(size: 20, weight: .medium)).monospacedDigit()
         .padding(22)
-        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Studio.on ? Studio.onArt : .black.opacity(0.6), in: RoundedRectangle(cornerRadius: Studio.on ? Studio.groupRadius : 18, style: .continuous))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.leading, Metrics.gutter).padding(.top, 190)
     }

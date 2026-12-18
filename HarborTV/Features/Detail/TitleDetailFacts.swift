@@ -82,6 +82,34 @@ struct TitleDetailFactsTile: View {
     private static let preview = 4
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    /// The first facts in two columns on one flat card; selecting it opens them all.
+    private var studio: some View {
+        let shown = Array(rows.prefix(10))
+        let rest = rows.count - shown.count
+        let half = (shown.count + 1) / 2
+        return Button(action: action) {
+            VStack(alignment: .leading, spacing: 26) {
+                HStack(alignment: .top, spacing: 64) {
+                    DetailFactColumn(rows: Array(shown.prefix(half)))
+                    DetailFactColumn(rows: Array(shown.dropFirst(half)))
+                }
+                Label(rest > 0 ? "\(rest) more details" : "All details", systemImage: "info.circle")
+                    .font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted)
+            }
+            .padding(36)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.surface)
+        }
+        .buttonStyle(StudioCardStyle(radius: Studio.groupRadius, scale: 1.015))
+        .padding(.horizontal, Metrics.gutter)
+        .focusSection()
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         let shown = Array(rows.prefix(Self.preview))
         let rest = rows.count - shown.count
         VStack(alignment: .leading, spacing: 18) {
@@ -107,5 +135,29 @@ struct TitleDetailFactsTile: View {
             .padding(.horizontal, Metrics.gutter)
         }
         .focusSection()
+    }
+}
+
+/// Facts as a label and a value on one line each, with hairlines between them.
+struct DetailFactColumn: View {
+    let rows: [DetailFactRow]
+    var lines = 1
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 { Rectangle().fill(theme.edgeSoft).frame(height: 1) }
+                HStack(alignment: .firstTextBaseline, spacing: 24) {
+                    Text(row.label).font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                        .frame(width: 180, alignment: .leading)
+                    Text(row.value).font(.studio(22, .medium)).foregroundStyle(theme.ink).lineLimit(lines).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 13)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }

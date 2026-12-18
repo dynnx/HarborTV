@@ -14,8 +14,36 @@ struct AnimePosterCard: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    @ViewBuilder
+    private var studio: some View {
+        if let rank { studioCard.modifier(StudioRank(rank: rank, size: Metrics.posterSize)) } else { studioCard }
+    }
+
+    private var studioCard: some View {
         let size = Metrics.posterSize
-        HStack(alignment: .bottom, spacing: -28) {
+        return VStack(alignment: .leading, spacing: 20) {
+            Button(action: action) {
+                StudioArt(title: item.title, image: item.poster, size: size)
+                    .overlay { StudioCardMarks(badge: badge, watched: LibraryStore.shared.isWatched(item: AnimeLibraryBridge.item(item), episode: nil)) }
+            }
+            .buttonStyle(StudioCardStyle())
+            .animeTitleMenu(item)
+            .accessibilityLabel([item.title, caption, badge].compactMap { $0 }.joined(separator: ", "))
+            if showsTitle {
+                StudioCardText(title: item.title, detail: caption, width: size.width).accessibilityHidden(true)
+            } else if let caption {
+                Text(caption).font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    .frame(width: size.width, alignment: .leading).accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var classic: some View {
+        let size = Metrics.posterSize
+        return HStack(alignment: .bottom, spacing: -28) {
             if let rank {
                 Text("\(rank)")
                     .font(.system(size: size.height * 0.72, weight: .black, design: .rounded))
@@ -70,7 +98,7 @@ struct AnimeTitleRail: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
             if let title { RowHeader(title: title, subtitle: subtitle) }
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: ranked ? 28 : Metrics.cardSpacing) {
@@ -116,10 +144,40 @@ struct AnimeContinueCard: View {
         return parts.joined(separator: " · ")
     }
 
+    @ViewBuilder private var menu: some View {
+        let item = entry.item
+        let library = LibraryStore.shared
+        let record = AnimeLibraryBridge.item(item)
+        let saved = library.isInLibrary(record)
+        Button { navigate(.detail(item)) } label: { Label("Details", systemImage: "info.circle") }
+        Button { library.toggle(record) } label: {
+            Label(saved ? "Remove from library" : "Add to library", systemImage: saved ? "bookmark.slash" : "bookmark")
+        }
+        Button { library.markWatched(item: record, episode: nil, watched: true) } label: {
+            Label("Mark watched", systemImage: "checkmark.circle")
+        }
+        Button(role: .destructive) { library.dismissFromContinueWatching(entry) } label: {
+            Label("Remove from Continue Watching", systemImage: "xmark")
+        }
+    }
+
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        let item = entry.item, minutes = Int((entry.remaining / 60).rounded())
+        let tag = entry.episode.flatMap { $0 > 0 ? "E\($0)" : nil }
+        return AnimeWideCard(title: item.title, tag: tag, detail: entry.isUpNext ? "Up next" : nil,
+                             image: item.backdrop, fallback: item.poster, progress: entry.isUpNext ? nil : entry.progress,
+                             timeLeft: !entry.isUpNext && entry.duration > 0 && minutes >= 1 ? "\(minutes) min left" : nil,
+                             busy: isOpening, action: action) { menu }
+    }
+
+    private var classic: some View {
         let size = Metrics.landscapeSize
         let item = entry.item
-        VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             Button(action: action) {
                 ZStack(alignment: .bottom) {
                     RemoteImage(url: item.backdrop ?? item.poster, maxPixel: size.width * 2) { PosterFallback(item: item) }
@@ -130,21 +188,7 @@ struct AnimeContinueCard: View {
             }
             .buttonStyle(CardButtonStyle())
             .focused($focused)
-            .contextMenu {
-                let library = LibraryStore.shared
-                let record = AnimeLibraryBridge.item(item)
-                let saved = library.isInLibrary(record)
-                Button { navigate(.detail(item)) } label: { Label("Details", systemImage: "info.circle") }
-                Button { library.toggle(record) } label: {
-                    Label(saved ? "Remove from library" : "Add to library", systemImage: saved ? "bookmark.slash" : "bookmark")
-                }
-                Button { library.markWatched(item: record, episode: nil, watched: true) } label: {
-                    Label("Mark watched", systemImage: "checkmark.circle")
-                }
-                Button(role: .destructive) { library.dismissFromContinueWatching(entry) } label: {
-                    Label("Remove from Continue Watching", systemImage: "xmark")
-                }
-            }
+            .contextMenu { menu }
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title).font(.harborCaption).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
                 if !subtitle.isEmpty {
@@ -156,21 +200,55 @@ struct AnimeContinueCard: View {
     }
 }
 
+/// The Continue Watching card of the Studio look with a long-press menu; a spinner covers it while its episode is looked up.
+struct AnimeWideCard<MenuItems: View>: View {
+    let title: String
+    var tag: String? = nil
+    var detail: String? = nil
+    let image: URL?
+    var fallback: URL? = nil
+    var progress: Double? = nil
+    var timeLeft: String? = nil
+    var badge: String? = nil
+    var busy = false
+    let action: () -> Void
+    @ViewBuilder let menu: () -> MenuItems
+
+    var body: some View {
+        let size = Studio.wideSize
+        VStack(alignment: .leading, spacing: 20) {
+            Button(action: action) {
+                StudioArt(title: title, image: image, fallback: fallback, size: size)
+                    .overlay { StudioCardMarks(progress: progress, timeLeft: timeLeft, badge: badge) }
+                    .overlay { if busy { ZStack { Studio.scrim; ProgressView() } } }
+            }
+            .buttonStyle(StudioCardStyle())
+            .contextMenu(menuItems: menu)
+            .accessibilityLabel([title, tag, detail, timeLeft, badge].compactMap { $0 }.joined(separator: ", "))
+            StudioCardText(title: title, tag: tag, detail: detail, width: size.width).accessibilityHidden(true)
+        }
+    }
+}
+
 /// An award as a pill: trophy and "Anime of the year · CR 2024".
 struct AnimeAwardPill: View {
     let win: AnimeAwardWin
     var prominent = false
     @Environment(\.theme) private var theme
 
-    private var text: String {
+    static func text(_ win: AnimeAwardWin) -> String {
         let what = win.isTopPrize ? (win.categoryKey == "anime_of_the_year" ? "Anime of the year" : win.categoryName) : "Best \(win.shortCategory)"
-        return "\(what) · \(win.source.shortName) \(win.year)"
+        return "\(what)\(Studio.on ? ", " : " · ")\(win.source.shortName) \(win.year)"
     }
 
     var body: some View {
+        if Studio.on { StudioBadge(text: Self.text(win), symbol: "trophy.fill") } else { classic }
+    }
+
+    private var classic: some View {
         HStack(spacing: 8) {
             Image(systemName: "trophy.fill").font(.system(size: 16, weight: .bold))
-            Text(text).font(.harborTiny).lineLimit(1)
+            Text(Self.text(win)).font(.harborTiny).lineLimit(1)
         }
         .foregroundStyle(prominent ? theme.canvas : theme.ink)
         .padding(.horizontal, 14).padding(.vertical, 7)

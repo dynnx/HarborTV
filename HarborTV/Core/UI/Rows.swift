@@ -26,7 +26,7 @@ struct MediaRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
             RowHeader(title: title, subtitle: subtitle)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: style == .ranked ? 28 : Metrics.cardSpacing) {
@@ -83,7 +83,7 @@ struct CardRow<Data: RandomAccessCollection, ID: Hashable, Card: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
             if let title { RowHeader(title: title, subtitle: subtitle) }
             if steady {
                 rail { item in card(item).focused($focus, equals: item[keyPath: id]) }
@@ -126,6 +126,15 @@ struct RowHeader: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            StudioRowHeader(title: title, subtitle: subtitle)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(title).font(.harborRowTitle).foregroundStyle(theme.ink)
             if let subtitle { Text(subtitle).font(.harborCaption).foregroundStyle(theme.inkSubtle) }
@@ -140,6 +149,26 @@ struct SeeAllCard: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            Button(action: action) {
+                theme.surface
+                    .overlay {
+                        VStack(spacing: 14) {
+                            Image(systemName: "arrow.right").font(.system(size: 30, weight: .medium))
+                            Text("See all").font(.studio(Studio.labelSize, .medium))
+                        }
+                        .foregroundStyle(theme.inkMuted)
+                    }
+                    .frame(width: size.width, height: size.height)
+            }
+            .buttonStyle(StudioCardStyle())
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         Button(action: action) {
             ZStack {
                 theme.surface
@@ -163,6 +192,15 @@ struct RowSkeleton: View {
     @State private var pulse = false
 
     var body: some View {
+        if Studio.on {
+            StudioRowSkeleton(title: title, size: style == .landscape ? Metrics.landscapeSize : Metrics.posterSize, showsTitles: style == .landscape)
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder
+    private var classic: some View {
         let size = style == .landscape ? Metrics.landscapeSize : Metrics.posterSize
         VStack(alignment: .leading, spacing: 18) {
             if let title {

@@ -30,6 +30,7 @@ final class HomeModel {
     private(set) var isClassic = false
     private(set) var hero: [MediaItem] = []
     private(set) var newEpisodes: [HomeNewEpisode] = []
+    private(set) var comingUp: [CalendarEntry] = []
     /// True once the first rows of this build have settled (or a snapshot is on screen).
     private(set) var hasContent = false
     /// Every row of this build came back empty and at least one source failed.
@@ -40,6 +41,8 @@ final class HomeModel {
     private var rankedIDs: Set<String> = []
     private var emptyIDs: Set<String> = []
     private var top10Title = ""
+    /// The service chosen in Studio's "Streaming" row, until Harbor is opened again.
+    var streamingTab: String?
     /// Bumped when the saved arrangement changes so `sections` recomputes.
     private var layoutRevision = 0
 
@@ -51,6 +54,9 @@ final class HomeModel {
     @ObservationIgnored private var heroReady = false
     @ObservationIgnored private var hydratedHero: [String: MediaItem] = [:]
     @ObservationIgnored private var episodesByShow: [String: [Episode]] = [:]
+    /// Every unseen new episode, also the ones behind a show's card.
+    @ObservationIgnored private var newEpisodeKeys: [String] = []
+    @ObservationIgnored private var episodesLoadedAt = Date.distantPast
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var started = false
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
@@ -83,6 +89,39 @@ final class HomeModel {
         return HomeLayout.arranged(specs.map(\.id)).compactMap { byID[$0] }
     }
 
+    /// Studio's whole Home in order, Harbor's own rows included and hidden rows too, for Customize Home.
+    var pageSpecs: [HomeRowSpec] {
+        let byID = Dictionary((Self.ownSpecs + specs).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        _ = layoutRevision
+        return HomeLayout.page(own: Self.ownRows, rows: specs.map(\.id)).compactMap { byID[$0] }
+    }
+
+    /// The own rows this profile may see.
+    private static var ownRows: [String] {
+        HomeRowID.own.filter { id in
+            switch id {
+            case HomeRowID.continueReading, HomeRowID.newChapters: ParentalGate.allows(room: .manga)
+            case HomeRowID.sports: ParentalGate.allows(room: .sports)
+            default: true
+            }
+        }
+    }
+
+    private static let ownSpecs: [HomeRowSpec] = [
+        HomeRowSpec(id: HomeRowID.continueReading, title: "Continue reading", kind: .titles) { [] },
+        HomeRowSpec(id: HomeRowID.newEpisodes, title: "New releases", kind: .titles) { [] },
+        HomeRowSpec(id: HomeRowID.comingUp, title: "Coming up", kind: .titles) { [] },
+        HomeRowSpec(id: HomeRowID.sports, title: "Your games", kind: .titles) { [] },
+        HomeRowSpec(id: HomeRowID.newChapters, title: "New chapters", kind: .titles) { [] },
+    ]
+
+    /// Studio's Home as drawn: the ids of the own rows and rails, in order.
+    var page: [String] {
+        _ = layoutRevision
+        let rails = Set(sections.map(\.id)), own = Set(HomeRowID.own)
+        return HomeLayout.page(own: Self.ownRows, rows: specs.map(\.id)).filter { own.contains($0) ? !HomeLayout.isHidden($0) : rails.contains($0) }
+    }
+
     private var shownSpecs: [HomeRowSpec] {
         var hidden = HomeLayout.hidden
         // "Top 10" is one switch: today's list, or the numbered first row where there is none.
@@ -106,7 +145,8 @@ final class HomeModel {
     }
 
     private func feedsTop10(_ spec: HomeRowSpec, isFirst: Bool) -> Bool {
-        isFirst && !isClassic && spec.kind != .ranked && HomeLayout.numbered(spec.id) == nil
+        // Among Studio's streaming tabs a list of ten would be out of place.
+        isFirst && !isClassic && spec.kind != .ranked && HomeLayout.numbered(spec.id) == nil && !(spec.kind == .service && Studio.on)
     }
 
     /// Whether the row is drawn as a numbered Top 10 right now.
@@ -115,6 +155,12 @@ final class HomeModel {
     func episodes(forShow id: String) -> [Episode] { episodesByShow[id] ?? [] }
 
     // MARK: Lifecycle
+
+    /// The answers for the hero are not in yet, and nothing being watched stands in for it.
+    var heroIsComing: Bool {
+        guard !heroReady, hero.isEmpty, !(hasContent && specs.isEmpty) else { return false }
+        return HomeLayout.isHidden(HomeRowID.continueWatching) || WatchingItem.current(LibraryStore.shared.continueWatching).isEmpty
+    }
 
     /// Called when the room appears. The first call restores the snapshot and starts loading.
     func start() {
@@ -142,6 +188,12 @@ final class HomeModel {
         for spec in shown[...index] { load(spec) }
     }
 
+    /// The same, with `others` loaded along, so going through the streaming tabs doesn't wait.
+    func request(_ id: String, with others: [String]) {
+        request(id)
+        for spec in specs where others.contains(spec.id) { load(spec) }
+    }
+
     func retry() { rebuild() }
 
     private func scheduleRebuild() {
@@ -154,12 +206,13 @@ final class HomeModel {
     }
 
     private func profileChanged() {
-        display = [:]; rankedIDs = []; emptyIDs = []; hero = []; hydratedHero = [:]; newEpisodes = []; hasContent = false
+        display = [:]; rankedIDs = []; emptyIDs = []; hero = []; hydratedHero = [:]; newEpisodes = []; comingUp = []; hasContent = false
         guard started else { return }
         rebuild(restoringSnapshot: true)
     }
 
     private func rebuild(restoringSnapshot: Bool) {
+        HomeLayout.adoptOldChoices()
         generation &+= 1
         isClassic = AppSettings.shared[.homeClassicMode]
         specs = HomeRowCatalog.specs(classic: isClassic)
@@ -316,18 +369,29 @@ final class HomeModel {
     private func scheduleNewEpisodes() {
         guard started else { return }
         episodesTask?.cancel()
-        guard AppSettings.shared[.homeNewEpisodes], !HomeLayout.isHidden(HomeRowID.newEpisodes) else {
-            newEpisodes = []
-            return
-        }
+        let wantsNew = !HomeLayout.isHidden(HomeRowID.newEpisodes), wantsComing = Studio.on && !HomeLayout.isHidden(HomeRowID.comingUp)
+        if !wantsNew { newEpisodes = [] }
+        if !wantsComing { comingUp = [] }
+        guard wantsNew || wantsComing else { return }
         episodesTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled else { return }
-            let result = await HomeNewEpisodes.load()
+            async let coming = wantsComing ? HomeNewEpisodes.coming() : []
+            let result = wantsNew ? await HomeNewEpisodes.load() : .init()
             guard let self, !Task.isCancelled else { return }
             self.episodesByShow = result.episodesByShow
+            self.newEpisodeKeys = result.keys
             if result.cards != self.newEpisodes { self.newEpisodes = result.cards }
+            let next = await coming
+            guard !Task.isCancelled else { return }
+            if next != self.comingUp { self.comingUp = next }
+            self.episodesLoadedAt = Date()
         }
+    }
+
+    /// Looks again after half an hour on the same Home.
+    func refreshStaleEpisodes() {
+        if episodesLoadedAt != .distantPast, Date().timeIntervalSince(episodesLoadedAt) > 30 * 60 { scheduleNewEpisodes() }
     }
 
     func refreshNewEpisodes() { scheduleNewEpisodes() }
@@ -337,6 +401,8 @@ final class HomeModel {
         let gone = Set(keys)
         newEpisodes.removeAll { gone.contains($0.key) }
     }
+
+    func dismissAllNewEpisodes() { dismissNewEpisodes(newEpisodeKeys) }
 
     // MARK: Snapshot
 

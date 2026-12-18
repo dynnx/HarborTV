@@ -32,28 +32,30 @@ struct SettingsAboutSection: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             HStack(alignment: .center, spacing: 50) {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 20) {
                         Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
-                            .frame(width: 84, height: 84).foregroundStyle(theme.accent)
+                            .frame(width: Studio.on ? 72 : 84, height: Studio.on ? 72 : 84).foregroundStyle(Studio.on ? theme.ink : theme.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Harbor for Apple TV").font(.harborRowTitle).foregroundStyle(theme.ink)
                             Text("Version \(SettingsAppInfo.version) (\(SettingsAppInfo.build))").font(.harborLabel).foregroundStyle(theme.inkMuted)
                         }
                     }
                     Text("A native Apple TV edition of Harbor, the open-source media client for the Stremio addon ecosystem. Harbor is made by the Harbor community and released under the MIT license.")
-                        .font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                        .font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                     Text("github.com/HarborCommunity/Harbor").font(.harborLabel).foregroundStyle(theme.ink)
                 }
                 Spacer(minLength: 0)
                 VStack(spacing: 10) {
                     QRCodeView(string: SettingsAppInfo.upstreamURL, size: 210)
-                    Text("The Harbor project").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                    Text("The Harbor project").font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
                 }
             }
+            .settingsPanel()
             .padding(.bottom, 12)
+            .settingsBlock()
 
             SettingsHeading("License")
             SettingsLinkRow(symbol: "doc.text", title: "MIT license", detail: "The license Harbor is released under") {
@@ -82,7 +84,11 @@ struct SettingsLongTextScreen: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                Text(title).font(.harborTitle).foregroundStyle(theme.ink).padding(.bottom, 14)
+                if Studio.on {
+                    SettingsTitle(title)
+                } else {
+                    Text(title).font(.harborTitle).foregroundStyle(theme.ink).padding(.bottom, 14)
+                }
                 ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                     Button {} label: {
                         VStack(alignment: .leading, spacing: 8) {

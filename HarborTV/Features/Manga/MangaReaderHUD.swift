@@ -20,12 +20,14 @@ struct MangaReaderHUD: View {
             Spacer()
             panel
         }
-        .background(
-            LinearGradient(stops: [
-                .init(color: .black.opacity(0.75), location: 0), .init(color: .clear, location: 0.3),
-                .init(color: .clear, location: 0.5), .init(color: .black.opacity(0.9), location: 1),
-            ], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-        )
+        .background {
+            if !Studio.on {
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.75), location: 0), .init(color: .clear, location: 0.3),
+                    .init(color: .clear, location: 0.5), .init(color: .black.opacity(0.9), location: 1),
+                ], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            }
+        }
         .defaultFocus($focused, isFailed ? .retry : .mode)
         .onAppear { focused = isFailed ? .retry : .mode }
     }
@@ -39,7 +41,8 @@ struct MangaReaderHUD: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Metrics.gutter)
-        .padding(.top, 60)
+        .padding(.top, Studio.on ? 48 : 60)
+        .readerBar(.top)
     }
 
     private var panel: some View {
@@ -52,17 +55,17 @@ struct MangaReaderHUD: View {
                         let fraction = CGFloat(model.page + 1) / CGFloat(max(1, model.pageCount))
                         ZStack(alignment: model.rtl && model.mode != .strip ? .trailing : .leading) {
                             Capsule().fill(.white.opacity(0.2))
-                            Capsule().fill(theme.accent).frame(width: max(8, geo.size.width * min(1, fraction)))
+                            Capsule().fill(Studio.on ? .white : theme.accent).frame(width: max(8, geo.size.width * min(1, fraction)))
                         }
                     }
-                    .frame(height: 8)
+                    .frame(height: Studio.on ? 5 : 8)
                     Text("Chapter \(model.chapterIndex + 1) of \(model.chapters.count)")
                         .font(.harborCaption).monospacedDigit().foregroundStyle(.white.opacity(0.65))
                 }
             }
             if model.isShuffled, section == .main {
                 HStack(spacing: 20) {
-                    Image(systemName: "shuffle").foregroundStyle(theme.accent)
+                    Image(systemName: "shuffle").foregroundStyle(Studio.on ? .white : theme.accent)
                     Text("\(MangaCatalog.source(model.manga.sourceID)?.name ?? "This source") sends pages out of order. Pick another under Source.")
                         .font(.harborLabel).foregroundStyle(.white)
                 }
@@ -90,10 +93,11 @@ struct MangaReaderHUD: View {
             }
             .padding(.horizontal, -Metrics.gutter)
             .padding(.vertical, -24)
-            Text(hint).font(.harborTiny).foregroundStyle(.white.opacity(0.5))
+            Text(hint).font(Studio.on ? .studio(Studio.metaSize) : .harborTiny).foregroundStyle(.white.opacity(Studio.on ? 0.65 : 0.5))
         }
         .padding(.horizontal, Metrics.gutter)
-        .padding(.bottom, 54)
+        .padding(.bottom, Studio.on ? 44 : 54)
+        .readerBar(.bottom)
         .focusSection()
     }
 
@@ -285,4 +289,23 @@ struct MangaReaderHUD: View {
         let all = T.allCases
         return all[((all.firstIndex(of: value) ?? 0) + 1) % all.count]
     }
+}
+
+extension View {
+    /// The flat dark bar behind the top or bottom of a reader's menu. Studio only.
+    @ViewBuilder
+    func readerBar(_ edge: VerticalEdge) -> some View {
+        if Studio.on {
+            padding(edge == .top ? .bottom : .top, 28)
+                .background { ReaderBarFill() }
+        } else {
+            self
+        }
+    }
+}
+
+private struct ReaderBarFill: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View { theme.canvas.opacity(0.95).ignoresSafeArea() }
 }

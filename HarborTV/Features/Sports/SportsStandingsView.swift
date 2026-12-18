@@ -15,25 +15,27 @@ struct SportsStandingsGroupView: View {
 
     var body: some View {
         let columns = SportsStandingsParser.compactColumns(table)
-        LazyVStack(alignment: .leading, spacing: 8) {
+        LazyVStack(alignment: .leading, spacing: Studio.on ? 14 : 8) {
             HStack(spacing: 0) {
-                Text(showsTitle ? group.name : "").font(.harborLabel).fontWeight(.bold).foregroundStyle(theme.ink).lineLimit(1)
+                Text(showsTitle ? group.name : "").font(.harborLabel).fontWeight(.sportsBold).foregroundStyle(theme.ink).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ForEach(columns) { column in
-                    Text(column.abbr).font(.harborTiny).foregroundStyle(theme.inkSubtle).frame(width: 100)
+                    Text(column.abbr).font(.harborTiny).foregroundStyle(theme.sportsQuiet).frame(width: 100)
                 }
             }
-            .padding(.horizontal, 28)
-            ForEach(group.rows) { row in
-                let followed = favorites.follows(teamID: row.teamID, leagueKey: leagueKey)
-                Button {
-                    guard let league = SportsLeagueCatalog.league(tag: table.leagueTag), !row.teamID.isEmpty else { return }
-                    navigate(SportsRoutes.team(SportsTeam(id: row.teamID, leagueKey: league.key, group: league.group,
-                                                          name: row.name, abbr: row.abbr, logo: row.logo)))
-                } label: {
-                    SportsStandingsRowLabel(row: row, columns: columns, followed: followed)
+            .padding(.horizontal, Studio.on ? 32 : 28)
+            SportsRowGroup(spacing: 8, lazy: true) {
+                ForEach(group.rows) { row in
+                    let followed = favorites.follows(teamID: row.teamID, leagueKey: leagueKey)
+                    Button {
+                        guard let league = SportsLeagueCatalog.league(tag: table.leagueTag), !row.teamID.isEmpty else { return }
+                        navigate(SportsRoutes.team(SportsTeam(id: row.teamID, leagueKey: league.key, group: league.group,
+                                                              name: row.name, abbr: row.abbr, logo: row.logo)))
+                    } label: {
+                        SportsStandingsRowLabel(row: row, columns: columns, followed: followed)
+                    }
+                    .buttonStyle(ListRowButtonStyle(selected: highlight.contains(row.teamID)))
                 }
-                .buttonStyle(ListRowButtonStyle(selected: highlight.contains(row.teamID)))
             }
         }
         .focusSection()
@@ -59,7 +61,7 @@ private struct SportsStandingsRowLabel: View {
                     }
                     if !row.note.isEmpty {
                         Text(row.note).font(.harborTiny).lineLimit(1)
-                            .foregroundStyle(focused ? theme.canvas.opacity(0.7) : theme.inkSubtle)
+                            .foregroundStyle(focused ? theme.canvas.opacity(0.7) : theme.sportsQuiet)
                     }
                 }
             }
@@ -84,7 +86,7 @@ struct SportsStandingsContext: View {
         let shown = groups.isEmpty ? Array(table.groups.prefix(1)) : groups
         LazyVStack(alignment: .leading, spacing: 30) {
             if !table.season.isEmpty {
-                Text("\(table.leagueName) · \(table.season)").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                Text("\(table.leagueName) · \(table.season)").font(.harborCaption).foregroundStyle(theme.sportsQuiet)
             }
             ForEach(shown) { group in
                 SportsStandingsGroupView(table: table, group: group, highlight: Set(teamIDs))
@@ -253,7 +255,7 @@ struct SportsTeamView: View {
             .padding(.bottom, 100)
         }
         .background(alignment: .top) {
-            if let color = [profile?.color, profile?.altColor].compactMap({ $0.flatMap(SportsRGB.init(hex:)) }).first(where: { $0.luminance > 0.02 })?.readable.color {
+            if !Studio.on, let color = [profile?.color, profile?.altColor].compactMap({ $0.flatMap(SportsRGB.init(hex:)) }).first(where: { $0.luminance > 0.02 })?.readable.color {
                 LinearGradient(colors: [color.opacity(0.5), color.opacity(0.06)], startPoint: .topLeading, endPoint: .trailing)
                     .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)).frame(height: 560).ignoresSafeArea().allowsHitTesting(false)
             }

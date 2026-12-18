@@ -94,6 +94,19 @@ final class StremioAccount {
         } catch {}
     }
 
+    // MARK: Sealed sync (`key|stremio`)
+
+    var sharedSession: LinkValue? {
+        guard let session else { return nil }
+        return .object(email.map { ["authKey": .string(session.authKey), "email": .string($0)] } ?? ["authKey": .string(session.authKey)])
+    }
+    /// A sign-in from another device. The account is read again to check the key and fill in the name.
+    func adoptShared(_ value: LinkValue) {
+        guard let key = value["authKey"]?.token, key != authKey else { return }
+        store(StremioSession(authKey: key, user: StremioUser(id: "", email: value["email"]?.text(200) ?? "")))
+        Task { await refreshUser() }
+    }
+
     private func store(_ session: StremioSession) {
         AppSettings.shared[.stremioSession] = session
         NotificationCenter.default.post(name: .stremioSessionChanged, object: nil)

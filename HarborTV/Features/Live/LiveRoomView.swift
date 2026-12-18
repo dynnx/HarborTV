@@ -56,7 +56,7 @@ struct LiveRoomView: View {
             } else if store.channels.isEmpty {
                 VStack(alignment: .leading, spacing: 30) {
                     header.padding(.top, 50)
-                    emptyState
+                    if Studio.on, store.isLoading { studioLoading } else { emptyState }
                     Spacer(minLength: 0)
                 }
             } else {
@@ -76,38 +76,63 @@ struct LiveRoomView: View {
 
     // MARK: Header
 
+    @ViewBuilder
     private var header: some View {
-        HStack(spacing: 16) {
-            Text("Live TV").font(.harborTitle).foregroundStyle(theme.ink)
-            if store.sources.count > 1 {
-                Menu {
-                    Button { store.setActivePlaylist(nil) } label: {
-                        if store.activePlaylistID == nil { Label("All playlists", systemImage: "checkmark") } else { Text("All playlists") }
+        if Studio.on {
+            VStack(alignment: .leading, spacing: 26) {
+                StudioPageHeader(title: "Live TV", subtitle: store.channels.isEmpty ? nil : LiveFormat.count(store.channels.count, "channel")) {
+                    if store.sources.count > 1 {
+                        Menu { playlistChoices } label: { StudioMenuLabel(title: store.activePlaylist?.name ?? "All playlists") }
+                            .buttonStyle(.studio(size: .small))
                     }
-                    ForEach(store.sources.filter(\.enabled)) { playlist in
-                        Button { store.setActivePlaylist(playlist.id) } label: {
-                            if store.activePlaylistID == playlist.id { Label(playlist.name, systemImage: "checkmark") } else { Text(playlist.name) }
-                        }
-                    }
-                } label: {
-                    Label(store.activePlaylist?.name ?? "All playlists", systemImage: "chevron.down")
                 }
-                .buttonStyle(HarborButtonStyle(.ghost, compact: true))
+                .focusSection()
+                HStack(spacing: 14) { entries }
+                    .padding(.horizontal, Metrics.gutter)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .focusSection()
             }
-            Spacer(minLength: 20)
-            if !store.channels.isEmpty {
-                entry("Guide", "calendar.day.timeline.left") { navigate(.liveGuide) }
-                entry("All channels", "square.grid.3x3") { navigate(.liveChannels()) }
-                entry("Multiview", "rectangle.split.2x2") { showsMultiview = true }
+        } else {
+            HStack(spacing: 16) {
+                Text("Live TV").font(.harborTitle).foregroundStyle(theme.ink)
+                if store.sources.count > 1 {
+                    Menu { playlistChoices } label: {
+                        Label(store.activePlaylist?.name ?? "All playlists", systemImage: "chevron.down")
+                    }
+                    .buttonStyle(HarborButtonStyle(.ghost, compact: true))
+                }
+                Spacer(minLength: 20)
+                entries
             }
-            if hasVOD {
-                entry("On demand", "film.stack") { navigate(.liveVOD) }
-            }
-            entry("Recordings", "record.circle") { navigate(.liveRecordings) }
-            entry("Sources", "list.bullet.rectangle") { navigate(.liveSources) }
+            .padding(.horizontal, Metrics.gutter)
+            .focusSection()
         }
-        .padding(.horizontal, Metrics.gutter)
-        .focusSection()
+    }
+
+    @ViewBuilder
+    private var playlistChoices: some View {
+        Button { store.setActivePlaylist(nil) } label: {
+            if store.activePlaylistID == nil { Label("All playlists", systemImage: "checkmark") } else { Text("All playlists") }
+        }
+        ForEach(store.sources.filter(\.enabled)) { playlist in
+            Button { store.setActivePlaylist(playlist.id) } label: {
+                if store.activePlaylistID == playlist.id { Label(playlist.name, systemImage: "checkmark") } else { Text(playlist.name) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var entries: some View {
+        if !store.channels.isEmpty {
+            entry("Guide", "calendar.day.timeline.left") { navigate(.liveGuide) }
+            entry("All channels", "square.grid.3x3") { navigate(.liveChannels()) }
+            entry("Multiview", "rectangle.split.2x2") { showsMultiview = true }
+        }
+        if hasVOD {
+            entry("On demand", "film.stack") { navigate(.liveVOD) }
+        }
+        entry("Recordings", "record.circle") { navigate(.liveRecordings) }
+        entry("Sources", "list.bullet.rectangle") { navigate(.liveSources) }
     }
 
     private func entry(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
@@ -117,14 +142,27 @@ struct LiveRoomView: View {
 
     // MARK: States
 
+    private var loadingCaption: String {
+        let parsed = store.scope.reduce(0) { total, playlist in
+            if case .loading(let channels) = store.state(of: playlist.id) { return total + channels }
+            return total
+        }
+        return parsed > 0 ? "Loading your playlist · \(parsed.formatted()) entries so far" : "Loading your playlist"
+    }
+
+    private var studioLoading: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            Text(loadingCaption).font(.studio(Studio.labelSize)).monospacedDigit().foregroundStyle(theme.inkMuted)
+                .padding(.horizontal, Metrics.gutter)
+            StudioRowSkeleton(size: LiveChannelCard.standardSize, showsTitles: true)
+            StudioRowSkeleton(size: LiveChannelCard.standardSize, showsTitles: true)
+        }
+    }
+
     @ViewBuilder
     private var emptyState: some View {
         if store.isLoading {
-            let parsed = store.scope.reduce(0) { total, playlist in
-                if case .loading(let channels) = store.state(of: playlist.id) { return total + channels }
-                return total
-            }
-            LoadingView(caption: parsed > 0 ? "Loading your playlist · \(parsed.formatted()) entries so far" : "Loading your playlist")
+            LoadingView(caption: loadingCaption)
         } else if let failure = store.error {
             StatusView(symbol: "antenna.radiowaves.left.and.right.slash", title: "The playlist could not be loaded", message: failure,
                        actionTitle: "Try again") { Task { await store.refreshAll() } }
@@ -300,6 +338,66 @@ struct LiveHeroView: View {
         let channel = item.channel
         // Re-read at the clock's time so the hero rolls over to the next programme on its own.
         let now = guide.nowNext(for: channel, at: clock.now)
+        if Studio.on {
+            studio(channel, current: now.current, next: now.next)
+        } else {
+            classic(channel, current: now.current, next: now.next)
+        }
+    }
+
+    private func studio(_ channel: IPTVChannel, current: IPTVProgramme?, next: IPTVProgramme?) -> some View {
+        HStack(alignment: .center, spacing: 70) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 12) {
+                    Circle().fill(theme.danger).frame(width: 10, height: 10)
+                    Text("Live now").foregroundStyle(theme.ink.opacity(0.88)).fixedSize()
+                    Text("/").foregroundStyle(theme.ink.opacity(0.35))
+                    Text([channel.name, store.number(for: channel).map { "Channel \($0)" }].compactMap { $0 }.joined(separator: " · "))
+                        .foregroundStyle(theme.inkMuted)
+                }
+                .font(.studio(Studio.metaSize, .medium))
+                .lineLimit(1)
+                Text(current?.title ?? channel.name)
+                    .font(.studioTitle(Studio.heroSize))
+                    .foregroundStyle(theme.ink)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                if let current {
+                    if let summary = current.summary, !summary.isEmpty {
+                        Text(summary).font(.studio(Studio.bodySize)).foregroundStyle(theme.inkMuted).lineLimit(2).lineSpacing(4)
+                    }
+                    HStack(spacing: 18) {
+                        Text(LiveFormat.span(current))
+                        StudioProgress(fraction: current.progress(at: clock.now), height: 6).frame(width: 260)
+                        Text(LiveFormat.minutesLeft(current, now: clock.now))
+                    }
+                    .font(.studio(Studio.metaSize)).monospacedDigit().foregroundStyle(theme.inkMuted)
+                } else {
+                    Text(IPTVCountry.stripPrefix(channel.groupName)).font(.studio(Studio.bodySize)).foregroundStyle(theme.inkMuted)
+                }
+                if let next {
+                    Text("Next · \(LiveFormat.time(next.start)) · \(next.title)").font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                }
+                HStack(spacing: 20) {
+                    Button { LivePlaybackCoordinator.play(channel, in: .all) } label: { Label("Watch", systemImage: "play.fill") }
+                        .buttonStyle(.studio(.primary, size: .large))
+                    Button(action: onGuide) { Text("TV guide") }
+                        .buttonStyle(.studio(size: .large))
+                    Button { navigate(.liveChannel(channel)) } label: { Text("Details") }
+                        .buttonStyle(.studio(size: .large))
+                }
+                .padding(.top, 14)
+            }
+            .frame(maxWidth: 960, alignment: .leading)
+            Spacer(minLength: 0)
+            artwork(programme: current)
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .padding(.vertical, 10)
+        .focusSection()
+    }
+
+    private func classic(_ channel: IPTVChannel, current: IPTVProgramme?, next: IPTVProgramme?) -> some View {
         HStack(alignment: .center, spacing: 60) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 12) {
@@ -310,12 +408,12 @@ struct LiveHeroView: View {
                     }
                     Text(channel.name).font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkMuted).lineLimit(1)
                 }
-                Text(now.current?.title ?? channel.name)
+                Text(current?.title ?? channel.name)
                     .font(.system(size: 60, weight: .heavy))
                     .foregroundStyle(theme.ink)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
-                if let current = now.current {
+                if let current {
                     HStack(spacing: 18) {
                         Text(LiveFormat.span(current)).font(.harborLabel).foregroundStyle(theme.inkMuted)
                         ProgressView(value: current.progress(at: clock.now)).tint(theme.accent).frame(width: 300)
@@ -327,7 +425,7 @@ struct LiveHeroView: View {
                 } else {
                     Text(IPTVCountry.stripPrefix(channel.groupName)).font(.harborLabel).foregroundStyle(theme.inkMuted)
                 }
-                if let next = now.next {
+                if let next {
                     Text("Next · \(LiveFormat.time(next.start)) · \(next.title)").font(.harborCaption).foregroundStyle(theme.inkSubtle).lineLimit(1)
                 }
                 HStack(spacing: 18) {
@@ -350,7 +448,7 @@ struct LiveHeroView: View {
             }
             .frame(maxWidth: 1040, alignment: .leading)
             Spacer(minLength: 0)
-            artwork(programme: now.current)
+            artwork(programme: current)
         }
         .padding(.horizontal, Metrics.gutter)
         .padding(.vertical, 10)
@@ -358,7 +456,8 @@ struct LiveHeroView: View {
     }
 
     private func artwork(programme: IPTVProgramme?) -> some View {
-        ZStack(alignment: .bottomLeading) {
+        let studio = Studio.on
+        return ZStack(alignment: .bottomLeading) {
             if let art = programme?.iconURL {
                 RemoteImage(url: art, maxPixel: 1100) { LiveLogoTile(channel: item.channel, padding: 70) }
                 LiveLogoTile(channel: item.channel, padding: 12)
@@ -369,8 +468,8 @@ struct LiveHeroView: View {
                 LiveLogoTile(channel: item.channel, padding: 70)
             }
         }
-        .frame(width: 560, height: 315)
-        .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius + 6, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: theme.cardRadius + 6, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: 1))
+        .frame(width: studio ? 640 : 560, height: studio ? 360 : 315)
+        .clipShape(RoundedRectangle(cornerRadius: studio ? Studio.groupRadius : theme.cardRadius + 6, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: theme.cardRadius + 6, style: .continuous).strokeBorder(studio ? .clear : theme.edgeSoft, lineWidth: 1))
     }
 }

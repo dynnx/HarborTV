@@ -39,13 +39,47 @@ struct DetailSheetPanel<Content: View>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ZStack {
-            theme.canvas.opacity(0.9).ignoresSafeArea()
-            content()
-                .padding(56)
-                .frame(width: width, alignment: .leading)
-                .background(theme.surface, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: 1))
+        if Studio.on {
+            ZStack {
+                Studio.scrim.ignoresSafeArea()
+                content()
+                    .environment(\.studioGrouped, true)
+                    .padding(52)
+                    .frame(width: width, alignment: .leading)
+                    .studioPanel()
+            }
+        } else {
+            ZStack {
+                theme.canvas.opacity(0.9).ignoresSafeArea()
+                content()
+                    .padding(56)
+                    .frame(width: width, alignment: .leading)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: 1))
+            }
+        }
+    }
+}
+
+/// The top of an overlay that is about a title: its name and what the overlay shows.
+struct DetailSheetHeader: View {
+    let title: String
+    let about: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if Studio.on {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.studioTitle(38)).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+                Text(about).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted).lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(about.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+                Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+            }
         }
     }
 }
@@ -85,7 +119,7 @@ struct DetailTextSheet: View {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.6)
-                    if let subtitle { Text(subtitle).font(.harborLabel).foregroundStyle(theme.inkSubtle) }
+                    if let subtitle { Text(subtitle).font(.harborLabel).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle) }
                 }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
@@ -123,7 +157,7 @@ private struct DetailParagraphBody: View {
             .foregroundStyle(focused ? theme.ink : theme.inkMuted)
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
-            .background(focused ? theme.elevated.opacity(0.7) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(focused ? (Studio.on ? theme.raised : theme.elevated.opacity(0.7)) : .clear, in: RoundedRectangle(cornerRadius: Studio.on ? Studio.cardRadius : 16, style: .continuous))
             .animation(.easeOut(duration: 0.15), value: focused)
     }
 }
@@ -146,7 +180,11 @@ struct DetailTrailerSheet: View {
                         .frame(width: 720, height: 405)
                         .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("\(trailer.type.uppercased()) · \(titleName.uppercased())").font(.harborTiny).tracking(2).foregroundStyle(theme.accent).lineLimit(1)
+                        if Studio.on {
+                            Text("\(trailer.type) · \(titleName)").font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                        } else {
+                            Text("\(trailer.type.uppercased()) · \(titleName.uppercased())").font(.harborTiny).tracking(2).foregroundStyle(theme.accent).lineLimit(1)
+                        }
                         Text(trailer.name).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(2)
                     }
                     Button("Close") { dismiss() }.buttonStyle(HarborButtonStyle(.secondary)).focused($closeFocused)
@@ -193,7 +231,7 @@ struct DetailLinkSheet: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.6)
                     Text(message).font(.harborBody).foregroundStyle(theme.inkMuted).lineSpacing(4)
-                    Text(url.host ?? url.absoluteString).font(.harborCaption).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                    Text(url.host ?? url.absoluteString).font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle).lineLimit(1)
                     Button("Close") { dismiss() }.buttonStyle(HarborButtonStyle(.secondary)).focused($closeFocused).padding(.top, 10)
                 }
                 Spacer(minLength: 0)
@@ -214,14 +252,19 @@ struct DetailFactsSheet: View {
     var body: some View {
         DetailSheetPanel(width: 1500) {
             VStack(alignment: .leading, spacing: 30) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("DETAILS").font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
-                    Text(title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 48, alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
-                          alignment: .leading, spacing: 22) {
-                    ForEach(rows) { row in
-                        LabeledFact(label: row.label, value: row.value).frame(maxWidth: .infinity, alignment: .leading)
+                DetailSheetHeader(title: title, about: "Details")
+                if Studio.on {
+                    let half = (rows.count + 1) / 2
+                    HStack(alignment: .top, spacing: 64) {
+                        DetailFactColumn(rows: Array(rows.prefix(half)), lines: 2)
+                        DetailFactColumn(rows: Array(rows.dropFirst(half)), lines: 2)
+                    }
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 48, alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
+                              alignment: .leading, spacing: 22) {
+                        ForEach(rows) { row in
+                            LabeledFact(label: row.label, value: row.value).frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
                 Button("Close") { dismiss() }.buttonStyle(HarborButtonStyle(.secondary)).focused($closeFocused)
@@ -252,12 +295,12 @@ struct DetailRateSheet: View {
             VStack(alignment: .leading, spacing: 30) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Rate this").font(.harborTitle).foregroundStyle(theme.ink)
-                    Text(subtitle).font(.harborLabel).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                    Text(subtitle).font(.harborLabel).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle).lineLimit(1)
                 }
                 HStack(spacing: 18) {
                     ForEach(1...10, id: \.self) { value in
                         Button { Task { await rate(value) } } label: {
-                            Text("\(value)").font(.harborRowTitle).monospacedDigit().frame(width: 40)
+                            Text("\(value)").font(Studio.on ? .studio(Studio.bodySize, .semibold) : .harborRowTitle).monospacedDigit().frame(width: 40)
                         }
                         .buttonStyle(ChipButtonStyle(selected: score == value))
                         .focused($focused, equals: value)
@@ -349,7 +392,7 @@ struct DetailGalleryViewer: View {
             .font(.harborLabel)
             .foregroundStyle(.white)
             .padding(.horizontal, 26).padding(.vertical, 12)
-            .background(.black.opacity(0.6), in: Capsule())
+            .background(Studio.on ? Studio.onArt : .black.opacity(0.6), in: Capsule())
             .padding(.bottom, 50)
         }
         .focusable()

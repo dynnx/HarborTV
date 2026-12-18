@@ -17,7 +17,7 @@ struct LiveRemindersRow: View {
         let soon = reminders.current.filter { $0.show.end > clock.now && $0.show.start.timeIntervalSince(clock.now) < within }
         Group {
             if !soon.isEmpty {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
                     RowHeader(title: "Your reminders", subtitle: nil)
                     ScrollView(.horizontal) {
                         LazyHStack(alignment: .top, spacing: Metrics.cardSpacing) {
@@ -54,9 +54,15 @@ private struct LiveReminderCard: View {
             HStack(spacing: 20) {
                 LiveLogoTile(channel: show.liveChannel, padding: 12).frame(width: 130)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(on ? "ON NOW" : LiveReminders.when(show, now: now)).font(.harborTiny).foregroundStyle(on ? theme.danger : theme.accent).lineLimit(1)
-                    Text(show.title).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(2)
-                    Text(show.channel.name).font(.harborTiny).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    if Studio.on {
+                        Text(on ? "On now" : LiveReminders.when(show, now: now)).font(.studio(20, .medium)).foregroundStyle(on ? theme.danger : theme.inkMuted).lineLimit(1)
+                        Text(show.title).font(.studio(Studio.labelSize, .medium)).foregroundStyle(theme.ink).lineLimit(2)
+                        Text(show.channel.name).font(.studio(20)).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    } else {
+                        Text(on ? "ON NOW" : LiveReminders.when(show, now: now)).font(.harborTiny).foregroundStyle(on ? theme.danger : theme.accent).lineLimit(1)
+                        Text(show.title).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(2)
+                        Text(show.channel.name).font(.harborTiny).foregroundStyle(theme.inkMuted).lineLimit(1)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 14)
@@ -83,7 +89,7 @@ struct LiveRemindersView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 RoomTitle(title: "Reminders", subtitle: "They appear over the picture while Harbor is open.")
-                VStack(alignment: .leading, spacing: 34) {
+                VStack(alignment: .leading, spacing: Studio.on ? 48 : 34) {
                     if reminders.reminders.isEmpty, reminders.rules.isEmpty {
                         StatusView(symbol: "bell", title: "No reminders", message: "Pick a programme in the guide and choose Remind me.",
                                    actionTitle: "Open the guide") { navigate(.liveGuide) }
@@ -111,7 +117,7 @@ struct LiveRemindersView: View {
                     }
                     if !reminders.rules.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Every time").font(.harborRowTitle).foregroundStyle(theme.ink)
+                            Text("Every time").font(Studio.on ? .studio(Studio.bodySize, .semibold) : .harborRowTitle).foregroundStyle(theme.ink)
                             ForEach(reminders.rules) { rule in
                                 HStack(spacing: 14) {
                                     Button { navigate(.liveChannel(IPTVStore.shared.channel(id: rule.channel.id) ?? rule.channel.channel)) } label: {
@@ -170,13 +176,14 @@ struct LiveProgrammeMarks: View {
     let programme: IPTVProgramme
     let channel: IPTVChannel
     var tint: Color?
+    @Environment(\.theme) private var theme
 
     var body: some View {
         if LiveRecordingScheduler.shared.has(programme, on: channel) {
-            Image(systemName: "record.circle.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(tint ?? .red).accessibilityLabel("Will be recorded")
+            Image(systemName: "record.circle.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(tint ?? (Studio.on ? theme.danger : .red)).accessibilityLabel("Will be recorded")
         }
         if LiveReminders.shared.has(programme, on: channel) {
-            Image(systemName: "bell.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(tint ?? .yellow).accessibilityLabel("Reminder set")
+            Image(systemName: "bell.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(tint ?? (Studio.on ? theme.ink : .yellow)).accessibilityLabel("Reminder set")
         }
     }
 }

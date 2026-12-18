@@ -356,8 +356,7 @@ final class PhoneLinkServer {
 
         case "/api/manga":
             guard let link = field("url", max: 8192) else { return .failure("Paste the extension's link first.") }
-            let lower = link.lowercased()
-            guard lower.hasPrefix("https://") || lower.hasPrefix("http://"), !link.contains(where: { $0.isWhitespace }) else {
+            guard link.contains("://"), !link.contains(where: { $0.isWhitespace }) else {
                 return .failure("That is not an extension link. It should start with https://.")
             }
             return await PhoneLinkHandlers.installMangaExtension(link)

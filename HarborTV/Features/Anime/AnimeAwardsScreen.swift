@@ -33,22 +33,35 @@ struct AnimeAwardsScreen: View {
         let total = data.categories.reduce(0) { $0 + $1.winners.count }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-                header(total: total, categories: data.categories.count, years: data.years)
-                sourceChips
-                if !data.years.isEmpty { yearChips(data.years) }
+                if Studio.on {
+                    VStack(alignment: .leading, spacing: 30) {
+                        header(total: total, categories: data.categories.count, years: data.years)
+                        sourceTabs
+                        if !data.years.isEmpty { yearChips(data.years) }
+                    }
+                } else {
+                    header(total: total, categories: data.categories.count, years: data.years)
+                    sourceChips
+                    if !data.years.isEmpty { yearChips(data.years) }
+                }
                 if rows.isEmpty {
                     StatusView(symbol: "trophy", title: data.categories.isEmpty ? "No winners recorded for this award yet" : "No winners match this year")
                 } else {
                     ForEach(rows) { row in
                         CardRow(title: row.category.name,
-                                subtitle: row.category.isTopPrize ? "Top prize · \(row.winners.count)" : "\(row.winners.count)",
+                                subtitle: row.category.isTopPrize ? "Top prize\(Studio.on ? ", " : " · ")\(row.winners.count)" : "\(row.winners.count)",
                                 items: row.winners, id: \.id) { winner in
-                            TileCard(title: winner.title, subtitle: resolving == winner.id ? "Opening…" : String(winner.year),
-                                     symbol: posters[AnimeText.awardFranchiseKey(winner.title)] == nil ? "trophy.fill" : nil,
-                                     image: posters[AnimeText.awardFranchiseKey(winner.title)],
-                                     tint: row.category.isTopPrize ? theme.accent.opacity(0.55) : nil,
-                                     size: CGSize(width: 340, height: 200)) {
-                                open(winner)
+                            if Studio.on {
+                                StudioPosterCard(title: winner.title, detail: String(winner.year), image: posters[AnimeText.awardFranchiseKey(winner.title)],
+                                                 badge: resolving == winner.id ? "Opening…" : nil) { open(winner) }
+                            } else {
+                                TileCard(title: winner.title, subtitle: resolving == winner.id ? "Opening…" : String(winner.year),
+                                         symbol: posters[AnimeText.awardFranchiseKey(winner.title)] == nil ? "trophy.fill" : nil,
+                                         image: posters[AnimeText.awardFranchiseKey(winner.title)],
+                                         tint: row.category.isTopPrize ? theme.accent.opacity(0.55) : nil,
+                                         size: CGSize(width: 340, height: 200)) {
+                                    open(winner)
+                                }
                             }
                         }
                     }
@@ -58,10 +71,17 @@ struct AnimeAwardsScreen: View {
             .padding(.bottom, 80)
         }
         .task(id: source) { await loadPosters() }
-        .alert("Couldn't find that title", isPresented: Binding(get: { notFound != nil }, set: { if !$0 { notFound = nil } })) {
+        .alert("Couldn't find that title", isPresented: Binding(get: { notFound != nil && !Studio.on }, set: { if !$0 { notFound = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text("\(notFound ?? "") isn't listed on MyAnimeList or Kitsu.")
+        }
+        .fullScreenCover(isPresented: Binding(get: { notFound != nil && Studio.on }, set: { if !$0 { notFound = nil } })) {
+            StudioDialog(title: "Couldn't find that title", message: "\(notFound ?? "") isn't listed on MyAnimeList or Kitsu.") {
+                Button("OK") { notFound = nil }.buttonStyle(.studio(.primary))
+            }
+            .environment(\.theme, theme)
+            .presentationBackground(.clear)
         }
     }
 
@@ -73,16 +93,31 @@ struct AnimeAwardsScreen: View {
         }
     }
 
+    @ViewBuilder
     private func header(total: Int, categories: Int, years: [Int]) -> some View {
+        let facts = ["\(total) recorded winners", categories == 1 ? "1 category" : "\(categories) categories",
+                     years.count > 1 ? "\(years[years.count - 1]) – \(years[0])" : years.first.map(String.init)].compactMap { $0 }
+        if Studio.on {
+            StudioPageHeader(title: source.name, subtitle: facts.joined(separator: ", "))
+        } else {
+            classicHeader(facts)
+        }
+    }
+
+    private func classicHeader(_ facts: [String]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Anime award", systemImage: "trophy.fill")
                 .font(.harborTiny).textCase(.uppercase).tracking(2.5).foregroundStyle(theme.accent)
             Text(source.name).font(.harborTitle).foregroundStyle(theme.ink)
-            Text(["\(total) recorded winners", categories == 1 ? "1 category" : "\(categories) categories",
-                  years.count > 1 ? "\(years[years.count - 1]) – \(years[0])" : years.first.map(String.init)].compactMap { $0 }.joined(separator: " · "))
+            Text(facts.joined(separator: " · "))
                 .font(.harborBody).foregroundStyle(theme.inkMuted)
         }
         .padding(.horizontal, Metrics.gutter)
+    }
+
+    private var sourceTabs: some View {
+        StudioTabs(options: AnimeAwardSource.allCases.sorted { $0.prestige > $1.prestige }.map { ($0, $0.name) },
+                   selection: Binding(get: { source }, set: { source = $0; year = nil }))
     }
 
     private var sourceChips: some View {

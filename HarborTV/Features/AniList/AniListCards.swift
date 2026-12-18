@@ -131,15 +131,33 @@ extension AniListEntry {
 /// The next episode of a title being watched on AniList; selecting it goes straight to its streams.
 struct AniListContinueCard: View {
     let entry: AniListEntry
+    /// Looks like the other cards of Home's Continue Watching.
+    var onHome = false
     @State private var opening = false
     @Environment(\.navigate) private var navigate
 
     var body: some View {
-        HomeWideCard(item: entry.mediaItem, subtitle: entry.nextLabel + " · AniList", badge: "Up next", busy: opening, action: open) {
-            Button { navigate(.detail(entry.mediaItem)) } label: { Label("Details", systemImage: "info.circle") }
-            AniListMenu(entry: entry, navigate: navigate)
-            Button(role: .destructive) { AniListLibrary.shared.hide(entry) } label: { Label("Remove from Continue Watching", systemImage: "xmark.circle") }
+        let item = entry.mediaItem, isFilm = entry.format == "MOVIE"
+        if Studio.on, onHome {
+            HomeArtCard(item: item, line: isFilm ? "Film" : "Episode \(entry.nextNumber)", label: "Up next", spoken: "Up next, AniList", busy: opening, action: open) { menu }
+        } else if Studio.on {
+            AnimeWideCard(title: item.title, tag: isFilm ? nil : "E\(entry.nextNumber)", detail: studioDetail(isFilm),
+                          image: item.backdrop, fallback: item.poster, badge: "Up next", busy: opening, action: open) { menu }
+        } else {
+            HomeWideCard(item: entry.mediaItem, subtitle: entry.nextLabel + " · AniList", badge: "Up next", busy: opening, action: open) { menu }
         }
+    }
+
+    private func studioDetail(_ isFilm: Bool) -> String {
+        if isFilm { return "Film, AniList" }
+        if let behind = entry.behind, behind > 1 { return "\(behind) to watch, AniList" }
+        return "AniList"
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button { navigate(.detail(entry.mediaItem)) } label: { Label("Details", systemImage: "info.circle") }
+        AniListMenu(entry: entry, navigate: navigate)
+        Button(role: .destructive) { AniListLibrary.shared.hide(entry) } label: { Label("Remove from Continue Watching", systemImage: "xmark.circle") }
     }
 
     private func open() {

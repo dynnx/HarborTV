@@ -250,6 +250,7 @@ final class PlayerSession {
         var options = PlayerLoadOptions(url: request.url, headers: request.headers, startAt: pendingStart, isLive: isLive)
         options.highBitrate = PlayerSession.isHighBitrate(request)
         options.audioURL = request.audioURL
+        options.parts = request.parts
         PlayerRecordingHooks.willOpen(self)
         engine.load(options)
     }

@@ -39,6 +39,15 @@ enum PlayerDebugRoutes {
             let number = Double(to) ?? 0
             switch what {
             case "panel": if let panel = PlayerPanelKind(rawValue: to) { controls.open(panel) }
+            // The name of another Harbor, and the code it shows.
+            case "cast":
+                for _ in 0..<40 where !HarborCast.shared.peers.contains(where: { $0.name == to }) { try? await Task.sleep(for: .milliseconds(250)) }
+                print("[Debug] harbors \(HarborCast.shared.peers.map(\.name))")
+                if let peer = HarborCast.shared.peers.first(where: { $0.name == to }) { HarborCast.shared.pick(peer, session.castJob) }
+            case "code":
+                HarborCast.shared.submit(code: to)
+                try? await Task.sleep(for: .seconds(2))
+                print("[Debug] cast \(HarborCast.shared.stage) \(HarborCast.shared.problem ?? "")")
             case "back": controls.back()
             case "hide": controls.hide()
             case "look": if let look = PlayerPictureLook.all.first(where: { $0.id == to }) { session.setPicture(look.picture) }

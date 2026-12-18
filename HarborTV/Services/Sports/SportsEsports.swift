@@ -64,7 +64,7 @@ struct SportsEsportsTeam: Codable, Hashable, Sendable {
 }
 
 struct SportsEsportsStream: Codable, Hashable, Sendable {
-    enum Platform: String, Codable, Sendable { case twitch, youtube }
+    enum Platform: String, Codable, Sendable { case twitch, youtube, kick }
     var title: String
     var url: String
     var platform: Platform
@@ -406,6 +406,7 @@ enum SportsEsportsClient {
                 if let link = row["metadata"]["externalStreamUrl"].textOrNil, let url = URL(string: link), url.scheme == "https", let host = url.host()?.replacingOccurrences(of: "www.", with: "") {
                     if host == "twitch.tv" { streams = [.init(title: "Official broadcast", url: link, platform: .twitch)] }
                     if host == "youtube.com" || host == "youtu.be" { streams = [.init(title: "Official broadcast", url: link, platform: .youtube)] }
+                    if host == "kick.com", let c = url.pathComponents.filter({ $0 != "/" }).first, url.pathComponents.count == 2, SportsKick.isChannel(c) { streams = [.init(title: "Official broadcast", url: link, platform: .kick)] }
                 }
                 let type = row["type"].text
                 return SportsEsportsMatch(

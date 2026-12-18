@@ -459,7 +459,7 @@ final class TogetherPlayerSync {
             client.sendPresence(location: ["kind": "home"])
             return
         }
-        var meta: TogetherJSON = ["id": media.metaId, "type": media.type == "series" ? "series" : "movie", "name": media.name]
+        var meta: TogetherJSON = ["id": TogetherWire.roomId(media.metaId, series: media.type == "series"), "type": media.type == "series" ? "series" : "movie", "name": media.name]
         if let poster = media.poster { meta["poster"] = poster }
         if let background = media.background { meta["background"] = background }
         var location: TogetherJSON = ["kind": "player", "meta": meta]

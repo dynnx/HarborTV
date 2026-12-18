@@ -40,7 +40,7 @@ struct LiveMultiviewView: View {
                 }
             }
         }
-        .animation(.easeOut(duration: 0.22), value: picking)
+        .animation(Studio.on ? .studio(0.26) : .easeOut(duration: 0.22), value: picking)
         .onAppear {
             store.start()
             model.open()
@@ -70,6 +70,7 @@ struct LiveMultiviewView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
                 Text("Multiview").font(.harborRowTitle).foregroundStyle(.white).lineLimit(1).fixedSize()
+                    .padding(.trailing, Studio.on ? 14 : 0)
                 ForEach(model.layouts, id: \.self) { count in
                     Chip(title: "\(count)", symbol: count == 2 ? "rectangle.split.2x1" : (count == 3 ? "rectangle.split.3x1" : "rectangle.split.2x2"),
                          selected: model.layout == count) {
@@ -91,7 +92,8 @@ struct LiveMultiviewView: View {
                 Spacer(minLength: 10)
                 Button("Close") { dismiss() }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
             }
-            Text(hint).font(.harborTiny).foregroundStyle(.white.opacity(model.notice == nil ? 0.55 : 0.9)).lineLimit(2)
+            Text(hint).font(Studio.on ? .studio(20) : .harborTiny)
+                .foregroundStyle(.white.opacity(model.notice == nil ? (Studio.on ? 0.66 : 0.55) : 0.9)).lineLimit(2)
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 14)
@@ -115,17 +117,23 @@ struct LiveMultiviewView: View {
                 }
             }
         } label: {
-            Label(title, systemImage: symbol)
+            if Studio.on { StudioMenuLabel(title: title, symbol: symbol) } else { Label(title, systemImage: symbol) }
         }
         .buttonStyle(HarborButtonStyle(.secondary, compact: true))
     }
 
+    /// Not disabled at the end of the range: a button that turns off under the viewer's finger loses focus.
+    @ViewBuilder
     private func sizeButton(_ symbol: String, _ name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        // Not disabled at the end of the range: a button that turns off under the viewer's finger loses focus.
-        Button { if enabled { action() } } label: { Image(systemName: symbol) }
-            .buttonStyle(HarborButtonStyle(.secondary, compact: true))
-            .opacity(enabled ? 1 : 0.45)
-            .accessibilityLabel(name)
+        if Studio.on {
+            StudioIconButton(symbol: symbol, label: name, size: 50) { if enabled { action() } }
+                .opacity(enabled ? 1 : 0.45)
+        } else {
+            Button { if enabled { action() } } label: { Image(systemName: symbol) }
+                .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                .opacity(enabled ? 1 : 0.45)
+                .accessibilityLabel(name)
+        }
     }
 
     // MARK: Tiles
@@ -159,7 +167,7 @@ struct LiveMultiviewView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .animation(.easeOut(duration: 0.2), value: rects)
+        .animation(Studio.on ? .studio(0.22) : .easeOut(duration: 0.2), value: rects)
         .onChange(of: size, initial: true) { _, size in if model.zoomed == nil { model.area = size } }
         .focusSection()
     }
@@ -184,11 +192,25 @@ private struct LiveMultiviewTileView: View {
         Button(action: action) {
             ZStack {
                 Color.black
+                if Studio.on, tile.status == .empty { Color.white.opacity(0.07) }
                 if let layer = tile.layer {
                     LiveMultiviewSurface(videoLayer: layer)
                 }
                 overlay
-                if let channel = tile.channel, !zoomed {
+                if let channel = tile.channel, !zoomed, Studio.on {
+                    HStack(spacing: 10) {
+                        Image(systemName: audible ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .font(.system(size: 17, weight: .medium)).opacity(audible ? 1 : 0.6)
+                        Text(channel.name).font(.studio(20, .medium)).lineLimit(1)
+                        if let number { Text(number).font(.studio(19)).monospacedDigit().opacity(0.66) }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .frame(height: 42)
+                    .background(Studio.onArt, in: Capsule())
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                } else if let channel = tile.channel, !zoomed {
                     VStack {
                         Spacer()
                         HStack(spacing: 10) {
@@ -223,11 +245,20 @@ private struct LiveMultiviewTileView: View {
     private var overlay: some View {
         switch tile.status {
         case .empty:
-            VStack(spacing: 14) {
-                Image(systemName: "plus.circle").font(.system(size: 54, weight: .light))
-                Text("Add a channel").font(.harborLabel)
+            if Studio.on {
+                VStack(spacing: 18) {
+                    Image(systemName: "plus").font(.system(size: 32, weight: .regular)).frame(width: 84, height: 84)
+                        .background(.white.opacity(0.1), in: Circle())
+                    Text("Add a channel").font(.studio(Studio.labelSize, .medium))
+                }
+                .foregroundStyle(.white.opacity(0.88))
+            } else {
+                VStack(spacing: 14) {
+                    Image(systemName: "plus.circle").font(.system(size: 54, weight: .light))
+                    Text("Add a channel").font(.harborLabel)
+                }
+                .foregroundStyle(.white.opacity(0.7))
             }
-            .foregroundStyle(.white.opacity(0.7))
         case .waiting, .loading:
             VStack(spacing: 14) {
                 ProgressView()
@@ -239,12 +270,12 @@ private struct LiveMultiviewTileView: View {
                 Text("Reconnecting").font(.harborCaption).foregroundStyle(.white.opacity(0.7))
             }
             .padding(24)
-            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Studio.on ? Studio.onArt : .black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         case .offline(let message):
             VStack(spacing: 10) {
                 Image(systemName: "wifi.slash").font(.system(size: 40, weight: .light))
                 Text(message).font(.harborCaption).multilineTextAlignment(.center).lineLimit(3)
-                Text("Hold for options").font(.harborTiny).opacity(0.6)
+                Text("Hold for options").font(.harborTiny).opacity(Studio.on ? 0.8 : 0.6)
             }
             .foregroundStyle(.white.opacity(0.8))
             .padding(24)
@@ -266,12 +297,12 @@ private struct LiveMultiviewTileStyle: ButtonStyle {
         @Environment(\.theme) private var theme
 
         var body: some View {
-            let radius: CGFloat = zoomed ? 0 : 12
+            let radius: CGFloat = zoomed ? 0 : (Studio.on ? Studio.cardRadius : 12)
             configuration.label
                 .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(focused && !zoomed ? theme.ink : .white.opacity(zoomed ? 0 : 0.12), lineWidth: focused && !zoomed ? 5 : 1)
+                        .strokeBorder(focused && !zoomed ? (Studio.on ? .white : theme.ink) : .white.opacity(zoomed ? 0 : 0.12), lineWidth: focused && !zoomed ? 5 : 1)
                 )
                 .opacity(configuration.isPressed ? 0.85 : 1)
         }
@@ -349,8 +380,15 @@ private struct LiveMultiviewPicker: View {
         HStack(spacing: 0) {
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 20) {
-                Text("Tile \(tile)").font(.harborTiny).tracking(2).foregroundStyle(theme.accent)
-                Text("Choose a channel").font(.harborRowTitle).foregroundStyle(theme.ink)
+                if Studio.on {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Choose a channel").font(.studioTitle(Studio.sectionSize)).foregroundStyle(theme.ink)
+                        Text("Tile \(tile)").font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+                    }
+                } else {
+                    Text("Tile \(tile)").font(.harborTiny).tracking(2).foregroundStyle(theme.accent)
+                    Text("Choose a channel").font(.harborRowTitle).foregroundStyle(theme.ink)
+                }
                 TextField("Search channels", text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -371,6 +409,7 @@ private struct LiveMultiviewPicker: View {
                     }
                     .padding(.vertical, 10)
                     .padding(.horizontal, 6)
+                    .environment(\.studioGrouped, true)
                 }
                 .focusSection()
                 Button("Cancel") { done(nil) }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
@@ -378,7 +417,7 @@ private struct LiveMultiviewPicker: View {
             .padding(40)
             .frame(width: 720)
             .frame(maxHeight: .infinity)
-            .background(theme.canvas.opacity(0.96))
+            .background(Studio.on ? theme.elevated : theme.canvas.opacity(0.96))
         }
         .ignoresSafeArea()
         .task(id: query) {

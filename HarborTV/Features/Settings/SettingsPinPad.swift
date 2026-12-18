@@ -22,14 +22,18 @@ struct SettingsPinPad: View {
             VStack(spacing: 10) {
                 Text(title).font(.harborTitle).foregroundStyle(theme.ink)
                 Text(wrong ? "That PIN is not right. Try again." : (subtitle ?? "Enter the four digits"))
-                    .font(.harborBody).foregroundStyle(wrong ? theme.danger : theme.inkMuted)
+                    .font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(wrong ? theme.danger : theme.inkMuted)
             }
             HStack(spacing: 26) {
                 ForEach(0..<4, id: \.self) { index in
-                    Circle()
-                        .fill(index < entry.count ? theme.accent : theme.raised)
-                        .frame(width: 26, height: 26)
-                        .overlay(Circle().strokeBorder(theme.edge, lineWidth: 2))
+                    if Studio.on {
+                        Circle().fill(index < entry.count ? theme.ink : theme.raised).frame(width: 22, height: 22)
+                    } else {
+                        Circle()
+                            .fill(index < entry.count ? theme.accent : theme.raised)
+                            .frame(width: 26, height: 26)
+                            .overlay(Circle().strokeBorder(theme.edge, lineWidth: 2))
+                    }
                 }
             }
             .offset(x: shake)
@@ -56,7 +60,7 @@ struct SettingsPinPad: View {
         switch key {
         case "delete": Image(systemName: "delete.left").font(.system(size: 34, weight: .medium))
         case "cancel": Text("Cancel").font(.harborCaption)
-        default: Text(key).font(.system(size: 46, weight: .semibold, design: .rounded))
+        default: Text(key).font(Studio.on ? .studio(42, .medium) : .system(size: 46, weight: .semibold, design: .rounded))
         }
     }
 
@@ -103,6 +107,18 @@ private struct SettingsPinKeyBody: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Studio.on {
+            configuration.label
+                .foregroundStyle(focused ? theme.canvas : (quiet ? theme.inkMuted : theme.ink))
+                .frame(width: 132, height: 100)
+                .background(focused ? theme.ink : (quiet ? .clear : theme.surface), in: RoundedRectangle(cornerRadius: Studio.groupRadius, style: .continuous))
+                .studioFocus(focused, pressed: configuration.isPressed, radius: Studio.groupRadius)
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         configuration.label
             .foregroundStyle(focused ? theme.canvas : (quiet ? theme.inkMuted : theme.ink))
             .frame(width: 132, height: 104)

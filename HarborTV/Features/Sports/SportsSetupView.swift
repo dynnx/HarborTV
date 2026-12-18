@@ -12,7 +12,8 @@ struct SportsSetupView: View {
     @State private var ready = false
     @Environment(\.theme) private var theme
 
-    private let columns = Array(repeating: GridItem(.fixed(262), spacing: 28), count: 6)
+    private var columns: [GridItem] { Array(repeating: GridItem(.fixed(Self.tileWidth), spacing: 28), count: StudioMenu.columns) }
+    private static var tileWidth: CGFloat { Studio.on ? 248 : 262 }
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 30) {
@@ -51,11 +52,11 @@ struct SportsSetupView: View {
     private func tile(_ name: String, _ symbol: String, _ tint: Color, on: Bool, action: @escaping () -> Void) -> some View {
         Button { action(); if onDone == nil { apply() } } label: {
             VStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 50)).foregroundStyle(on ? tint : theme.inkSubtle).frame(height: 60)
+                Image(systemName: symbol).font(.system(size: Studio.on ? 42 : 50)).foregroundStyle(on ? (Studio.on ? theme.ink : tint) : (Studio.on ? theme.inkMuted : theme.inkSubtle)).frame(height: 60)
                 Text(name).font(.harborCaption).fontWeight(.semibold).foregroundStyle(on ? theme.ink : theme.inkMuted).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .padding(.horizontal, 12).frame(width: 262, height: 160).background(on ? theme.accentSoft : theme.surface)
-            .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 26)).foregroundStyle(theme.accent).padding(12) } }
+            .padding(.horizontal, 12).frame(width: Self.tileWidth, height: 160).background(on ? (Studio.on ? theme.raised : theme.accentSoft) : theme.surface)
+            .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 26)).foregroundStyle(theme.sportsMark).padding(12) } }
         }
         .buttonStyle(CardButtonStyle())
         .accessibilityLabel("\(name), \(on ? "shown" : "not shown")")

@@ -24,6 +24,9 @@ enum PlaybackCoordinator {
         PlayerHooks.alternativeStreams = { request in await alternatives(for: request) }
         PlayerHooks.externalSubtitles = { request in await externalSubtitles(for: request) }
         PlayerHooks.skipSegments = { request, duration in
+            if let id = request.youtubeID, duration > 0 {
+                return await SponsorBlock.spans(videoID: id).map { SkipSegment(kind: .sponsor, start: $0.start, end: $0.end) }
+            }
             guard request.kind == .video, request.item != nil, duration > 0 else { return [] }
             return await SkipSegmentService.segments(for: request, duration: duration)
         }
@@ -46,12 +49,18 @@ enum PlaybackCoordinator {
         guard let item = tracked(request) else { return nil }
         if let saved = LibraryStore.shared.progress(for: item, episodeID: request.episode?.id), saved.position > 0 {
             // Something is saved here: honor it, including "practically finished, start again".
-            return LibraryStore.shared.resumePosition(for: item, episodeID: request.episode?.id)
+            return LibraryStore.shared.resumePosition(for: item, episodeID: request.episode?.id, minutes: request.episode?.runtimeMinutes)
         }
-        guard TraktService.shared.isConnected else { return nil }
-        // Trakt may know a position from another device; do not hold the picture for a slow answer.
+        let onTrakt = TraktService.shared.isConnected, onSimkl = SimklService.shared.isConnected
+        guard onTrakt || onSimkl else { return nil }
+        // Trakt or Simkl may know a position from another device; do not hold the picture for a slow answer.
         return await withTaskGroup(of: Double?.self) { group in
-            group.addTask { await TraktService.shared.resumePosition(for: request) }
+            group.addTask {
+                if onTrakt, let place = await TraktService.shared.resumePosition(for: request) { return place }
+                guard onSimkl, let fraction = await SimklService.shared.resumeFraction(item: item, episode: request.episode) else { return nil }
+                let minutes = request.episode == nil ? item.runtimeMinutes : request.episode?.runtimeMinutes
+                return fraction * (minutes.map { Double($0) * 60 } ?? (request.episode == nil ? TrackerMerge.movieSeconds : TrackerMerge.episodeSeconds))
+            }
             group.addTask { try? await Task.sleep(for: .milliseconds(1500)); return nil }
             let first = await group.next() ?? nil
             group.cancelAll()

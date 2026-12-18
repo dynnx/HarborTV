@@ -1,21 +1,22 @@
 import Foundation
 
-/// Somewhere titles are read from: MangaDex, an installed extension, or a Suwayomi server.
+/// Somewhere titles are read from: MangaDex, an installed extension, a Suwayomi server, or another server of the viewer's own.
 struct MangaSource: Hashable, Identifiable {
-    enum Kind: Hashable { case mangaDex, extensionScript, suwayomi }
+    enum Kind: Hashable { case mangaDex, extensionScript, foreign, suwayomi, ownServer(OwnServerKind) }
     let id: String
     let name: String
     let kind: Kind
     /// Its address, or who wrote it.
     var detail: String = ""
 
-    /// Extensions can be searched but have no lists of their own.
+    /// Seanime's extensions can be searched but have no lists of their own.
     var canBrowse: Bool { kind != .extensionScript }
     var symbol: String {
         switch kind {
         case .mangaDex: return "books.vertical"
-        case .extensionScript: return "puzzlepiece.extension"
+        case .extensionScript, .foreign: return "puzzlepiece.extension"
         case .suwayomi: return "server.rack"
+        case .ownServer(let kind): return kind.symbol
         }
     }
 
@@ -39,7 +40,7 @@ protocol MangaSourceProvider: Sendable {
 }
 
 extension MangaSourceProvider {
-    // Only a Suwayomi server keeps the viewer's library and progress.
+    // Only the viewer's own servers keep the viewer's library and progress.
     func pushProgress(localChapter id: String, page: Int, totalPages: Int, completed: Bool) async {}
     func setInLibrary(local id: String, _ inLibrary: Bool) async throws {}
 }

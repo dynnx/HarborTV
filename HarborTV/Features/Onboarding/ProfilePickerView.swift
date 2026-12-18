@@ -18,7 +18,7 @@ struct ProfilePickerView: View {
         VStack(spacing: 50) {
             VStack(spacing: 14) {
                 Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
-                    .frame(width: 60, height: 60).foregroundStyle(theme.accent)
+                    .frame(width: 60, height: 60).foregroundStyle(theme.addonGoodInk)
                 Text("Who's watching?").font(.harborHero).foregroundStyle(theme.ink)
             }
             ScrollView(.horizontal) {
@@ -41,7 +41,7 @@ struct ProfilePickerView: View {
                         ProfilePickerTile(name: "Add profile", caption: nil) {
                             ZStack {
                                 Circle().fill(theme.raised)
-                                Image(systemName: "plus").font(.system(size: 80, weight: .medium)).foregroundStyle(theme.inkMuted)
+                                Image(systemName: "plus").font(.system(size: Studio.on ? 60 : 80, weight: Studio.on ? .regular : .medium)).foregroundStyle(theme.inkMuted)
                             }
                             .frame(width: 220, height: 220)
                         }
@@ -54,7 +54,7 @@ struct ProfilePickerView: View {
                 .frame(minWidth: UIScreen.main.bounds.width, alignment: .center)
             }
             .scrollClipDisabled()
-            Text("Hold the clickpad on a profile to edit it.").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+            Text("Hold the clickpad on a profile to edit it.").font(.harborCaption).foregroundStyle(theme.addonHintInk)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .defaultFocus($focus, active.id)
@@ -138,13 +138,17 @@ private struct ProfilePickerTile<Avatar: View>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(spacing: 20) {
-            avatar()
-                .overlay(Circle().strokeBorder(focused ? theme.ink : .clear, lineWidth: 6))
-                .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 26, y: 16)
+        VStack(spacing: Studio.on ? 30 : 20) {
+            if Studio.on {
+                avatar().studioFocus(focused, radius: 110, scale: 1.08, shadow: true)
+            } else {
+                avatar()
+                    .overlay(Circle().strokeBorder(focused ? theme.ink : .clear, lineWidth: 6))
+                    .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 26, y: 16)
+            }
             VStack(spacing: 4) {
-                Text(name).font(.harborRowTitle).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
-                Text(caption ?? " ").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                Text(name).font(Studio.on ? .studio(28, .medium) : .harborRowTitle).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
+                Text(caption ?? " ").font(.harborCaption).foregroundStyle(theme.addonHintInk)
             }
         }
         .frame(width: 260)
@@ -162,8 +166,13 @@ private struct ProfilePickerTileBody: View {
     @Environment(\.isFocused) private var focused
 
     var body: some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 1.06 : (focused ? 1.12 : 1))
-            .animation(.spring(response: 0.3, dampingFraction: 0.78), value: focused)
+        if Studio.on {
+            // The ring and the lift are on the picture itself.
+            configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+        } else {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? 1.06 : (focused ? 1.12 : 1))
+                .animation(.spring(response: 0.3, dampingFraction: 0.78), value: focused)
+        }
     }
 }

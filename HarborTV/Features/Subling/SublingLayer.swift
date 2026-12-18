@@ -48,7 +48,7 @@ struct SublingLayer: View {
         .padding(.horizontal, 34).padding(.vertical, 20)
         .background {
             if subling.line != nil || (controls.mode == .transport && subling.problem != nil) {
-                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.black.opacity(0.74))
+                RoundedRectangle(cornerRadius: Studio.on ? Studio.cardRadius : 22, style: .continuous).fill(.black.opacity(0.74))
             }
         }
         .frame(maxWidth: min(1560, 1920 - covered - 120))
@@ -57,10 +57,17 @@ struct SublingLayer: View {
         .padding(.bottom, bottom)
         .overlay(alignment: .bottom) {
             if controls.mode == .words {
-                Text("Left and Right: next word    ·    Click: meaning    ·    Up: hear it    ·    Down: keep watching")
-                    .font(.harborCaption).foregroundStyle(.white.opacity(0.8))
-                    .shadow(color: .black, radius: 6)
-                    .padding(.bottom, 50)
+                let hint = Text("Left and Right: next word    ·    Click: meaning    ·    Up: hear it    ·    Down: keep watching")
+                if Studio.on {
+                    hint.font(.studio(Studio.metaSize, .medium)).foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 24).padding(.vertical, 9)
+                        .background(Studio.onArt, in: Capsule())
+                        .padding(.bottom, 44)
+                } else {
+                    hint.font(.harborCaption).foregroundStyle(.white.opacity(0.8))
+                        .shadow(color: .black, radius: 6)
+                        .padding(.bottom, 50)
+                }
             }
         }
         .ignoresSafeArea()
@@ -128,7 +135,7 @@ private struct SublingLineView: View {
                     .font(.system(size: size, weight: .semibold))
                     if anyMeaning {
                         Text(subling.shownMeaning(word) ?? " ").font(.system(size: size * 0.4, weight: .medium))
-                            .foregroundStyle(Color(red: 1, green: 0.84, blue: 0.5)).lineLimit(1).padding(.top, 4)
+                            .foregroundStyle(Studio.on ? .white.opacity(0.72) : Color(red: 1, green: 0.84, blue: 0.5)).lineLimit(1).padding(.top, 4)
                     }
                 }
                 .foregroundStyle(.white)

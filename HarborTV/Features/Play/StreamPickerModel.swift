@@ -142,7 +142,7 @@ final class StreamPickerModel {
     var hasFilters: Bool { cachedOnly || resolution != nil || addonURL != nil }
 
     /// Saved position worth resuming from, in seconds.
-    var resumeSeconds: Double? { LibraryStore.shared.resumePosition(for: item, episodeID: episode?.id) }
+    var resumeSeconds: Double? { LibraryStore.shared.resumePosition(for: item, episodeID: episode?.id, minutes: episode?.runtimeMinutes) }
 
     var episodeLine: String? { episode.map { "\($0.code) — \($0.title)" } }
 

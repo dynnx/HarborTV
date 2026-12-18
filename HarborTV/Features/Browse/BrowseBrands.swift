@@ -59,6 +59,42 @@ struct BrowseBrandTile: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        if Studio.on { studio } else { classic }
+    }
+
+    private var studio: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Button { navigate(brand.route) } label: {
+                theme.elevated
+                    .overlay {
+                        HStack(spacing: 0) {
+                            ForEach(brand.art.prefix(3), id: \.self) { url in
+                                RemoteImage(url: url, maxPixel: 342) { Color.clear }.frame(width: size.width / 3, height: size.height).clipped()
+                            }
+                        }
+                        .opacity(0.3)
+                    }
+                    .overlay {
+                        if let logo = brand.logo {
+                            RemoteImage(url: logo, maxPixel: 300, contentMode: .fit) {
+                                Text(brand.name).font(.studio(Studio.labelSize, .semibold)).foregroundStyle(.black).multilineTextAlignment(.center)
+                            }
+                            .padding(18)
+                            .frame(width: size.width * 0.56, height: size.height * 0.44)
+                            .background(.white.opacity(0.94), in: RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
+                        } else {
+                            Text(brand.name).font(.studio(30, .semibold)).foregroundStyle(theme.ink).multilineTextAlignment(.center).padding(20)
+                        }
+                    }
+                    .frame(width: size.width, height: size.height)
+            }
+            .buttonStyle(StudioCardStyle())
+            .accessibilityLabel(brand.name)
+            StudioCardText(title: brand.name, detail: "\(brand.titleCount) titles · \(brand.span)", width: size.width).accessibilityHidden(true)
+        }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button { navigate(brand.route) } label: {
                 ZStack {
@@ -113,7 +149,7 @@ struct BrowseBrandsView: View {
                               selection: sort) { sort = $0 }
                 switch brands {
                 case .idle, .loading:
-                    RowSkeleton(style: .landscape)
+                    if Studio.on { BrowseTileSkeletons(showsTitles: true) } else { RowSkeleton(style: .landscape) }
                 case .failed(let message):
                     StatusView(symbol: "exclamationmark.triangle", title: "Couldn't load the list", message: message, actionTitle: "Try again") {
                         Task { await load() }

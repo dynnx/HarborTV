@@ -108,7 +108,7 @@ struct PersonView: View {
         Group {
             switch model.phase {
             case .loading:
-                LoadingView(caption: model.name)
+                if Studio.on { studioLoading } else { LoadingView(caption: model.name) }
             case .needsKey:
                 StatusView(symbol: "key.fill", title: model.name,
                            message: "Filmographies come from TMDB. Add a TMDB key in Settings to fill this page.",
@@ -135,6 +135,26 @@ struct PersonView: View {
         }
     }
 
+    private var studioLoading: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            HStack(alignment: .top, spacing: 56) {
+                StudioSkeleton().frame(width: 300, height: 450)
+                VStack(alignment: .leading, spacing: 24) {
+                    Text(model.name).font(.studioTitle(Studio.heroSize)).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.5)
+                    StudioSkeleton(radius: 6).frame(width: 420, height: 24)
+                    StudioSkeleton(radius: 6).frame(width: 980, height: 24).padding(.top, 20)
+                    StudioSkeleton(radius: 6).frame(width: 900, height: 24)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Metrics.gutter)
+            StudioRowSkeleton(title: "Known for", showsTitles: true)
+        }
+        .padding(.top, 40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+    }
+
     private func page(_ person: PersonDetail) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
@@ -146,7 +166,8 @@ struct PersonView: View {
                 } else {
                     sortChips
                     ForEach(model.sections) { section in
-                        creditRow("\(section.id.title) · \(section.credits.count)", section.credits)
+                        creditRow(Studio.on ? section.id.title : "\(section.id.title) · \(section.credits.count)", section.credits,
+                                  subtitle: Studio.on ? "\(section.credits.count)" : nil)
                     }
                 }
             }
@@ -178,12 +199,15 @@ struct PersonView: View {
             RemoteImage(url: person.photo, maxPixel: 900) { ArtPlaceholder(symbol: "person.fill") }
                 .frame(width: 300, height: 450)
                 .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous).strokeBorder(Studio.on ? .clear : theme.edgeSoft, lineWidth: 1))
             VStack(alignment: .leading, spacing: 18) {
-                if !person.knownForDepartment.isEmpty {
+                if !Studio.on, !person.knownForDepartment.isEmpty {
                     Text(person.knownForDepartment.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
                 }
                 Text(person.name).font(.harborHero).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.5)
+                if Studio.on, !person.knownForDepartment.isEmpty {
+                    Text(person.knownForDepartment).font(.studio(Studio.labelSize)).foregroundStyle(theme.inkMuted)
+                }
                 let facts = facts(person)
                 if !facts.isEmpty {
                     HStack(alignment: .top, spacing: 48) {
@@ -194,9 +218,9 @@ struct PersonView: View {
                     HStack(spacing: 22) { ForEach(model.awards.prefix(4)) { TitleDetailLaurel(tally: $0) } }
                 }
                 if person.biography.isEmpty {
-                    Text("No biography on record.").font(.harborBody).foregroundStyle(theme.inkSubtle)
+                    Text("No biography on record.").font(.harborBody).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
                 } else {
-                    Text(person.biography).font(.harborBody).foregroundStyle(theme.inkMuted).lineLimit(5).lineSpacing(4)
+                    Text(person.biography).font(.harborBody).foregroundStyle(Studio.on ? theme.ink.opacity(0.74) : theme.inkMuted).lineLimit(5).lineSpacing(4)
                     if person.biography.count > Self.longBiography {
                         Button {
                             sheet = .text(title: person.name, subtitle: person.knownForDepartment.nilIfEmpty, body: person.biography)
@@ -236,12 +260,16 @@ struct PersonView: View {
         }
     }
 
-    private func creditRow(_ title: String, _ credits: [PersonFilmCredit]) -> some View {
-        CardRow(title: title, items: credits, id: \.id) { credit in
-            VStack(alignment: .leading, spacing: 4) {
-                PosterCard(item: credit.item, showsTitle: true) { navigate(.detail(credit.item)) }
-                Text(Self.caption(credit)).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
-                    .frame(width: Metrics.posterSize.width, alignment: .leading)
+    private func creditRow(_ title: String, _ credits: [PersonFilmCredit], subtitle: String? = nil) -> some View {
+        CardRow(title: title, subtitle: subtitle, items: credits, id: \.id) { credit in
+            if Studio.on {
+                StudioPosterCard(title: credit.item.title, detail: Self.caption(credit), image: credit.item.poster) { navigate(.detail(credit.item)) }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    PosterCard(item: credit.item, showsTitle: true) { navigate(.detail(credit.item)) }
+                    Text(Self.caption(credit)).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                        .frame(width: Metrics.posterSize.width, alignment: .leading)
+                }
             }
         }
     }

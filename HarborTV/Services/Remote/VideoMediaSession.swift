@@ -99,7 +99,7 @@ final class VideoMediaModel: MediaSessionRepresentable {
     private static func content(_ request: PlaybackRequest, live: Bool, duration: Double) -> any MediaContentRepresentable {
         let id = request.streamID ?? request.id.uuidString
         let length: MediaDuration? = live ? .live : duration > 0 ? .finite(duration) : nil
-        let picture = request.item?.poster ?? request.episode?.thumbnail ?? request.item?.backdrop
+        let picture = request.artwork ?? request.item?.poster ?? request.episode?.thumbnail ?? request.item?.backdrop
         let artwork = picture.map { url in
             Artwork(id: url.absoluteString) { size in
                 let pixels = max(300, Int(max(size.width, size.height)))

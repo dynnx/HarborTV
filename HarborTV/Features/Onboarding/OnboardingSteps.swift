@@ -17,7 +17,7 @@ struct OnboardingWelcomeStep: View {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(Self.points, id: \.1) { symbol, text in
                     HStack(spacing: 16) {
-                        Image(systemName: symbol).font(.system(size: 26)).foregroundStyle(theme.accent).frame(width: 40)
+                        Image(systemName: symbol).font(.system(size: 26)).foregroundStyle(theme.addonSymbolInk).frame(width: 40)
                         Text(text).font(.harborLabel).foregroundStyle(theme.ink)
                     }
                 }
@@ -26,8 +26,8 @@ struct OnboardingWelcomeStep: View {
             OnboardingFooter(primaryTitle: "Get started", primary: next, skipAll: skipAll)
         } aside: {
             Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
-                .foregroundStyle(theme.accent.opacity(0.9))
-                .frame(maxWidth: 420, maxHeight: 420)
+                .foregroundStyle(Studio.on ? theme.ink : theme.accent.opacity(0.9))
+                .frame(maxWidth: Studio.on ? 260 : 420, maxHeight: Studio.on ? 260 : 420)
                 .frame(maxWidth: .infinity, maxHeight: 560)
         }
     }
@@ -55,7 +55,7 @@ struct OnboardingStremioStep: View {
                 SettingsNote("No account? Harbor works without one. You can add addons from the Addons room and sign in later from Settings.")
             }
             .padding(34)
-            .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(theme.addonPanelFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
     }
 }
@@ -90,7 +90,7 @@ struct OnboardingTMDBStep: View {
                     Text("themoviedb.org/settings/api").font(.harborLabel).foregroundStyle(theme.ink)
                     ForEach(Array(spec.steps.enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text("\(index + 1)").font(.harborCaption).foregroundStyle(theme.accent)
+                            Text("\(index + 1)").font(.harborCaption).foregroundStyle(theme.addonGoodInk)
                             Text(step).font(.harborCaption).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -98,7 +98,7 @@ struct OnboardingTMDBStep: View {
                 }
             }
             .padding(30)
-            .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(theme.addonPanelFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .onAppear { if draft.isEmpty { draft = AppSettings.shared[.tmdbKey] } }
     }
@@ -166,7 +166,7 @@ struct OnboardingDebridStep: View {
                 }
             }
             .padding(30)
-            .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(theme.addonPanelFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .onAppear {
             if let first = accounts.configured.first {
@@ -197,7 +197,7 @@ struct OnboardingThemeStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(OnboardingStep.theme.eyebrow.uppercased()).font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
+            AddonEyebrow(text: OnboardingStep.theme.eyebrow)
             Text(OnboardingStep.theme.headline).font(.harborTitle).foregroundStyle(theme.ink)
             Text(OnboardingStep.theme.summary).font(.harborBody).foregroundStyle(theme.inkMuted)
             ScrollView {
@@ -231,7 +231,7 @@ struct OnboardingDoneStep: View {
                 ForEach(lines, id: \.1) { ok, title, detail in
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
                         Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed")
-                            .font(.system(size: 26)).foregroundStyle(ok ? theme.accent : theme.inkSubtle).frame(width: 36)
+                            .font(.system(size: 26)).foregroundStyle(ok ? theme.addonGoodInk : theme.addonHintInk).frame(width: 36)
                         Text(title).font(.harborLabel).foregroundStyle(theme.ink).frame(width: 130, alignment: .leading)
                         Text(detail).font(.harborLabel).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                     }
@@ -243,10 +243,11 @@ struct OnboardingDoneStep: View {
                 .padding(.top, 26)
         } aside: {
             Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
-                .foregroundStyle(theme.accent.opacity(0.9))
-                .frame(maxWidth: 360, maxHeight: 360)
+                .foregroundStyle(Studio.on ? theme.ink : theme.accent.opacity(0.9))
+                .frame(maxWidth: Studio.on ? 260 : 360, maxHeight: Studio.on ? 260 : 360)
                 .frame(maxWidth: .infinity, maxHeight: 520)
         }
         .defaultFocus($focus, .primary)
+        .takesSetupFocus($focus)
     }
 }

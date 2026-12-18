@@ -73,6 +73,9 @@ final class ThemeStore {
         set { AppSettings.shared[.themeFollowsOthers] = newValue; changed() }
     }
 
+    /// False until someone chose either way.
+    static var followsOthersWasSet: Bool { UserDefaults.standard.object(forKey: "harbor.g." + SettingKey<Bool>.themeFollowsOthers.name) != nil }
+
     /// Adds or replaces a theme. Without `art` a picture it already has stays, unless the theme has no background any more.
     /// False when there is no room or the picture is no JPEG or PNG (the colours are kept even then).
     @discardableResult
@@ -110,8 +113,8 @@ final class ThemeStore {
         customThemes.removeAll { $0.id == id }
         persist()
         dropArt(id)
-        // The store remembers a removed theme's id for other profiles; `HarborTheme` falls back to Harbor for those.
-        if activeID == id { AppSettings.shared[.themeID] = HarborTheme.harbor.id }
+        // The store remembers a removed theme's id for other profiles; `HarborTheme` falls back to Studio for those.
+        if activeID == id { AppSettings.shared[.themeID] = HarborTheme.studio.id }
         changed()
     }
 
@@ -120,6 +123,8 @@ final class ThemeStore {
     @discardableResult
     func use(_ id: String) -> Bool {
         guard let local = localID(id) else { return false }
+        // A choice: the one-time move to Studio must not undo it.
+        if !AppSettings.shared[.themeStudioMoved] { AppSettings.shared[.themeStudioMoved] = true }
         if activeID != local { AppSettings.shared[.themeID] = local; changed() }
         return true
     }

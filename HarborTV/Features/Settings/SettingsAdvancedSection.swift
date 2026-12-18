@@ -29,7 +29,7 @@ struct SettingsAdvancedSection: View {
     private var settings: AppSettings { .shared }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsStack {
             SettingsHeading("Storage")
             SettingsActionRow(symbol: "photo.stack", title: "Clear image cache", detail: "Posters and backdrops are downloaded again as you browse",
                               value: sizes.map { SettingsFormat.bytes($0.images) } ?? "Measuring…") { clearImages() }

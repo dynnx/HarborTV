@@ -75,13 +75,17 @@ struct MangaTitleView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 40) {
                 header
-                HStack(spacing: 16) {
-                    Chip(title: "Chapters", symbol: "list.bullet", selected: tab == .chapters) { tab = .chapters }
-                    Chip(title: "About", symbol: "info.circle", selected: tab == .about) { tab = .about }
+                if Studio.on {
+                    StudioTabs(options: [(Tab.chapters, "Chapters"), (Tab.about, "About")], selection: $tab)
+                } else {
+                    HStack(spacing: 16) {
+                        Chip(title: "Chapters", symbol: "list.bullet", selected: tab == .chapters) { tab = .chapters }
+                        Chip(title: "About", symbol: "info.circle", selected: tab == .about) { tab = .about }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Metrics.gutter)
+                    .focusSection()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Metrics.gutter)
-                .focusSection()
                 switch tab {
                 case .chapters:
                     MangaSourcesSection(model: sources, picked: picked?.sourceID, title: current.title, pick: pick)
@@ -113,18 +117,18 @@ struct MangaTitleView: View {
             MangaCoverArt(manga: shown, maxWidth: 800)
                 .frame(width: 360, height: 540)
                 .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
-                .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
+                .shadow(color: .black.opacity(Studio.on ? 0 : 0.45), radius: 24, y: 12)
             VStack(alignment: .leading, spacing: 20) {
                 Text(shown.title).font(.harborTitle).foregroundStyle(theme.ink).lineLimit(2).minimumScaleFactor(0.6)
                 if let alt = shown.altTitle, alt != shown.title {
-                    Text(alt).font(.harborLabel).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                    Text(alt).font(.harborLabel).foregroundStyle(theme.readingQuiet).lineLimit(1)
                 }
                 MangaFactsLine(manga: plain(shown), extra: chapters.isEmpty ? [] : ["\(chapters.count) chapter\(chapters.count == 1 ? "" : "s")"])
                 if !shown.genres.isEmpty {
-                    Text(shown.genres.prefix(8).joined(separator: "  ·  ")).font(.harborCaption).foregroundStyle(theme.accent).lineLimit(2)
+                    Text(shown.genres.prefix(8).joined(separator: Studio.on ? ", " : "  ·  ")).font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.accent).lineLimit(2)
                 }
                 if let overview = shown.overview, !overview.isEmpty {
-                    Text(overview).font(.harborBody).foregroundStyle(theme.inkMuted).lineLimit(7).lineSpacing(4)
+                    Text(overview).font(.harborBody).foregroundStyle(theme.inkMuted).lineLimit(Studio.on ? 5 : 7).lineSpacing(4)
                 }
                 facts
                 buttons
@@ -161,10 +165,14 @@ struct MangaTitleView: View {
             Button(action: startOrContinue) { Label(primaryTitle, systemImage: primarySymbol).lineLimit(1) }
                 .buttonStyle(HarborButtonStyle(.primary))
                 .focused($focus, equals: .primary)
-            Button(action: toggleFollow) {
-                Label(followed.isEmpty ? "Follow" : "Following", systemImage: followed.isEmpty ? "heart" : "heart.fill")
+            if Studio.on {
+                StudioIconButton(symbol: followed.isEmpty ? "heart" : "heart.fill", label: followed.isEmpty ? "Follow" : "Following", action: toggleFollow)
+            } else {
+                Button(action: toggleFollow) {
+                    Label(followed.isEmpty ? "Follow" : "Following", systemImage: followed.isEmpty ? "heart" : "heart.fill")
+                }
+                .buttonStyle(HarborButtonStyle(.secondary))
             }
-            .buttonStyle(HarborButtonStyle(.secondary))
             if AniListService.shared.isConnected, listing != nil || picked != nil {
                 let mine = myEntry
                 Button(action: openAniList) {
@@ -249,6 +257,8 @@ struct MangaTitleView: View {
     private var chapterSection: some View {
         if !chapters.isEmpty {
             chapterList
+        } else if isLoading, Studio.on {
+            ReadingRowsSkeleton().accessibilityElement().accessibilityLabel("Loading chapters")
         } else if isLoading {
             LoadingView(caption: "Loading chapters").frame(height: 260)
         } else {
@@ -268,20 +278,27 @@ struct MangaTitleView: View {
         .id(manga.id)
     }
 
+    @ViewBuilder
     private var languageMenu: some View {
+        let selected = MangaLanguage.name(MangaCatalog.language(for: manga.id))
+        if Studio.on {
+            Menu { languageChoices } label: { StudioMenuLabel(title: selected, symbol: "globe") }.buttonStyle(.studio(size: .small))
+        } else {
+            Menu { languageChoices } label: { Label(selected, systemImage: "globe") }.buttonStyle(ChipButtonStyle())
+        }
+    }
+
+    private var languageChoices: some View {
         let id = manga.id, selected = MangaCatalog.language(for: id)
-        return Menu {
-            ForEach(languages.sorted { MangaLanguage.name($0) < MangaLanguage.name($1) }, id: \.self) { code in
-                Button {
-                    MangaCatalog.setLanguage(code, for: id)
-                    chapters = []
-                    Task { await load() }
-                } label: {
-                    if code == selected { Label(MangaLanguage.name(code), systemImage: "checkmark") } else { Text(MangaLanguage.name(code)) }
-                }
+        return ForEach(languages.sorted { MangaLanguage.name($0) < MangaLanguage.name($1) }, id: \.self) { code in
+            Button {
+                MangaCatalog.setLanguage(code, for: id)
+                chapters = []
+                Task { await load() }
+            } label: {
+                if code == selected { Label(MangaLanguage.name(code), systemImage: "checkmark") } else { Text(MangaLanguage.name(code)) }
             }
-        } label: { Label(MangaLanguage.name(selected), systemImage: "globe") }
-            .buttonStyle(ChipButtonStyle())
+        }
     }
 
     /// Opens a chapter in the reader, or hands it to the phone when only its publisher has it.
@@ -388,8 +405,13 @@ struct MangaSourcesSection: View {
                 Text("Sources").font(.harborRowTitle).foregroundStyle(theme.ink)
                 if !model.isSettled { ProgressView() }
                 Spacer()
-                Chip(title: "Search by another name", symbol: "magnifyingglass") { navigate(.mangaByName(title)) }
-                Chip(title: "Add sources", symbol: "plus") { navigate(.mangaSources) }
+                if Studio.on {
+                    Button { navigate(.mangaByName(title)) } label: { Label("Search by another name", systemImage: "magnifyingglass") }.buttonStyle(.studio(size: .small))
+                    Button { navigate(.mangaSources) } label: { Label("Add sources", systemImage: "plus") }.buttonStyle(.studio(size: .small))
+                } else {
+                    Chip(title: "Search by another name", symbol: "magnifyingglass") { navigate(.mangaByName(title)) }
+                    Chip(title: "Add sources", symbol: "plus") { navigate(.mangaSources) }
+                }
             }
             .focusSection()
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 540), spacing: 20)], alignment: .leading, spacing: 16) {

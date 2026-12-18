@@ -8,6 +8,7 @@ extension SkipSegment {
         case .recap: return "Skip Recap"
         case .outro: return "Skip Credits"
         case .preview: return "Skip Preview"
+        case .sponsor: return "Skip Sponsor"
         }
     }
 }
@@ -54,6 +55,7 @@ extension PlayerSession {
         case .intro: return settings[.playerAutoSkipIntro]
         case .recap: return settings[.playerAutoSkipRecap]
         case .outro, .preview: return settings[.playerAutoSkipCredits]
+        case .sponsor: return true
         }
     }
 

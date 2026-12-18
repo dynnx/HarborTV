@@ -6,13 +6,8 @@ struct LiveSuggestionsList: View {
     @State private var asking: LiveSuggestion?
 
     var body: some View {
-        VStack(spacing: 14) {
-            ForEach(store.suggestions) { suggestion in
-                Button { asking = suggestion } label: {
-                    ListRowLabel(symbol: suggestion.symbol, title: suggestion.name, detail: suggestion.pitch, value: "Add")
-                }
-                .buttonStyle(ListRowButtonStyle())
-            }
+        Group {
+            if Studio.on { StudioGroup { rows } } else { VStack(spacing: 14) { rows } }
         }
         .focusSection()
         .alert("Add \(asking?.name ?? "")?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { suggestion in
@@ -20,6 +15,15 @@ struct LiveSuggestionsList: View {
             Button("Cancel", role: .cancel) {}
         } message: { suggestion in
             Text("\(suggestion.source) You can remove it in Sources at any time.")
+        }
+    }
+
+    private var rows: some View {
+        ForEach(store.suggestions) { suggestion in
+            Button { asking = suggestion } label: {
+                ListRowLabel(symbol: suggestion.symbol, title: suggestion.name, detail: suggestion.pitch, value: "Add")
+            }
+            .buttonStyle(ListRowButtonStyle())
         }
     }
 }
@@ -39,11 +43,11 @@ struct LiveSuggestionsCard: View {
                         .font(.harborLabel).foregroundStyle(theme.inkMuted)
                 }
                 Spacer(minLength: 0)
-                Button("Choose") { navigate(.liveSources) }.buttonStyle(HarborButtonStyle(.primary, compact: true))
+                Button("Choose") { navigate(.liveSources) }.buttonStyle(HarborButtonStyle(Studio.on ? .secondary : .primary, compact: true))
                 Button("Not now") { AppSettings.shared[.liveSuggestionsDismissed] = true }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
             }
             .padding(36)
-            .background(theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background(theme.surface.opacity(Studio.on ? 1 : 0.8), in: RoundedRectangle(cornerRadius: Studio.on ? Studio.groupRadius : 26, style: .continuous))
             .padding(.horizontal, Metrics.gutter)
             .focusSection()
         }

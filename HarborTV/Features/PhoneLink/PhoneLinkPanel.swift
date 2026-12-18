@@ -11,7 +11,7 @@ struct PhoneLinkPanel: View {
     private var server: PhoneLinkServer { .shared }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 56) {
+        HStack(alignment: .center, spacing: isTight ? 36 : 56) {
             code
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -21,20 +21,21 @@ struct PhoneLinkPanel: View {
                 }
                 if let url = server.url {
                     Text(url)
-                        .font(.system(size: 21, weight: .medium, design: .monospaced))
+                        .font(.system(size: 21, weight: .medium, design: Studio.on ? .default : .monospaced))
                         .foregroundStyle(theme.inkMuted)
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .padding(.horizontal, 18).padding(.vertical, 10)
-                        .background(theme.canvas.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    pairing
+                        .background(Studio.on ? theme.elevated : theme.canvas.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    // Without its word before it gets squeezed.
+                    ViewThatFits(in: .horizontal) { pairing(); pairing(word: false) }
                 }
                 PhoneLinkStatusLine()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(44)
+        .padding(isTight ? 28 : 44)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(theme.edgeSoft, lineWidth: Studio.on ? 0 : 1))
         .onAppear { server.retain() }
         .onDisappear { server.release() }
     }
@@ -49,7 +50,7 @@ struct PhoneLinkPanel: View {
                 .frame(width: 336, height: 336)
                 .overlay {
                     if case .failed = server.phase {
-                        Image(systemName: "wifi.exclamationmark").font(.system(size: 64, weight: .light)).foregroundStyle(theme.inkSubtle)
+                        Image(systemName: "wifi.exclamationmark").font(.system(size: Studio.on ? 44 : 64, weight: Studio.on ? .regular : .light)).foregroundStyle(theme.addonHintInk)
                     } else {
                         ProgressView()
                     }
@@ -57,13 +58,16 @@ struct PhoneLinkPanel: View {
         }
     }
 
-    private var pairing: some View {
+    /// Less air beside a menu that stays open.
+    private var isTight: Bool { Studio.on && StudioMenu.isPinned }
+
+    private func pairing(word: Bool = true) -> some View {
         HStack(spacing: 20) {
-            Text("Code").font(.harborLabel).foregroundStyle(theme.inkMuted)
+            if word { Text("Code").font(.harborLabel).foregroundStyle(theme.inkMuted) }
             HStack(spacing: 10) {
                 ForEach(Array(server.pairingCode.enumerated()), id: \.offset) { _, digit in
                     Text(String(digit))
-                        .font(.system(size: 44, weight: .bold, design: .rounded))
+                        .font(.system(size: 44, weight: Studio.on ? .semibold : .bold, design: Studio.on ? .default : .rounded))
                         .monospacedDigit()
                         .foregroundStyle(theme.ink)
                         .frame(width: 58, height: 72)
@@ -86,9 +90,9 @@ struct PhoneLinkStatusLine: View {
         switch server.phase {
         case .failed: return theme.danger
         case .listening:
-            if server.phoneConnected, let result = server.lastResult { return result.ok ? theme.accent : theme.danger }
-            return server.phoneConnected ? theme.accent : theme.inkSubtle
-        default: return theme.inkSubtle
+            if server.phoneConnected, let result = server.lastResult { return result.ok ? theme.addonGoodInk : theme.danger }
+            return server.phoneConnected ? theme.addonGoodInk : theme.addonHintInk
+        default: return theme.addonHintInk
         }
     }
 
@@ -113,6 +117,6 @@ struct PhoneLinkStatusLine: View {
             }
         }
         .font(.harborLabel)
-        .animation(.easeOut(duration: 0.2), value: server.statusText)
+        .animation(Studio.on ? .studio() : .easeOut(duration: 0.2), value: server.statusText)
     }
 }

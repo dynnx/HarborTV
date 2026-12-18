@@ -17,6 +17,22 @@ struct SportsPickRow<Content: View>: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        if Studio.on {
+            content()
+                .padding(.horizontal, 20).padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
+                .focusable(true)
+                .focused($focused)
+                .onChange(of: focused) { _, now in if now { onFocus() } }
+                .studioFocus(focused, scale: 1)
+                .zIndex(focused ? 1 : 0)
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         content()
             .padding(.horizontal, 18).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -35,7 +51,7 @@ private struct SportsPictureFocus: ViewModifier {
     @FocusState private var focused: Bool
     func body(content: Content) -> some View {
         content
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(focused ? theme.ink.opacity(0.8) : .clear, lineWidth: 4).padding(-8))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(focused ? theme.ink.opacity(Studio.on ? 1 : 0.8) : .clear, lineWidth: 4).padding(Studio.on ? -9 : -8))
             .focusable(true)
             .focused($focused)
             .onChange(of: focused) { _, now in if now { onFocus() } }
@@ -53,7 +69,7 @@ struct SportsPanelTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.harborRowTitle).foregroundStyle(theme.ink)
-            if let note { Text(note).font(.harborTiny).foregroundStyle(theme.inkSubtle).fixedSize(horizontal: false, vertical: true) }
+            if let note { Text(note).font(.harborTiny).foregroundStyle(theme.sportsQuiet).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -166,13 +182,13 @@ struct SportsOverviewSection: View {
                     ForEach(rows.prefix(6)) { row in
                         HStack(spacing: 12) {
                             Text(row.name).foregroundStyle(theme.ink)
-                            Text(row.position).foregroundStyle(theme.inkSubtle)
+                            Text(row.position).foregroundStyle(theme.sportsQuiet)
                             Spacer()
-                            Text(row.status).foregroundStyle(theme.accent)
+                            Text(row.status).foregroundStyle(theme.sportsTag)
                         }
                         .font(.harborCaption).lineLimit(1)
                     }
-                    if rows.count > 6 { Text("and \(rows.count - 6) more").font(.harborTiny).foregroundStyle(theme.inkSubtle) }
+                    if rows.count > 6 { Text("and \(rows.count - 6) more").font(.harborTiny).foregroundStyle(theme.sportsQuiet) }
                 }
                 .padding(.vertical, 10)
             }
@@ -208,14 +224,14 @@ struct SportsShotsPanel: View {
                     SportsShotMap(kind: kind, shots: shown, style: style, selected: picked)
                     if kind != .ballpark {
                         HStack { Label("\(game.away.shortName) attack", systemImage: "arrow.left"); Spacer(); Text("\(game.home.shortName) attack"); Image(systemName: "arrow.right") }
-                            .font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                            .font(.harborTiny).foregroundStyle(theme.sportsQuiet)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: kind == .ballpark ? 840 : 1060)
                 .sportsPictureFocus { picked = nil }
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: Studio.on ? 14 : 10) {
                         ForEach(shown.reversed()) { shot in
                             SportsPickRow { picked = shot.id } content: {
                                 VStack(alignment: .leading, spacing: 5) {
@@ -226,13 +242,13 @@ struct SportsShotsPanel: View {
                                         Spacer(minLength: 4)
                                         if let d = shot.distance { Text("\(Int(d.rounded())) ft") }
                                     }
-                                    .font(.harborTiny).foregroundStyle(shot.kind.isScore || shot.kind == .hit ? theme.accent : theme.inkMuted)
+                                    .font(.harborTiny).foregroundStyle(shot.kind.isScore || shot.kind == .hit ? theme.sportsMark : theme.inkMuted)
                                     Text(shot.text).font(.harborCaption).foregroundStyle(theme.ink).lineLimit(picked == shot.id ? 5 : 2)
                                 }
                             }
                         }
                     }
-                    .padding(6)
+                    .padding(Studio.on ? 14 : 6)
                 }
                 .frame(height: kind == .ballpark ? 640 : kind == .rink ? 500 : kind == .court ? 590 : 700)
                 .focusSection()
@@ -279,16 +295,16 @@ struct SportsFieldPanel: View {
                 .frame(width: 1060)
                 .sportsPictureFocus { picked = nil }
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: Studio.on ? 14 : 10) {
                         ForEach(drives.reversed()) { drive in
                             SportsPickRow { picked = drive.id } content: {
                                 VStack(spacing: 8) {
                                     HStack(spacing: 10) {
                                         Circle().fill(style.color(drive.side)).frame(width: 13, height: 13)
                                         Text(drive.side == .home ? game.home.shortName : game.away.shortName).foregroundStyle(theme.ink)
-                                        Text(drive.isCurrent && drive.result.isEmpty ? "Now" : drive.result).foregroundStyle(drive.isScore ? theme.accent : theme.inkMuted).lineLimit(1)
+                                        Text(drive.isCurrent && drive.result.isEmpty ? "Now" : drive.result).foregroundStyle(drive.isScore ? theme.sportsMark : theme.inkMuted).lineLimit(1)
                                         Spacer(minLength: 4)
-                                        Text(SportsLeagueCatalog.periodLabel("football", max(1, drive.period))).foregroundStyle(theme.inkSubtle)
+                                        Text(SportsLeagueCatalog.periodLabel("football", max(1, drive.period))).foregroundStyle(theme.sportsQuiet)
                                     }
                                     .font(.harborCaption)
                                     SportsDriveBar(drive: drive, style: theme.sportsStyle(game, scale: 1.5))
@@ -296,7 +312,7 @@ struct SportsFieldPanel: View {
                             }
                         }
                     }
-                    .padding(6)
+                    .padding(Studio.on ? 14 : 6)
                 }
                 .frame(height: 580)
                 .focusSection()
@@ -328,19 +344,19 @@ struct SportsWinPanel: View {
                     SportsWinChart(points: points, style: style, marker: marker).frame(height: 300)
                 }
                 .padding(26)
-                .background(theme.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Studio.on ? theme.surface : theme.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .frame(width: swings.isEmpty ? nil : 1060)
                 .sportsPictureFocus { marker = nil }
                 if !swings.isEmpty {
                     ScrollView {
-                        LazyVStack(spacing: 10) {
+                        LazyVStack(spacing: Studio.on ? 14 : 10) {
                             ForEach(swings.reversed()) { swing in
                                 SportsPickRow { marker = swing.index } content: {
                                     VStack(alignment: .leading, spacing: 5) {
                                         HStack {
                                             Text(swing.play.time)
                                             Spacer()
-                                            Text("\(swing.change > 0 ? game.home.shortName : game.away.shortName) +\(Int((abs(swing.change) * 100).rounded()))%").fontWeight(.bold).foregroundStyle(theme.ink)
+                                            Text("\(swing.change > 0 ? game.home.shortName : game.away.shortName) +\(Int((abs(swing.change) * 100).rounded()))%").fontWeight(.sportsBold).foregroundStyle(theme.ink)
                                         }
                                         .font(.harborTiny).foregroundStyle(theme.inkMuted)
                                         Text(swing.play.text).font(.harborCaption).foregroundStyle(theme.ink).lineLimit(marker == swing.index ? 5 : 2)
@@ -348,7 +364,7 @@ struct SportsWinPanel: View {
                                 }
                             }
                         }
-                        .padding(6)
+                        .padding(Studio.on ? 14 : 6)
                     }
                     .frame(height: 410)
                     .focusSection()
@@ -376,7 +392,7 @@ struct SportsLeadersPanel: View {
         VStack(alignment: .leading, spacing: 18) {
             SportsPanelTitle(title: game.state == .pre ? "Ones to watch" : "Top performers")
             ScrollView(.horizontal) {
-                HStack(spacing: 24) {
+                HStack(spacing: SportsLook.gap(24)) {
                     ForEach(Array([(game.home, extras.homeLeaders), (game.away, extras.awayLeaders)].enumerated()), id: \.offset) { _, row in
                         ForEach(row.1.prefix(5)) { leader in
                             Button {
@@ -385,7 +401,7 @@ struct SportsLeadersPanel: View {
                                 HStack(spacing: 18) {
                                     SportsLogo(url: URL(string: leader.image), name: leader.name, size: 84, portrait: true)
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(leader.category).font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                                        Text(leader.category).font(.harborTiny).foregroundStyle(theme.sportsQuiet)
                                         Text(leader.value).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                                         Text("\(leader.name) · \(row.0.shortName)").font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(1)
                                     }
@@ -421,7 +437,7 @@ struct SportsTeamFactsStrip: View {
                     ForEach(facts) { f in
                         SportsFocusBlock {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(f.label).font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                                Text(f.label).font(.harborTiny).foregroundStyle(theme.sportsQuiet)
                                 Text(f.value).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(1)
                             }
                         }
@@ -448,7 +464,7 @@ struct SportsTeamSquad: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(group.name).font(.harborRowTitle).foregroundStyle(theme.ink).padding(.horizontal, Metrics.gutter)
                     ScrollView(.horizontal) {
-                        LazyHStack(spacing: 20) {
+                        LazyHStack(spacing: SportsLook.gap(20)) {
                             ForEach(group.players) { player in
                                 Button { if let league { navigate(SportsRoutes.player(id: player.id, name: player.name, league: league)) } } label: {
                                     VStack(spacing: 8) {
@@ -456,7 +472,7 @@ struct SportsTeamSquad: View {
                                         Text(player.name).font(.harborCaption).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                                         Text(player.stats.isEmpty ? ["#\(player.jersey)", player.position].filter { $0 != "#" && !$0.isEmpty }.joined(separator: " · ")
                                              : player.stats.prefix(2).map { "\($0.label) \($0.value)" }.joined(separator: " · "))
-                                            .font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                                            .font(.harborTiny).foregroundStyle(theme.sportsQuiet).lineLimit(1)
                                         Text(player.injury.isEmpty ? " " : player.injury).font(.harborTiny).foregroundStyle(theme.danger)
                                     }
                                     .padding(16)
@@ -487,7 +503,7 @@ struct SportsNewsRail: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(title).font(.harborRowTitle).foregroundStyle(theme.ink).padding(.horizontal, Metrics.gutter)
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 24) {
+                    LazyHStack(alignment: .top, spacing: SportsLook.gap(24)) {
                         ForEach(articles.prefix(20)) { article in
                             SportsFocusBlock {
                                 VStack(alignment: .leading, spacing: 10) {
@@ -552,7 +568,7 @@ struct SportsPlayerView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4), alignment: .leading, spacing: 14) {
                         ForEach(p.facts.prefix(8)) { f in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(f.label).font(.harborTiny).foregroundStyle(theme.inkSubtle)
+                                Text(f.label).font(.harborTiny).foregroundStyle(theme.sportsQuiet)
                                 Text(f.value).font(.harborLabel).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                             }
                         }
@@ -572,9 +588,9 @@ struct SportsPlayerView: View {
                 ForEach(stats.prefix(5)) { s in
                     SportsFocusBlock {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(s.label).font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                            Text(s.label).font(.harborTiny).foregroundStyle(theme.sportsQuiet).lineLimit(1)
                             Text(s.value).font(.harborTitle).monospacedDigit().foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                            Text(s.rank.isEmpty ? " " : "\(s.rank) in the league").font(.harborTiny).foregroundStyle(theme.accent).lineLimit(1)
+                            Text(s.rank.isEmpty ? " " : "\(s.rank) in the league").font(.harborTiny).foregroundStyle(theme.sportsTag).lineLimit(1)
                         }
                     }
                 }
@@ -588,19 +604,19 @@ struct SportsPlayerView: View {
     private func table(_ title: String, labels: [String], rows: [(String, String?, [String])]) -> some View {
         if !labels.isEmpty, !rows.isEmpty {
             let shown = Array(labels.prefix(12))
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Studio.on ? 14 : 8) {
                 Text(title).font(.harborRowTitle).foregroundStyle(theme.ink)
                 HStack(spacing: 0) {
                     Text("").frame(width: 440, alignment: .leading)
                     ForEach(Array(shown.enumerated()), id: \.offset) { _, label in Text(label).frame(maxWidth: .infinity, alignment: .trailing) }
                 }
-                .font(.harborTiny).foregroundStyle(theme.inkSubtle).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 22)
+                .font(.harborTiny).foregroundStyle(theme.sportsQuiet).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 22)
                 ForEach(Array(rows.prefix(12).enumerated()), id: \.offset) { _, row in
                     SportsFocusBlock {
                         HStack(spacing: 0) {
                             HStack(spacing: 14) {
                                 Text(row.0).font(.harborLabel).foregroundStyle(theme.ink)
-                                if let note = row.1 { Text(note).font(.harborTiny).foregroundStyle(theme.inkSubtle) }
+                                if let note = row.1 { Text(note).font(.harborTiny).foregroundStyle(theme.sportsQuiet) }
                             }
                             .lineLimit(1).frame(width: 440, alignment: .leading)
                             ForEach(shown.indices, id: \.self) { i in

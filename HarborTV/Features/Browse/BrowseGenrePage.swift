@@ -45,9 +45,9 @@ struct GenrePageView: View {
                     HStack(spacing: 0) {
                         BrowseChipBar(options: sorts.map { ($0, $0.label) }, selection: sort) { sort = $0 }
                         if companionID != nil {
-                            BrowseChipBar(options: [(TMDBKind.movie, "Movies"), (TMDBKind.tv, "Shows")], selection: kind) { kind = $0 }
+                            BrowseChipBar(options: [(TMDBKind.movie, "Movies"), (TMDBKind.tv, "Shows")], selection: kind, segmented: true) { kind = $0 }
                         }
-                        Spacer(minLength: 0)
+                        if !Studio.on { Spacer(minLength: 0) }
                     }
                     if !BrowseTMDB.hasKey { BrowseKeyNotice() }
                     if list.items.isEmpty {

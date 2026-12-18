@@ -21,7 +21,7 @@ struct LiveChannelCard: View {
 
     var body: some View {
         let now = guide.nowNext(for: channel, at: clock.now)
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Studio.on ? 20 : 14) {
             Button {
                 LivePlaybackCoordinator.play(channel, in: scope)
             } label: {
@@ -33,10 +33,16 @@ struct LiveChannelCard: View {
                         VStack {
                             HStack {
                                 Spacer()
-                                Image(systemName: "star.fill")
-                                    .font(.system(size: 20, weight: .bold))
-                                    .foregroundStyle(theme.accent)
-                                    .shadow(color: .black.opacity(0.6), radius: 4)
+                                if Studio.on {
+                                    Image(systemName: "star.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                                        .frame(width: 34, height: 34).background(Studio.onArt, in: Circle())
+                                        .accessibilityLabel("Favorite")
+                                } else {
+                                    Image(systemName: "star.fill")
+                                        .font(.system(size: 20, weight: .bold))
+                                        .foregroundStyle(theme.accent)
+                                        .shadow(color: .black.opacity(0.6), radius: 4)
+                                }
                             }
                             Spacer()
                         }
@@ -49,19 +55,24 @@ struct LiveChannelCard: View {
             .focused($focused)
             .contextMenu { LiveChannelMenu(channel: channel, scope: scope, navigate: navigate) }
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 10) {
-                    if let number = store.number(for: channel) {
-                        Text(number).font(.harborTiny).monospacedDigit().foregroundStyle(theme.inkSubtle)
+            if Studio.on {
+                StudioCardText(title: title ?? channel.name, tag: store.number(for: channel),
+                               detail: now.current?.title ?? IPTVCountry.stripPrefix(channel.groupName), width: size.width)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 10) {
+                        if let number = store.number(for: channel) {
+                            Text(number).font(.harborTiny).monospacedDigit().foregroundStyle(theme.inkSubtle)
+                        }
+                        Text(title ?? channel.name).font(.harborCaption).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
                     }
-                    Text(title ?? channel.name).font(.harborCaption).foregroundStyle(focused ? theme.ink : theme.inkMuted).lineLimit(1)
+                    Text(now.current?.title ?? IPTVCountry.stripPrefix(channel.groupName))
+                        .font(.harborTiny)
+                        .foregroundStyle(now.current == nil ? theme.inkSubtle : theme.inkMuted)
+                        .lineLimit(1)
                 }
-                Text(now.current?.title ?? IPTVCountry.stripPrefix(channel.groupName))
-                    .font(.harborTiny)
-                    .foregroundStyle(now.current == nil ? theme.inkSubtle : theme.inkMuted)
-                    .lineLimit(1)
+                .frame(width: size.width, alignment: .leading)
             }
-            .frame(width: size.width, alignment: .leading)
         }
         .onChange(of: focused) { _, now in if now { onFocus?(channel) } }
     }
@@ -75,18 +86,37 @@ struct LiveLogoTile: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [theme.elevated, theme.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
+            if Studio.on {
+                theme.elevated
+            } else {
+                LinearGradient(colors: [theme.elevated, theme.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
             RemoteImage(url: channel.logoURL, maxPixel: 420, contentMode: .fit) {
-                Text(channel.name)
-                    .font(.harborLabel)
-                    .fontWeight(.bold)
-                    .foregroundStyle(theme.inkMuted)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.6)
+                if Studio.on {
+                    // Small tiles stand beside the name, so two letters are enough there.
+                    Text(padding < 18 ? initials : channel.name)
+                        .font(.studio(Studio.labelSize, .medium))
+                        .foregroundStyle(theme.inkMuted)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.6)
+                } else {
+                    Text(channel.name)
+                        .font(.harborLabel)
+                        .fontWeight(.bold)
+                        .foregroundStyle(theme.inkMuted)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.6)
+                }
             }
             .padding(padding)
         }
+    }
+
+    private var initials: String {
+        IPTVCountry.stripPrefix(channel.name).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).prefix(2)
+            .compactMap(\.first).map(String.init).joined().uppercased()
     }
 }
 
@@ -175,7 +205,7 @@ struct LiveChannelRail: View {
     @Environment(\.navigate) private var navigate
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Studio.on ? Studio.headerGap : 18) {
             RowHeader(title: title, subtitle: subtitle)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Metrics.cardSpacing) {

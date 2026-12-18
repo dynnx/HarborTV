@@ -43,12 +43,9 @@ struct TogetherHomeView: View {
             .padding(.bottom, 80)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .alert(store.isHost && store.participants.count > 1 ? "You are the host. Leaving hands the room to someone else."
-                                                            : "Leave this room?",
-               isPresented: $confirmLeave) {
-            Button("Leave room", role: .destructive) { store.leave() }
-            Button("Stay", role: .cancel) {}
-        }
+        .confirmsStep(store.isHost && store.participants.count > 1 ? "You are the host. Leaving hands the room to someone else."
+                                                               : "Leave this room?",
+                  yes: "Leave room", no: "Stay", isPresented: $confirmLeave) { store.leave() }
         .onAppear {
             store.chatAppeared()
             guard !loaded else { return }
@@ -57,8 +54,13 @@ struct TogetherHomeView: View {
             relayDraft = store.relayURL
         }
         .onDisappear { store.chatDisappeared() }
-        .animation(.easeOut(duration: 0.25), value: store.isInRoom)
-        .animation(.easeOut(duration: 0.25), value: store.connection)
+        .animation(Studio.on ? .studio(0.26) : .easeOut(duration: 0.25), value: store.isInRoom)
+        .animation(Studio.on ? .studio(0.26) : .easeOut(duration: 0.25), value: store.connection)
+    }
+
+    /// Studio has one white button at a time: an invitation's "Join" comes before everything else.
+    private func lead(_ free: Bool = true) -> HarborButtonStyle.Kind {
+        !Studio.on || (free && store.pendingLink == nil) ? .primary : .secondary
     }
 
     private var header: some View {
@@ -84,7 +86,7 @@ struct TogetherHomeView: View {
             } label: {
                 Label("Use Harbor's public relay", systemImage: "globe")
             }
-            .buttonStyle(HarborButtonStyle(.primary))
+            .buttonStyle(HarborButtonStyle(lead()))
             .disabled(testingRelay)
             .padding(.vertical, 8)
 
@@ -133,7 +135,7 @@ struct TogetherHomeView: View {
 
     private func pendingCard(_ link: TogetherInviteLink) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("You were invited", systemImage: "envelope.open.fill").font(.harborCaption).foregroundStyle(theme.accent)
+            cardLabel("You were invited", symbol: "envelope.open.fill")
             Text("Join room \(link.room)?").font(.harborRowTitle).foregroundStyle(theme.ink)
             Text("It runs on the relay at \(TogetherRelayURL.host(link.relayURL)). Joining saves that relay as yours. Only join rooms from people you know.")
                 .font(.harborCaption).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
@@ -144,7 +146,17 @@ struct TogetherHomeView: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(theme.addonPanelFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    /// What a card is about: with a coloured symbol in the classic look, quiet words in Studio.
+    @ViewBuilder
+    private func cardLabel(_ text: String, symbol: String) -> some View {
+        if Studio.on {
+            Text(text).font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted)
+        } else {
+            Label(text, systemImage: symbol).font(.harborCaption).foregroundStyle(theme.accent)
+        }
     }
 
     // MARK: Not in a room
@@ -160,7 +172,7 @@ struct TogetherHomeView: View {
                 } label: {
                     Label("Start a room", systemImage: "plus")
                 }
-                .buttonStyle(HarborButtonStyle(.primary))
+                .buttonStyle(HarborButtonStyle(lead(!codeReady)))
                 if let rejoin = store.rejoinCode {
                     Button {
                         commitName()
@@ -183,7 +195,7 @@ struct TogetherHomeView: View {
                     .onSubmit { joinCode() }
                     .frame(maxWidth: 520)
                 Button("Join") { joinCode() }
-                    .buttonStyle(HarborButtonStyle(codeReady ? .primary : .secondary))
+                    .buttonStyle(HarborButtonStyle(codeReady ? lead() : .secondary))
                     .disabled(!codeReady)
             }
             if let codeProblem {
@@ -249,7 +261,7 @@ struct TogetherHomeView: View {
                             .frame(width: 46, height: 46)
                             .overlay {
                                 if hex == store.colorHex {
-                                    Image(systemName: "checkmark").font(.system(size: 20, weight: .bold)).foregroundStyle(.black)
+                                    Image(systemName: "checkmark").font(.system(size: 20, weight: Studio.on ? .semibold : .bold)).foregroundStyle(.black)
                                 }
                             }
                     }
@@ -277,12 +289,16 @@ struct TogetherHomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 16) {
-                    Text("ROOM CODE").font(.harborTiny).tracking(2).foregroundStyle(theme.inkSubtle)
+                    if Studio.on {
+                        Text("Room code").font(.studio(Studio.metaSize, .medium)).foregroundStyle(theme.inkMuted)
+                    } else {
+                        Text("ROOM CODE").font(.harborTiny).tracking(2).foregroundStyle(theme.inkSubtle)
+                    }
                     statusBadge
                 }
                 Text(store.room ?? "")
-                    .font(.system(size: 120, weight: .bold, design: .monospaced))
-                    .tracking(14)
+                    .font(Studio.on ? .studio(96, .semibold) : .system(size: 120, weight: .bold, design: .monospaced))
+                    .tracking(Studio.on ? 6 : 14)
                     .foregroundStyle(theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.5)
                     .accessibilityLabel("Room code \((store.room ?? "").map(String.init).joined(separator: " "))")
@@ -295,7 +311,7 @@ struct TogetherHomeView: View {
             }
             HStack(spacing: 20) {
                 if store.connection == .error {
-                    Button("Try again") { store.retry() }.buttonStyle(HarborButtonStyle(.primary))
+                    Button("Try again") { store.retry() }.buttonStyle(HarborButtonStyle(lead()))
                 }
                 Button { confirmLeave = true } label: {
                     Label("Leave room", systemImage: "rectangle.portrait.and.arrow.right")
@@ -312,16 +328,10 @@ struct TogetherHomeView: View {
             if store.participants.isEmpty {
                 SettingsNote(store.connection == .connecting ? "Joining…" : "Nobody here yet.")
             }
-            ForEach(store.participants) { person in
-                // A button so the list can be walked with the remote; it has nothing to do.
-                Button {} label: {
-                    HStack(spacing: 20) {
-                        TogetherAvatar(name: person.name, color: store.color(of: person), size: 52)
-                            .opacity(person.away ? 0.45 : 1)
-                        ListRowLabel(title: person.name, detail: status(of: person), value: role(of: person))
-                    }
-                }
-                .buttonStyle(ListRowButtonStyle())
+            if Studio.on {
+                if !store.participants.isEmpty { StudioGroup { people } }
+            } else {
+                people
             }
             if store.participants.count == 1, store.isJoined {
                 SettingsNote("Share the code so others can join. They can type it in Harbor on a TV, a phone or a computer.")
@@ -344,11 +354,25 @@ struct TogetherHomeView: View {
         }
     }
 
+    private var people: some View {
+        ForEach(store.participants) { person in
+            // A button so the list can be walked with the remote; it has nothing to do.
+            Button {} label: {
+                HStack(spacing: 20) {
+                    TogetherAvatar(name: person.name, color: store.color(of: person), size: 52)
+                        .opacity(person.away ? 0.45 : 1)
+                    ListRowLabel(title: person.name, detail: status(of: person), value: role(of: person))
+                }
+            }
+            .buttonStyle(ListRowButtonStyle())
+        }
+    }
+
     private var statusBadge: some View {
         HStack(spacing: 10) {
             switch store.connection {
             case .joined:
-                Circle().fill(Color(red: 0.42, green: 0.80, blue: 0.50)).frame(width: 12, height: 12)
+                Circle().fill(Studio.on ? theme.ink : Color(red: 0.42, green: 0.80, blue: 0.50)).frame(width: 12, height: 12)
                 Text("Connected")
             case .connecting:
                 ProgressView().scaleEffect(0.6)
@@ -386,7 +410,7 @@ struct TogetherHomeView: View {
                     .frame(width: 110, height: 165)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(state.playing ? "NOW WATCHING" : "PAUSED ON").font(.harborTiny).tracking(2).foregroundStyle(theme.accent)
+                    AddonEyebrow(text: state.playing ? "Now watching" : "Paused on", tracking: 2)
                     Text(state.mediaTitle ?? "A title").font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(2)
                     if let episode = state.episode {
                         Text(TogetherFormat.episode(episode)).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(1)
@@ -397,7 +421,7 @@ struct TogetherHomeView: View {
                     if !store.isSyncingPlayer, let invite = store.inviteForSharedTitle() {
                         HStack(spacing: 20) {
                             Button("Join in") { navigate(store.accept(invite)) }
-                                .buttonStyle(HarborButtonStyle(.primary, compact: true))
+                                .buttonStyle(HarborButtonStyle(lead(store.incomingInvite == nil && store.connection != .error), compact: true))
                             Button("Open title") { navigate(store.detailRoute(for: invite.invite)) }
                                 .buttonStyle(HarborButtonStyle(.secondary, compact: true))
                         }
@@ -408,7 +432,7 @@ struct TogetherHomeView: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(theme.addonPanelFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         } else if store.isJoined {
             SettingsNote("Nothing is playing yet. Whoever starts a film or an episode invites the room to it.")
         }
@@ -416,13 +440,13 @@ struct TogetherHomeView: View {
 
     private func inviteCard(_ incoming: TogetherIncomingInvite) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("\(incoming.name) is starting", systemImage: "play.circle.fill").font(.harborCaption).foregroundStyle(theme.accent)
+            cardLabel("\(incoming.name) is starting", symbol: "play.circle.fill")
             Text(incoming.invite.mediaTitle).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(2)
             if let episode = incoming.invite.episode {
                 Text(TogetherFormat.episode(episode)).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(1)
             }
             HStack(spacing: 20) {
-                Button("Join in") { navigate(store.accept(incoming)) }.buttonStyle(HarborButtonStyle(.primary, compact: true))
+                Button("Join in") { navigate(store.accept(incoming)) }.buttonStyle(HarborButtonStyle(lead(store.connection != .error), compact: true))
                 Button("Open title") { navigate(store.detailRoute(for: incoming.invite)) }
                     .buttonStyle(HarborButtonStyle(.secondary, compact: true))
                 Button("Not now") { store.incomingInvite = nil }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
@@ -431,21 +455,20 @@ struct TogetherHomeView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Studio.on ? theme.elevated : theme.accentSoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func summonCard(_ incoming: TogetherIncomingSummon) -> some View {
         let title = incoming.target.mediaTitle ?? incoming.target.label ?? "something"
         return VStack(alignment: .leading, spacing: 12) {
-            Label("\(incoming.name) wants you to look at", systemImage: "hand.point.right.fill")
-                .font(.harborCaption).foregroundStyle(theme.accent)
+            cardLabel("\(incoming.name) wants you to look at", symbol: "hand.point.right.fill")
             Text(title).font(.harborRowTitle).foregroundStyle(theme.ink).lineLimit(2)
             HStack(spacing: 20) {
                 if incoming.target.mediaId != nil, incoming.target.mediaType != nil, incoming.target.view == nil {
                     Button("Open") {
                         if let route = store.accept(incoming) { navigate(route) }
                     }
-                    .buttonStyle(HarborButtonStyle(.primary, compact: true))
+                    .buttonStyle(HarborButtonStyle(Studio.on ? .secondary : .primary, compact: true))
                 }
                 Button("Dismiss") { store.incomingSummon = nil }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
             }
@@ -453,7 +476,7 @@ struct TogetherHomeView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Studio.on ? theme.elevated : theme.accentSoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder
@@ -465,10 +488,10 @@ struct TogetherHomeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(recent) { message in
                     if message.isSystem {
-                        Text(message.text).font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                        Text(message.text).font(.harborCaption).foregroundStyle(theme.addonHintInk)
                     } else {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(message.name).fontWeight(.bold)
+                            Text(message.name).fontWeight(Studio.on ? .semibold : .bold)
                                 .foregroundStyle(store.color(ofSender: message.from, name: message.name))
                             Text(message.text).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
                         }
@@ -478,7 +501,7 @@ struct TogetherHomeView: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.surface.opacity(0.45), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(theme.surface.opacity(Studio.on ? 1 : 0.45), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 
@@ -507,7 +530,7 @@ struct TogetherHomeView: View {
             VStack(alignment: .leading, spacing: 22) {
                 ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 14) {
-                        Text("\(index + 1)").font(.harborCaption).foregroundStyle(theme.accent).frame(width: 26, alignment: .leading)
+                        Text("\(index + 1)").font(.harborCaption).foregroundStyle(theme.addonGoodInk).frame(width: 26, alignment: .leading)
                         Text(step).font(.harborCaption).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -533,7 +556,7 @@ struct TogetherAvatar: View {
 
     var body: some View {
         Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-            .font(.system(size: size * 0.44, weight: .bold, design: .rounded))
+            .font(.system(size: size * 0.44, weight: Studio.on ? .semibold : .bold, design: Studio.on ? .default : .rounded))
             .foregroundStyle(.black)
             .frame(width: size, height: size)
             .background(color, in: Circle())
@@ -551,11 +574,15 @@ private struct TogetherSwatchStyle: ButtonStyle {
         @Environment(\.theme) private var theme
 
         var body: some View {
-            configuration.label
-                .padding(6)
-                .overlay(Circle().strokeBorder(focused ? theme.ink : .clear, lineWidth: 4))
-                .scaleEffect(focused ? 1.18 : 1)
-                .animation(.spring(response: 0.25, dampingFraction: 0.8), value: focused)
+            if Studio.on {
+                configuration.label.studioFocus(focused, pressed: configuration.isPressed, radius: 23, scale: 1.1).padding(6)
+            } else {
+                configuration.label
+                    .padding(6)
+                    .overlay(Circle().strokeBorder(focused ? theme.ink : .clear, lineWidth: 4))
+                    .scaleEffect(focused ? 1.18 : 1)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.8), value: focused)
+            }
         }
     }
 }

@@ -35,8 +35,15 @@ final class ImageLoader: @unchecked Sendable {
         let (task, isNew): (Task<UIImage?, Never>, Bool) = lock.withLock {
             if let running = inFlight[k] { return (running, false) }
             let task = Task<UIImage?, Never>.detached(priority: .userInitiated) { [session, memory] in
-                guard let (data, response) = try? await session.data(from: url) else { return nil }
-                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
+                let data: Data
+                if url.scheme == OwnServerImage.scheme {
+                    guard let own = await OwnServerImage.data(url) else { return nil }
+                    data = own
+                } else {
+                    guard let (found, response) = try? await session.data(from: url) else { return nil }
+                    if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
+                    data = found
+                }
                 guard let image = ImageLoader.downsample(data, maxPixel: maxPixel) else { return nil }
                 memory.setObject(image, forKey: k as NSString, cost: Int(image.size.width * image.size.height * image.scale * image.scale * 4))
                 return image
@@ -122,7 +129,11 @@ struct ArtPlaceholder: View {
     @Environment(\.theme) private var theme
     var body: some View {
         ZStack {
-            LinearGradient(colors: [theme.elevated, theme.surface], startPoint: .top, endPoint: .bottom)
+            if Studio.on {
+                theme.surface
+            } else {
+                LinearGradient(colors: [theme.elevated, theme.surface], startPoint: .top, endPoint: .bottom)
+            }
             if let symbol {
                 Image(systemName: symbol).font(.system(size: 44, weight: .light)).foregroundStyle(theme.inkSubtle)
             }

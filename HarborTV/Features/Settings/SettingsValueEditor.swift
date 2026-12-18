@@ -46,8 +46,12 @@ struct SettingsValueEditor: View {
         ScrollView {
             HStack(alignment: .top, spacing: 70) {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text(spec.title).font(.harborTitle).foregroundStyle(theme.ink)
-                    Text(spec.blurb).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                    if Studio.on {
+                        SettingsTitle(spec.title, subtitle: spec.blurb)
+                    } else {
+                        Text(spec.title).font(.harborTitle).foregroundStyle(theme.ink)
+                        Text(spec.blurb).font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
+                    }
                     SettingsField(label: spec.fieldLabel, placeholder: spec.placeholder, text: $draft)
                         .padding(.top, 8)
                     HStack(spacing: 20) {
@@ -74,14 +78,10 @@ struct SettingsValueEditor: View {
                             Text(link.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "www.", with: ""))
                                 .font(.harborLabel).foregroundStyle(theme.ink)
                         }
-                        ForEach(Array(spec.steps.enumerated()), id: \.offset) { index, step in
-                            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                                Text("\(index + 1)").font(.harborCaption).foregroundStyle(theme.accent).frame(width: 26, alignment: .leading)
-                                Text(step).font(.harborCaption).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                        SettingsSteps(steps: spec.steps)
                     }
-                    .frame(width: 520, alignment: .leading)
+                    .frame(width: Studio.on ? 480 : 520, alignment: .leading)
+                    .settingsPanel()
                 }
             }
             .padding(.horizontal, Metrics.gutter)

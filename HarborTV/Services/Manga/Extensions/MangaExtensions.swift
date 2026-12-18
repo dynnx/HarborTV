@@ -138,7 +138,8 @@ enum MangaExtensions {
     }
 
     private nonisolated static func manifest(_ raw: [String: Any]) -> MangaExtensionManifest? {
-        (try? JSONSerialization.data(withJSONObject: raw)).flatMap { try? JSONDecoder().decode(MangaExtensionManifest.self, from: $0) }
+        // Marketplace lists leave the version to the extension's own manifest, which is read before it is added.
+        (try? JSONSerialization.data(withJSONObject: raw.merging(["version": ""]) { own, _ in own })).flatMap { try? JSONDecoder().decode(MangaExtensionManifest.self, from: $0) }
     }
 
     private nonisolated static func download(_ text: String) async throws -> Data {

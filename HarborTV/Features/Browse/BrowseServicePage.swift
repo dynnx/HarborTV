@@ -35,7 +35,7 @@ struct ServicePageView: View {
                              subtitle: "What's streaming in \(Locale.current.localizedString(forRegionCode: TMDBClient.shared.region) ?? TMDBClient.shared.region)")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-                    BrowseChipBar(options: [(Mode.featured, "Featured"), (Mode.movies, "Movies"), (Mode.shows, "Shows")], selection: mode) { mode = $0 }
+                    BrowseChipBar(options: [(Mode.featured, "Featured"), (Mode.movies, "Movies"), (Mode.shows, "Shows")], selection: mode, segmented: true) { mode = $0 }
                     switch mode {
                     case .featured: featured(service)
                     case .movies, .shows: grid

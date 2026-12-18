@@ -18,7 +18,7 @@ struct SportsMatchDetailView: View {
     @State private var hasChannels = false
     @State private var playError: String?
     @State private var startingSource: String?
-    @State private var tab: Tab?
+    @State private var tab = SportsDebugRoutes.tab.flatMap(Tab.init)
     @State private var favorites = SportsFavoritesStore.shared
 
     @Environment(\.navigate) private var navigate
@@ -65,7 +65,9 @@ struct SportsMatchDetailView: View {
             LazyVStack(alignment: .leading, spacing: 34) {
                 SportsScoreHeader(game: g)
                 actions(g)
-                if tabs.count > 1 {
+                if tabs.count > 1, Studio.on {
+                    StudioTabs(options: tabs.map { ($0, $0.rawValue) }, selection: Binding(get: { currentTab ?? .overview }, set: { tab = $0 }))
+                } else if tabs.count > 1 {
                     ScrollView(.horizontal) {
                         HStack(spacing: 14) {
                             ForEach(tabs) { t in Chip(title: t.rawValue, selected: currentTab == t) { tab = t } }
@@ -220,7 +222,7 @@ struct SportsMatchDetailView: View {
                 Text("Broadcast: \(listed)")
             }
             if !providers.isEmpty {
-                Text("Streaming on \(providers.map(\.name).joined(separator: ", "))").foregroundStyle(theme.inkSubtle)
+                Text("Streaming on \(providers.map(\.name).joined(separator: ", "))").foregroundStyle(theme.sportsQuiet)
             }
         }
     }
@@ -250,7 +252,11 @@ struct SportsMatchDetailView: View {
     private func loadedTab(_ g: SportsGame) -> some View {
         switch currentTab {
         case .overview: if let info { SportsOverviewSection(detail: info, game: g, form: form) }
-        case .plays: if let info { SportsPlaysSection(detail: info, game: g) }
+        case .plays:
+            VStack(alignment: .leading, spacing: 24) {
+                SportsLeagueFeedSection(game: g)
+                if let info { SportsPlaysSection(detail: info, game: g) }
+            }
         case .facts: SportsFactsSection(game: g, detail: info)
         case .meetings: SportsMeetingsSection(game: g)
         case .timeline: if let info { SportsTimelineSection(detail: info, game: g) }
@@ -264,7 +270,7 @@ struct SportsMatchDetailView: View {
             }
         case .watch:
             if let sources {
-                VStack(spacing: 12) {
+                SportsRowGroup {
                     ForEach(sources) { source in
                         Button { play(source) } label: {
                             ListRowLabel(symbol: source.kind == .channel ? "tv" : "play.rectangle", title: source.title, detail: source.detail,
@@ -294,7 +300,7 @@ struct SportsScoreHeader: View {
                     Text(league.name).font(.harborLabel).foregroundStyle(theme.inkMuted)
                 }
                 if let stage = SportsFormat.stage(game) {
-                    Text(stage).font(.harborLabel).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                    Text(stage).font(.harborLabel).foregroundStyle(theme.sportsQuiet).lineLimit(1)
                 }
                 SportsStatusPill(game: game, large: true)
             }
@@ -309,7 +315,7 @@ struct SportsScoreHeader: View {
             }
             if showsPeriods { periodTable }
             if let line = infoLine {
-                Text(line).font(.harborCaption).foregroundStyle(theme.inkSubtle).lineLimit(1)
+                Text(line).font(.harborCaption).foregroundStyle(theme.sportsQuiet).lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity)
@@ -323,10 +329,10 @@ struct SportsScoreHeader: View {
             HStack(spacing: 10) {
                 if let rank = side.rank { Text("#\(rank)") }
                 if let record = side.record { Text(record) }
-                if game.state == .post, side.winner, SportsSettings.shared.shows(game) { Label("Winner", systemImage: "checkmark.circle.fill").foregroundStyle(theme.accent) }
+                if game.state == .post, side.winner, SportsSettings.shared.shows(game) { Label("Winner", systemImage: "checkmark.circle.fill").foregroundStyle(theme.sportsMark) }
             }
             .font(.harborCaption)
-            .foregroundStyle(theme.inkSubtle)
+            .foregroundStyle(theme.sportsQuiet)
         }
         .frame(width: 460)
     }
@@ -335,7 +341,7 @@ struct SportsScoreHeader: View {
     private var scoreBlock: some View {
         if game.state == .pre || !SportsSettings.shared.shows(game) || (game.home.score.isEmpty && game.away.score.isEmpty) {
             VStack(spacing: 8) {
-                Text("vs").font(.harborHero).foregroundStyle(theme.inkSubtle)
+                Text("vs").font(Studio.on ? .studio(Studio.titleSize, .medium) : .harborHero).foregroundStyle(theme.sportsQuiet)
                 if let start = game.start { Text(SportsFormat.day(start)).font(.harborLabel).foregroundStyle(theme.inkMuted) }
             }
             .frame(minWidth: 360)
@@ -343,13 +349,13 @@ struct SportsScoreHeader: View {
             VStack(spacing: 6) {
                 HStack(spacing: 28) {
                     Text(game.home.score.isEmpty ? "–" : game.home.score)
-                    Text(":").foregroundStyle(theme.inkSubtle)
+                    Text(":").foregroundStyle(theme.sportsQuiet)
                     Text(game.away.score.isEmpty ? "–" : game.away.score)
                 }
-                .font(.system(size: 112, weight: .heavy)).monospacedDigit().foregroundStyle(theme.ink)
+                .font(.system(size: Studio.on ? 96 : 112, weight: .sportsHeavy)).monospacedDigit().foregroundStyle(theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.4)
-                if let point = pointLine { Text(point).font(.harborLabel).foregroundStyle(theme.accent) }
-                Text(SportsLeagueCatalog.scoreMetric(game.group)).font(.harborTiny).tracking(1.5).foregroundStyle(theme.inkSubtle)
+                if let point = pointLine { Text(point).font(.harborLabel).foregroundStyle(theme.sportsMark) }
+                Text(SportsLeagueCatalog.scoreMetric(game.group)).font(.harborTiny).tracking(Studio.on ? 0 : 1.5).foregroundStyle(theme.sportsQuiet)
             }
             .frame(minWidth: 360)
         }
@@ -381,7 +387,7 @@ struct SportsScoreHeader: View {
                     Text(SportsLeagueCatalog.periodLabel(game.group, n)).frame(width: 64)
                 }
             }
-            .font(.harborTiny).foregroundStyle(theme.inkSubtle)
+            .font(.harborTiny).foregroundStyle(theme.sportsQuiet)
             ForEach(Array([game.home, game.away].enumerated()), id: \.offset) { _, side in
                 HStack(spacing: 0) {
                     Text(side.shortName).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(1).frame(width: 130, alignment: .leading)
@@ -389,7 +395,7 @@ struct SportsScoreHeader: View {
                         let period = side.periods.first { $0.period == n }
                         Text(period.map { $0.tiebreak.map { t in "\(period!.value) (\(t))" } ?? $0.value } ?? "–")
                             .font(.harborCaption).monospacedDigit()
-                            .fontWeight(period?.winner == true ? .bold : .regular)
+                            .fontWeight(period?.winner == true ? .sportsBold : .regular)
                             .foregroundStyle(period?.winner == true ? theme.ink : theme.inkMuted)
                             .frame(width: 64)
                     }
@@ -397,7 +403,7 @@ struct SportsScoreHeader: View {
             }
         }
         .padding(.horizontal, 26).padding(.vertical, 16)
-        .background(theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Studio.on ? theme.surface : theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var infoLine: String? {
@@ -415,7 +421,7 @@ struct SportsColorWash: View {
     let game: SportsGame
     var height: CGFloat = 560
     var body: some View {
-        if !game.isFieldEvent, !game.away.name.isEmpty {
+        if !Studio.on, !game.isFieldEvent, !game.away.name.isEmpty {
             let tint = SportsTint(game)
             LinearGradient(colors: [tint.home.color.opacity(0.45), tint.home.color.opacity(0.05), tint.away.color.opacity(0.05), tint.away.color.opacity(0.45)], startPoint: .leading, endPoint: .trailing)
                 .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))

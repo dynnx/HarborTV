@@ -206,11 +206,11 @@ private struct InAppBannerCard: View {
         HStack(alignment: .center, spacing: 22) {
             Image(systemName: banner.symbol)
                 .font(.system(size: 32, weight: .semibold))
-                .foregroundStyle(theme.onAccent)
+                .foregroundStyle(Studio.on ? theme.ink : theme.onAccent)
                 .frame(width: 68, height: 68)
-                .background(theme.accent, in: Circle())
+                .background(Studio.on ? theme.raised : theme.accent, in: Circle())
             VStack(alignment: .leading, spacing: 5) {
-                Text(banner.title).font(.harborLabel.weight(.bold)).foregroundStyle(theme.ink).lineLimit(2)
+                Text(banner.title).font(.harborLabel.weight(Studio.on ? .semibold : .bold)).foregroundStyle(theme.ink).lineLimit(2)
                 if !banner.message.isEmpty {
                     Text(banner.message).font(.harborCaption).foregroundStyle(theme.inkMuted).lineLimit(2)
                 }
@@ -221,7 +221,7 @@ private struct InAppBannerCard: View {
                         Text("to \(title.prefix(1).lowercased() + title.dropFirst())")
                     }
                     .font(.harborTiny)
-                    .foregroundStyle(theme.accent)
+                    .foregroundStyle(Studio.on ? theme.inkMuted : theme.accent)
                     .padding(.top, 5)
                 }
             }
