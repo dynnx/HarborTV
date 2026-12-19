@@ -49,6 +49,10 @@ struct SettingsAboutSection: View {
                 }
                 Spacer(minLength: 0)
                 VStack(spacing: 10) {
+                    QRCodeView(string: SettingsAppInfo.discordURL, size: 210)
+                    Text("Pier on Discord").font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
+                }
+                VStack(spacing: 10) {
                     QRCodeView(string: SettingsAppInfo.upstreamURL, size: 210)
                     Text("The Harbor project").font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
                 }

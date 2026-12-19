@@ -176,4 +176,6 @@ enum SettingsAppInfo {
         Bundle.main.object(forInfoDictionaryKey: kCFBundleVersionKey as String) as? String ?? "1"
     }
     static let upstreamURL = "https://github.com/HarborCommunity/Harbor"
+    /// PIER Community on Discord. This invite never expires.
+    static let discordURL = "https://discord.gg/XyCFpTjRcE"
 }

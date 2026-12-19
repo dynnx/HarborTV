@@ -6,7 +6,7 @@
 
 Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, made for the Siri Remote.
 
-[**Install**](#install) · [**Pier for iPhone and iPad**](https://github.com/dynnx/pier-ios) · [**Pier for Google TV**](https://github.com/dynnx/pier-google-tv) · [**Pier for Mac**](https://github.com/dynnx/pier-mac) · [**Pier Server**](https://github.com/dynnx/pier-server)
+[**Install**](#install) · [**Pier for iPhone and iPad**](https://github.com/dynnx/pier-ios) · [**Pier for Google TV**](https://github.com/dynnx/pier-google-tv) · [**Pier for Mac**](https://github.com/dynnx/pier-mac) · [**Pier Server**](https://github.com/dynnx/pier-server) · [**Discord**](https://discord.gg/XyCFpTjRcE)
 
 <img src="docs/images/home.jpg" width="90%" alt="Home">
 
@@ -115,7 +115,7 @@ The remote moves around Pier, types in Search and controls what is playing. Turn
 | A title has no streams | Add an addon that has it. Pier comes without any sources |
 | `install.sh` stops | It says what to fix. The full log is in `build/install.log` |
 
-Still stuck? [Open an issue](https://github.com/dynnx/pier-apple-tv/issues).
+Still stuck? Ask in [PIER Community on Discord](https://discord.gg/XyCFpTjRcE) or [open an issue](https://github.com/dynnx/pier-apple-tv/issues).
 
 ## For developers
 
