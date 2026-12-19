@@ -59,6 +59,10 @@ struct LibraryRoomView: View {
                 }
             }
             Spacer(minLength: 20)
+            if AppGates.visibleRooms.contains(.books) {
+                Button { NotificationCenter.default.post(name: .harborOpenRoom, object: RoomID.books.rawValue) } label: { Label("Books", systemImage: RoomID.books.symbol) }
+                    .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+            }
             if account.isSignedIn {
                 Button {
                     Task {
@@ -85,6 +89,10 @@ struct LibraryRoomView: View {
         let failed = account.isSignedIn && !library.isSyncing && library.lastSyncError != nil
         return VStack(alignment: .leading, spacing: 10) {
             StudioPageHeader(title: "My Library", subtitle: failed ? countLine : syncLine) {
+                if AppGates.visibleRooms.contains(.books) {
+                    Button { NotificationCenter.default.post(name: .harborOpenRoom, object: RoomID.books.rawValue) } label: { Label("Books", systemImage: RoomID.books.symbol) }
+                        .buttonStyle(.studio(size: .small))
+                }
                 if account.isSignedIn {
                     if library.isSyncing { ProgressView() }
                     Button {

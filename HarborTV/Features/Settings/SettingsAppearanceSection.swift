@@ -202,6 +202,7 @@ private struct SettingsAccentRows: View {
 
 /// Theme, seasons, motion, where Harbor opens and which rooms the sidebar lists.
 struct SettingsAppearanceSection: View {
+    @FocusState private var onBarStyle: Bool
     @Environment(\.theme) private var theme
     private var settings: AppSettings { .shared }
 
@@ -239,7 +240,15 @@ struct SettingsAppearanceSection: View {
             PickerRow(symbol: "sidebar.left", title: "Menu position", detail: "Down the left side, or across the top of the screen",
                       options: MenuPosition.allCases, selection: Binding(
                           get: { MenuPosition.current },
-                          set: { settings[.menuPosition] = $0.rawValue })) { $0.title }
+                          set: { MenuPosition.choose($0) })) { $0.title }
+            if Studio.on, MenuPosition.current == .top {
+                PickerRow(symbol: "menubar.rectangle", title: "Top bar style", detail: "How the menu across the top looks",
+                          options: TopBarStyle.allCases, selection: Binding(
+                              get: { TopBarStyle.current },
+                              set: { TopBarStyle.choose($0) })) { $0.title }
+                    .focused($onBarStyle)
+                    .task { await TopBarStyle.returnToRow($onBarStyle) }
+            }
             if Studio.on, MenuPosition.current == .left {
                 PickerRow(symbol: "sidebar.squares.left", title: "Menu style", detail: "A column beside the page, or a panel over it",
                           options: MenuStyle.allCases, selection: Binding(
@@ -249,7 +258,7 @@ struct SettingsAppearanceSection: View {
                           isOn: settings.binding(MenuStyle.current.collapse))
             }
             SettingsNote(Studio.on
-                ? (MenuPosition.current == .top ? "Press Up at the top of a room to reach the menu, or press Back." : "Move left to reach the menu, or press Back at the top of a room.")
+                ? (MenuPosition.current == .top ? TopBarStyle.current == .apple ? "The menu folds away as you scroll down a room; press Up to bring it back. The other rooms are under More." : "Press Up at the top of a room to reach the menu, or press Back." : "Move left to reach the menu, or press Back at the top of a room.")
                 : MenuPosition.current == .top
                 ? "The top bar folds away as you scroll down a room; press Up to bring it back. Rooms that do not fit in it are under More."
                 : "The sidebar folds down to a small tab while you browse a room. Move left to open it again.")
@@ -279,8 +288,8 @@ struct SettingsAppearanceSection: View {
 extension SettingKey where Value == String {
     /// The room Harbor opens on (a `RoomID`); empty is Home, or Kids in a kid profile.
     static let startRoom = SettingKey("general.startRoom", default: "")
-    /// Where the room menu sits (a `MenuPosition`). The left sidebar unless the viewer picks the top bar.
-    static let menuPosition = SettingKey("appearance.menuPosition", default: MenuPosition.left.rawValue)
+    /// Where the room menu sits (a `MenuPosition`). Across the top unless the viewer picks the left side.
+    static let menuPosition = SettingKey("appearance.menuPosition", default: MenuPosition.top.rawValue)
     /// How Studio draws the left menu (a `MenuStyle`). Stays on this Apple TV.
     static let menuStyle = SettingKey("appearance.menuStyle", default: MenuStyle.floating.rawValue)
 }
@@ -291,7 +300,21 @@ enum MenuPosition: String, CaseIterable {
 
     var title: String { self == .top ? "Top" : "Left" }
 
-    @MainActor static var current: MenuPosition { MenuPosition(rawValue: AppSettings.shared[.menuPosition]) ?? .left }
+    init(stored: String) { self = MenuPosition(rawValue: stored) ?? .top }
+
+    @MainActor static var current: MenuPosition {
+        #if DEBUG
+        if let forced = TopBarDebug.shared.position { return forced }
+        #endif
+        return MenuPosition(stored: AppSettings.shared[.menuPosition])
+    }
+
+    @MainActor static func choose(_ position: MenuPosition) {
+        #if DEBUG
+        TopBarDebug.shared.position = nil
+        #endif
+        AppSettings.shared[.menuPosition] = position.rawValue
+    }
 }
 
 /// Studio's left menu: a column joined to the edge of the screen, or a panel over the page.

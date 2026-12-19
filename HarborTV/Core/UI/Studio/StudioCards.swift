@@ -121,6 +121,8 @@ struct StudioArt: View {
     let title: String
     let image: URL?
     var fallback: URL? = nil
+    /// When `image` is this episode's picture: another source is asked for one before `fallback` is left standing.
+    var episode: Episode? = nil
     let size: CGSize
     @Environment(\.theme) private var theme
 
@@ -134,6 +136,7 @@ struct StudioArt: View {
                         name
                     }
                 }
+                .still(of: episode)
             }
             .frame(width: size.width, height: size.height)
             .clipped()

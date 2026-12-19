@@ -9,6 +9,8 @@ final class ImageLoader: @unchecked Sendable {
     private let memory = NSCache<NSString, UIImage>()
     private let session: URLSession
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    /// Addresses that answered "not found", and when. Left alone for ten minutes, then asked again.
+    private var missing: [URL: Date] = [:]
     private let lock = NSLock()
 
     private init() {
@@ -34,14 +36,13 @@ final class ImageLoader: @unchecked Sendable {
         if let hit = memory.object(forKey: k as NSString) { return hit }
         let (task, isNew): (Task<UIImage?, Never>, Bool) = lock.withLock {
             if let running = inFlight[k] { return (running, false) }
-            let task = Task<UIImage?, Never>.detached(priority: .userInitiated) { [session, memory] in
+            let task = Task<UIImage?, Never>.detached(priority: .userInitiated) { [self] in
                 let data: Data
                 if url.scheme == OwnServerImage.scheme {
                     guard let own = await OwnServerImage.data(url) else { return nil }
                     data = own
                 } else {
-                    guard let (found, response) = try? await session.data(from: url) else { return nil }
-                    if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
+                    guard let found = await fetch(url) else { return nil }
                     data = found
                 }
                 guard let image = ImageLoader.downsample(data, maxPixel: maxPixel) else { return nil }
@@ -54,6 +55,36 @@ final class ImageLoader: @unchecked Sendable {
         let image = await task.value
         if isNew { lock.withLock { inFlight[k] = nil } }
         return image
+    }
+
+    /// The disk cache keeps failed replies too, so only a kept picture is believed. A busy server or a dropped connection gets a second try.
+    private func fetch(_ url: URL) async -> Data? {
+        let known = lock.withLock { missing[url].map { Date().timeIntervalSince($0) < 600 } ?? false }
+        if known { return nil }
+        var request = URLRequest(url: url)
+        let kept = session.configuration.urlCache?.cachedResponse(for: request)?.response
+        if let kept, !Self.isGood(kept) { request.cachePolicy = .reloadIgnoringLocalCacheData }
+        for attempt in 0..<2 {
+            if attempt > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                request.cachePolicy = .reloadIgnoringLocalCacheData
+            }
+            do {
+                let (data, reply) = try await session.data(for: request)
+                if Self.isGood(reply) { return data }
+                if let code = (reply as? HTTPURLResponse)?.statusCode, (400..<500).contains(code), code != 408, code != 429 {
+                    lock.withLock { missing[url] = Date() }
+                    return nil
+                }
+            } catch {
+                if let code = (error as? URLError)?.code, [.timedOut, .notConnectedToInternet, .cancelled].contains(code) { return nil }
+            }
+        }
+        return nil
+    }
+
+    private static func isGood(_ reply: URLResponse) -> Bool {
+        (reply as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? true
     }
 
     /// Warm the cache for images about to scroll into view.
@@ -83,6 +114,8 @@ struct RemoteImage<Placeholder: View>: View {
     let url: URL?
     var maxPixel: CGFloat
     var contentMode: ContentMode
+    /// Looked up elsewhere when `url` is missing or can't be loaded.
+    private var episode: Episode?
     @ViewBuilder var placeholder: () -> Placeholder
 
     @State private var image: UIImage?
@@ -107,13 +140,25 @@ struct RemoteImage<Placeholder: View>: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: image != nil)
-        .task(id: url) {
-            guard let url else { image = nil; return }
-            if let hit = ImageLoader.shared.cached(url, maxPixel: maxPixel) { image = hit; return }
+        .task(id: [url?.absoluteString, episode?.id]) {
+            if let url, let hit = ImageLoader.shared.cached(url, maxPixel: maxPixel) { image = hit; return }
             image = nil
-            let loaded = await ImageLoader.shared.load(url, maxPixel: maxPixel)
+            var loaded: UIImage?
+            if let url { loaded = await ImageLoader.shared.load(url, maxPixel: maxPixel) }
+            if loaded == nil, !Task.isCancelled, let episode, let other = await EpisodeStills.shared.url(for: episode) {
+                loaded = await ImageLoader.shared.load(other, maxPixel: maxPixel)
+            }
             if !Task.isCancelled { image = loaded; failed = loaded == nil }
         }
+    }
+}
+
+extension RemoteImage {
+    /// The picture of `episode`: another source is asked for one when `url` has none.
+    func still(of episode: Episode?) -> Self {
+        var copy = self
+        copy.episode = episode
+        return copy
     }
 }
 

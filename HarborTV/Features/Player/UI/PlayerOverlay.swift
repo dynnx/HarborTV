@@ -541,7 +541,10 @@ private struct PlayerUpNextCard: View {
     private var studio: some View {
         let request = upNext.request
         return HStack(spacing: 26) {
-            RemoteImage(url: request.episode?.thumbnail ?? request.item?.backdrop, maxPixel: 640) { ArtPlaceholder(symbol: "play.rectangle") }
+            RemoteImage(url: request.episode == nil ? request.item?.backdrop : request.episode?.thumbnail, maxPixel: 640) {
+                RemoteImage(url: request.item?.backdrop, maxPixel: 640) { ArtPlaceholder(symbol: "play.rectangle") }
+            }
+                .still(of: request.episode)
                 .frame(width: 304, height: 171)
                 .clipShape(RoundedRectangle(cornerRadius: Studio.cardRadius, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
@@ -567,7 +570,10 @@ private struct PlayerUpNextCard: View {
     private var classic: some View {
         let request = upNext.request
         return HStack(spacing: 24) {
-            RemoteImage(url: request.episode?.thumbnail ?? request.item?.backdrop, maxPixel: 640) { ArtPlaceholder(symbol: "play.rectangle") }
+            RemoteImage(url: request.episode == nil ? request.item?.backdrop : request.episode?.thumbnail, maxPixel: 640) {
+                RemoteImage(url: request.item?.backdrop, maxPixel: 640) { ArtPlaceholder(symbol: "play.rectangle") }
+            }
+                .still(of: request.episode)
                 .frame(width: 280, height: 158)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 8) {

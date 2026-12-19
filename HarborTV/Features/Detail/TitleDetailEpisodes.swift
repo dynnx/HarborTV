@@ -190,9 +190,12 @@ struct TitleDetailEpisodeCard: View {
             Button(action: onSelect) {
                 ZStack(alignment: .bottom) {
                     if Studio.on {
-                        StudioArt(title: episode.title, image: episode.thumbnail, fallback: model.item.backdrop, size: size)
+                        StudioArt(title: episode.title, image: episode.thumbnail, fallback: model.item.backdrop, episode: episode, size: size)
                     } else {
-                        RemoteImage(url: episode.thumbnail ?? model.item.backdrop, maxPixel: size.width * 2) { ArtPlaceholder(symbol: "play.tv") }
+                        RemoteImage(url: episode.thumbnail, maxPixel: size.width * 2) {
+                            RemoteImage(url: model.item.backdrop, maxPixel: size.width * 2) { ArtPlaceholder(symbol: "play.tv") }
+                        }
+                        .still(of: episode)
                     }
                     if !aired { theme.canvas.opacity(0.6) }
                     CardMarks(progress: fraction, watched: watched, badge: isTarget && aired && !watched ? "Up next" : nil, rating: nil,
@@ -274,7 +277,10 @@ struct TitleDetailEpisodeSheet: View {
             HStack(alignment: .top, spacing: 48) {
                 VStack(alignment: .leading, spacing: 16) {
                     ZStack(alignment: .bottom) {
-                        RemoteImage(url: episode.thumbnail ?? item.backdrop, maxPixel: 1280) { ArtPlaceholder(symbol: "play.tv") }
+                        RemoteImage(url: episode.thumbnail, maxPixel: 1280) {
+                            RemoteImage(url: item.backdrop, maxPixel: 1280) { ArtPlaceholder(symbol: "play.tv") }
+                        }
+                        .still(of: episode)
                         CardMarks(progress: saved.flatMap { $0.duration > 0 ? $0.position / $0.duration : nil }, watched: watched, badge: nil, rating: nil)
                     }
                     .frame(width: 640, height: 360)

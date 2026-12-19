@@ -25,6 +25,7 @@ struct BookCard: View {
             }
             .buttonStyle(CardButtonStyle())
             .focused($focused)
+            .accessibilityLabel([title, caption].compactMap { $0 }.joined(separator: ", "))
             if Studio.on {
                 StudioCardText(title: title, detail: caption, width: size.width)
             } else {
@@ -137,12 +138,16 @@ private struct BookAbout: View {
 final class BookOpening {
     private(set) var isBusy = false
     var problem: String?
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    /// The page was left, so nothing should open over the next one.
+    func cancel() { task?.cancel() }
 
     func run(_ work: @escaping @MainActor () async throws -> Void) {
         guard !isBusy else { return }
         isBusy = true
-        Task {
-            do { try await work() } catch is CancellationError {} catch { problem = error.localizedDescription }
+        task = Task {
+            do { try await work() } catch is CancellationError {} catch { if !Task.isCancelled { problem = error.localizedDescription } }
             isBusy = false
         }
     }
@@ -174,6 +179,7 @@ enum BookActions {
         }
         let local = fromStart ? nil : BookShelf.entry(item.id)?.place
         let place = [local, await remote].compactMap { $0 }.max { $0.updatedAt < $1.updatedAt }
+        try Task.checkCancellation()
         BookReaderWindow.shared.open(BookReaderSession(origin: .book(item), title: item.title, author: item.author ?? book.author, cover: item.cover,
                                                        reading: EPUBReading(item: item, book: book, catalog: catalog), place: place))
     }

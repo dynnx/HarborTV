@@ -160,13 +160,13 @@ struct HomeRoomView: View {
     private func header(_ slides: [HomeHeroSlide]) -> some View {
         if model.isClassic {
             RoomTitle(title: "Home", subtitle: "Classic Stremio: your addon catalogs")
-                .padding(.top, 70)
+                .padding(.top, 70 + StudioMenu.headroom)
         } else if !slides.isEmpty {
             HomeHeroView(slides: slides)
         } else if !model.hasContent {
             HomeHeroSkeleton()
         } else {
-            RoomTitle(title: "Home").padding(.top, 70)
+            RoomTitle(title: "Home").padding(.top, 70 + StudioMenu.headroom)
         }
     }
 

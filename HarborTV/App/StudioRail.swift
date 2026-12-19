@@ -42,7 +42,7 @@ private struct MenuPlan {
     }
 }
 
-private extension RoomID {
+extension RoomID {
     /// The Mac app's word for it.
     var menuTitle: String { self == .shows ? "TV" : title }
 }
@@ -95,6 +95,17 @@ final class StudioMenu {
     static var isPinned: Bool { MenuPosition.current != .top && !AppSettings.shared[MenuStyle.current.collapse] }
     /// Columns of fixed width that fit on a page: six, or four beside a menu that stays open.
     static var columns: Int { Studio.on && isPinned ? 4 : 6 }
+
+    /// The list open under the bar (StudioTopBar.swift). Back closes it before anything else.
+    var list: TopBarList?
+    /// Back asked the list to close; the bar then takes focus and puts it away.
+    var isClosingList = false
+    /// The bar lies over the page, and the page is scrolled down or another one is on top of it.
+    fileprivate(set) var isAway = false
+    /// What a page that starts at the top edge of the screen leaves free above its first line, for a bar that lies over it.
+    static var headroom: CGFloat { MenuPosition.current == .top && !(Studio.on && TopBarStyle.current == .full) ? 56 : 0 }
+    /// The bar has focus at the top of a room with nothing open, so the next Back leaves Pier.
+    var backLeaves: Bool { hasFocus && list == nil && MenuPosition.current == .top && (Navigator.current?.path.isEmpty ?? true) }
 
     @ObservationIgnored fileprivate weak var deck: RoomDeckController?
     /// The rooms are on screen with this menu.
@@ -164,8 +175,7 @@ final class StudioMenu {
 /// a tab's, so it gets its `onDisappear` and nothing in it can take focus, but it comes back as it was.
 private struct RoomDeck: UIViewControllerRepresentable {
     let room: RoomID
-    /// Where the page starts, from the left and the top of the screen.
-    let pageStart: UIEdgeInsets
+    let place: PagePlace
     let content: (RoomID) -> AnyView
     let menu: AnyView
 
@@ -177,10 +187,23 @@ private struct RoomDeck: UIViewControllerRepresentable {
 
     func updateUIViewController(_ deck: RoomDeckController, context: Context) {
         deck.loadViewIfNeeded()
-        deck.place(page: pageStart)
         deck.menuHost.rootView = menu
-        deck.show(room, AnyView(content(room).environment(\.scenePhase, context.environment.scenePhase)))
+        deck.show(room, at: place, AnyView(content(room).environment(\.scenePhase, context.environment.scenePhase)))
     }
+}
+
+/// Where the page goes, and what the menu leaves it.
+private struct PagePlace: Equatable {
+    /// Where the page starts, from the left and the top of the screen.
+    var start = UIEdgeInsets.zero
+    /// The menu is across the top.
+    var isTop = false
+    /// The bar lies over the page, which then starts this much lower inside the TV's safe area.
+    var headroom: CGFloat = 0
+    /// The page ends softly under a bar without a background of its own.
+    var fadesTop = false
+    /// The bar goes away while the page is scrolled down.
+    var barLeaves = false
 }
 
 private final class RoomDeckController: UIViewController {
@@ -193,7 +216,14 @@ private final class RoomDeckController: UIViewController {
     /// What had focus last in each room, for the way back from the menu.
     private var last: [RoomID: Remembered] = [:]
     private struct Remembered { weak var item: (any UIFocusItem)? }
-    private var pageStart = UIEdgeInsets.zero
+    private var place = PagePlace()
+    /// For the room that is about to be shown.
+    private var nextPlace = PagePlace()
+    private var pageStart: UIEdgeInsets { place.start }
+    /// The list that fills the page, and whether it is scrolled down.
+    private weak var scroll: UIScrollView?
+    private var scrollWatch: NSKeyValueObservation?
+    private weak var watchedNavigator: Navigator?
     private var wantsMenu = false
     private var correcting = false
     private var backIsDown = false
@@ -220,25 +250,27 @@ private final class RoomDeckController: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(focusMoved), name: UIFocusSystem.didUpdateNotification, object: nil)
     }
 
-    func place(page start: UIEdgeInsets) {
-        guard start != pageStart else { return }
-        pageStart = start
+    private func use(_ next: PagePlace) {
+        guard next != place else { return }
+        place = next
         viewIfLoaded?.setNeedsLayout()
+        placeBar()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         page.frame = view.bounds.inset(by: pageStart)
-        if pageStart.left > 0 {
+        if pageStart.left > 0 || place.fadesTop {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             fade.frame = page.bounds
             fade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
             fade.startPoint = .zero
-            fade.endPoint = CGPoint(x: max(StudioRail.edge - pageStart.left, 1) / max(page.bounds.width, 1), y: 0)
+            fade.endPoint = place.fadesTop ? CGPoint(x: 0, y: 24 / max(page.bounds.height, 1))
+                : CGPoint(x: max(StudioRail.edge - pageStart.left, 1) / max(page.bounds.width, 1), y: 0)
             CATransaction.commit()
         }
-        page.layer.mask = pageStart.left > 0 ? fade : nil
+        page.layer.mask = pageStart.left > 0 || place.fadesTop ? fade : nil
         menuHost.view.frame = view.bounds
         placeRoom()
     }
@@ -252,17 +284,18 @@ private final class RoomDeckController: UIViewController {
     private func placeRoom() {
         guard let room, let host = hosts[room] else { return }
         let safe = view.safeAreaInsets
-        let insets = UIEdgeInsets(top: min(pageStart.top, safe.top), left: min(pageStart.left, safe.left), bottom: 0, right: 0)
+        let insets = UIEdgeInsets(top: min(pageStart.top, safe.top) + place.headroom, left: min(pageStart.left, safe.left), bottom: 0, right: 0)
         host.view.frame = page.bounds
         if host.additionalSafeAreaInsets != insets { host.additionalSafeAreaInsets = insets }
     }
 
-    func show(_ next: RoomID, _ content: AnyView) {
+    func show(_ next: RoomID, at place: PagePlace, _ content: AnyView) {
+        nextPlace = place
         let host = hosts[next] ?? UIHostingController(rootView: content)
         if hosts[next] == nil { hosts[next] = host; host.view.backgroundColor = .clear } else { host.rootView = content }
         let isWaiting = upcoming != nil
         upcoming = nil
-        guard room != next else { return }
+        guard room != next else { return use(place) }
         // Taking a room away while a page slides in it leaves the remote without anything to focus on, in every room.
         if let room, let old = hosts[room], let slide = Self.slide(in: old) {
             upcoming = next
@@ -296,6 +329,8 @@ private final class RoomDeckController: UIViewController {
             old.removeFromParent()
         }
         room = next
+        use(nextPlace)
+        page.frame = view.bounds.inset(by: pageStart)
         addChild(host)
         placeRoom()
         page.addSubview(host.view)
@@ -304,6 +339,65 @@ private final class RoomDeckController: UIViewController {
             host.view.alpha = 0
             UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { host.view.alpha = 1 }
         }
+        // The new room's navigator is there once it has appeared.
+        DispatchQueue.main.async { [weak self] in self?.placeBar() }
+    }
+
+    // MARK: A bar over the page
+
+    /// The bar over the page is there at the top of a room. Further down, and on the pages of a room, it would lie on a title,
+    /// so it goes away until focus comes back to it.
+    private func placeBar() {
+        let menu = StudioMenu.shared
+        var away = false
+        if place.barLeaves {
+            away = isScrolled
+            if let navigator = Navigator.current {
+                if watchedNavigator === navigator {
+                    if !navigator.path.isEmpty { away = true }
+                } else {
+                    watchedNavigator = navigator
+                    let pushed = withObservationTracking { !navigator.path.isEmpty } onChange: { [weak self] in
+                        DispatchQueue.main.async {
+                            self?.watchedNavigator = nil
+                            self?.placeBar()
+                        }
+                    }
+                    if pushed { away = true }
+                }
+            }
+        }
+        if menu.isAway != away { menu.isAway = away }
+    }
+
+    private var isScrolled: Bool {
+        guard let room, let host = hosts[room] else { return false }
+        if scroll?.window == nil || scroll?.isDescendant(of: host.view) != true {
+            scroll = Self.list(in: host.view, width: page.bounds.width * 0.6)
+            scrollWatch = scroll?.observe(\.contentOffset) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.placeBar() }
+            }
+        }
+        guard let scroll, scroll.contentOffset.y + scroll.adjustedContentInset.top > 24 else { return false }
+        // A banner above the list has focus: that is the top of the room, wherever the list is.
+        if let item = UIFocusSystem.focusSystem(for: self)?.focusedItem, isOnPage(item),
+           let space = item.parentFocusEnvironment?.focusItemContainer?.coordinateSpace {
+            return space.convert(item.frame, to: view).midY > scroll.convert(scroll.bounds, to: view).minY
+        }
+        return true
+    }
+
+    /// The first list in a page that is about as wide as the page and goes on below the screen.
+    private static func list(in root: UIView, width: CGFloat) -> UIScrollView? {
+        var row: [UIView] = [root]
+        while !row.isEmpty {
+            for view in row {
+                guard let scroll = view as? UIScrollView, !scroll.isHidden, scroll.bounds.width >= width else { continue }
+                if scroll.contentSize.height > scroll.bounds.height + 1, scroll.contentSize.width <= scroll.bounds.width + 1 { return scroll }
+            }
+            row = row.flatMap { $0.isHidden ? [] : $0.subviews }
+        }
+        return nil
     }
 
     // MARK: Focus
@@ -360,8 +454,9 @@ private final class RoomDeckController: UIViewController {
     override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool {
         guard !correcting, let next = context.nextFocusedItem, isOnPage(next),
               let from = context.previouslyFocusedItem, !isOnPage(from) else { return super.shouldUpdateFocus(in: context) }
-        // Along the menu never leads into the page, also not in the moment before all entries are ready.
-        let along: UIFocusHeading = pageStart.top > 0 ? [.left, .right] : [.up, .down]
+        // Along the menu never leads into the page, also not in the moment before all entries are ready, and nothing leads
+        // out of an open list.
+        let along: UIFocusHeading = StudioMenu.shared.list != nil ? [.up, .down, .left, .right] : place.isTop ? [.left, .right] : [.up, .down]
         if menuHost.contains(from), !context.focusHeading.isDisjoint(with: along) { return false }
         guard let target = rememberedItem, target !== next else { return super.shouldUpdateFocus(in: context) }
         DispatchQueue.main.async { [self] in
@@ -379,7 +474,9 @@ private final class RoomDeckController: UIViewController {
         if !context.focusHeading.isEmpty { menu.isUntouched = false }
         if isOnPage(next) {
             menu.hasFocus = false
+            menu.list = nil
             if let room { last[room] = Remembered(item: next) }
+            placeBar()
             menu.invited = false
             menu.stopWaiting()
             return
@@ -387,6 +484,7 @@ private final class RoomDeckController: UIViewController {
         // The player, a reader or the PIN pad in a window of its own.
         guard view.window?.contains(next) == true else {
             menu.hasFocus = false
+            menu.list = nil
             menu.stopWaiting()
             return
         }
@@ -409,10 +507,10 @@ private final class RoomDeckController: UIViewController {
     }
 
     /// Back while the menu has focus. Open, it closes again. Focus that only waits there for a page that is loading belongs
-    /// to that page. From the bar across the top of a room, Back leaves Harbor.
+    /// to that page. From the bar across the top of a room, Back leaves Harbor, unless a list is open under it.
     private var menuAnswersBack: Bool {
         guard let item = UIFocusSystem.focusSystem(for: self)?.focusedItem, menuHost.contains(item) else { return false }
-        return pageStart.top == 0 || !(Navigator.current?.path.isEmpty ?? true)
+        return !place.isTop || StudioMenu.shared.list != nil || !(Navigator.current?.path.isEmpty ?? true)
     }
 
     /// At the top of a room, also in the moment after a page slid away when nothing has focus yet: without an answer tvOS
@@ -425,6 +523,7 @@ private final class RoomDeckController: UIViewController {
 
     private func backInMenu() {
         let menu = StudioMenu.shared
+        if menu.list != nil { menu.isClosingList = true; return }
         if menu.isOpen { return menu.enterPage() }
         if let navigator = Navigator.current, !navigator.path.isEmpty { navigator.pop() } else { menu.focusMenu() }
     }
@@ -466,14 +565,20 @@ struct StudioShell: View {
 
     var body: some View {
         let top = MenuPosition.current == .top
+        let style = TopBarStyle.current
+        // These bars lie over the page. On Search and Settings, where nothing is behind them, they stay and the page starts below.
+        let over = top && style != .full
+        let below = !over || TopBarStyle.pagesBelow.contains(selection)
         // The system's keyboard is as wide as the screen, so on Search the menu always slides away.
         let pinned = StudioMenu.isPinned && selection != .search
         // The page reaches a little under a panel that stays open, so its content sits as close to it as on the Mac.
-        let start = top ? StudioBar.closedHeight : pinned ? StudioRail.edge + (MenuStyle.current == .classic ? 60 : 44) - Metrics.roomInset - Metrics.gutter : 0
+        let start = top ? (below ? StudioBar.closedHeight : 0) : pinned ? StudioRail.edge + (MenuStyle.current == .classic ? 60 : 44) - Metrics.roomInset - Metrics.gutter : 0
         RoomDeck(room: selection,
-                 pageStart: top ? UIEdgeInsets(top: start, left: 0, bottom: 0, right: 0) : UIEdgeInsets(top: 0, left: start, bottom: 0, right: 0),
+                 place: PagePlace(start: top ? UIEdgeInsets(top: start, left: 0, bottom: 0, right: 0) : UIEdgeInsets(top: 0, left: start, bottom: 0, right: 0),
+                                  isTop: top, headroom: below ? 0 : StudioTopBar.headroom,
+                                  fadesTop: over && below, barLeaves: over && !below),
                  content: content,
-                 menu: AnyView(MenuLayer(rooms: rooms, selection: selection, top: top, pinned: pinned, pick: pick)
+                 menu: AnyView(MenuLayer(rooms: rooms, selection: selection, top: top, style: style, pinned: pinned, pick: pick)
                     .environment(\.theme, theme).themeTint(theme)))
         .ignoresSafeArea()
         .onAppear { menu.openRoom(changing: false) }
@@ -490,17 +595,20 @@ private struct MenuLayer: View {
     let rooms: [RoomID]
     let selection: RoomID
     let top: Bool
+    let style: TopBarStyle
     let pinned: Bool
     let pick: (RoomID) -> Void
     @State private var menu = StudioMenu.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.black.opacity(menu.isOpen && !pinned ? (top ? 0.45 : 0.3) : 0)
+            Color.black.opacity(menu.isOpen && !pinned && !(top && style != .full) ? (top ? 0.45 : 0.3) : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .animation(.studio(0.26), value: menu.isOpen)
-            if top {
+            if top, style != .full {
+                StudioTopBar(style: style, rooms: rooms, selection: selection, pick: pick)
+            } else if top {
                 StudioBar(rooms: rooms, selection: selection, pick: pick)
             } else {
                 StudioRail(rooms: rooms, selection: selection, pinned: pinned, classic: MenuStyle.current == .classic, pick: pick)
@@ -515,7 +623,7 @@ private enum MenuEntry: Hashable {
 }
 
 /// The parts the rail and the bar share: which entries can take focus, and what the arrows do while a page loads.
-private struct MenuFocus: ViewModifier {
+struct MenuFocus: ViewModifier {
     /// The way out of the menu, to the page.
     let exit: MoveCommandDirection
     private let menu = StudioMenu.shared
@@ -524,7 +632,7 @@ private struct MenuFocus: ViewModifier {
     private func leaves(_ direction: MoveCommandDirection) -> Bool {
         let stepped = menu.steppedRight.map { Date.now.timeIntervalSince($0) < 0.3 } ?? false
         menu.steppedRight = nil
-        return direction == exit && !(direction == .right && stepped)
+        return direction == exit && menu.list == nil && !(direction == .right && stepped)
     }
 
     func body(content: Content) -> some View {
@@ -533,18 +641,18 @@ private struct MenuFocus: ViewModifier {
             .onMoveCommand { direction in
                 if leaves(direction) { menu.enterPage() } else if menu.waiting { menu.stopWaiting() }
             }
-            .onDisappear { menu.hasFocus = false }
+            .onDisappear { menu.hasFocus = false; menu.list = nil }
     }
 }
 
 /// Opens Watch Together on the room on screen.
-@MainActor private func openTogether() {
+@MainActor func openTogether() {
     Navigator.current?.push(TogetherRoutes.home())
     StudioMenu.shared.enterPage()
 }
 
 /// "Who's watching?", or the profile settings when there is only one to choose.
-@MainActor private func openProfiles() {
+@MainActor func openProfiles() {
     if AppSettings.shared.profiles.count > 1 {
         NotificationCenter.default.post(name: .harborShowProfilePicker, object: nil)
     } else {
@@ -553,7 +661,7 @@ private struct MenuFocus: ViewModifier {
     }
 }
 
-private struct MenuIcon: View {
+struct MenuIcon: View {
     let name: String
     var active = false
     var size: CGFloat = 30

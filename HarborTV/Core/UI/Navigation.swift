@@ -102,7 +102,7 @@ extension EnvironmentValues {
 
 /// Wraps a room in its own navigation stack and provides `\.navigate`.
 struct RoomStack<Content: View>: View {
-    @State private var navigator = Navigator()
+    @State var navigator = Navigator()
     @Environment(\.theme) private var theme
     @ViewBuilder var content: () -> Content
 

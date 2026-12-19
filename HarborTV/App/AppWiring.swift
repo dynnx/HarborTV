@@ -104,6 +104,8 @@ enum AppWiring {
         if UserDefaults.standard.bool(forKey: "debugCloudTest") { Task { await CloudSelfTest.run() } }
         // `-debugUpdateTest YES` checks version order and the update channels (no network).
         if UserDefaults.standard.bool(forKey: "debugUpdateTest") { Task { await UpdateSelfTest.run() } }
+        // `-debugTopBarTest YES` checks the styles of the menu across the top.
+        if UserDefaults.standard.bool(forKey: "debugTopBarTest") { Task { @MainActor in TopBarSelfTest.run() } }
         // Development aid: `HARBOR_TEST_URL=<video url>` in the environment opens the player on launch, under the name in `HARBOR_TEST_TITLE`.
         if let raw = ProcessInfo.processInfo.environment["HARBOR_TEST_URL"], let url = URL(string: raw) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {

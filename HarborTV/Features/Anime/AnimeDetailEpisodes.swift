@@ -138,11 +138,12 @@ private struct AnimeEpisodeRowLabel: View {
     }
 
     private var still: some View {
-        RemoteImage(url: episode.thumbnail ?? info?.thumbnailFallback ?? fallbackArt, maxPixel: 640) {
-            RemoteImage(url: episode.thumbnail == nil ? nil : (info?.thumbnailFallback ?? fallbackArt), maxPixel: 640) {
+        RemoteImage(url: episode.thumbnail ?? info?.thumbnailFallback, maxPixel: 640) {
+            RemoteImage(url: episode.thumbnail == nil ? fallbackArt : (info?.thumbnailFallback ?? fallbackArt), maxPixel: 640) {
                 ArtPlaceholder(symbol: "play.rectangle")
             }
         }
+        .still(of: episode)
     }
 
     private var studio: some View {

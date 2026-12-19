@@ -34,7 +34,7 @@ struct SportsRoomView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 if favorites.needsSetup {
-                    SportsSetupView { picking = true }.padding(.top, 130)
+                    SportsSetupView { picking = true }.padding(.top, 130 + StudioMenu.headroom / 2)
                 } else {
                     top
                     filters
@@ -136,14 +136,14 @@ struct SportsRoomView: View {
         } else if group == nil, let lead = SportsTaste.current.lead(today: today, upcoming: coming, yesterday: board.yesterday, onlyMine: favorites.showsOnlyMine) {
             SportsHeroView(event: lead, compact: true).overlay(alignment: .topLeading) { greeting }
         } else if group == nil, favorites.showsOnlyMine {
-            RoomTitle(title: SportsBriefing.greeting(), subtitle: SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams, spoils: !SportsSettings.shared.hidesScores)).padding(.top, 110)
+            RoomTitle(title: SportsBriefing.greeting(), subtitle: SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams, spoils: !SportsSettings.shared.hidesScores)).padding(.top, 110 + StudioMenu.headroom / 2)
         } else if let hero = hot.first {
             SportsHeroView(event: hero)
         } else if let latest = pinned(today.filter { $0.state == .post }).first ?? pinned(visible(board.yesterday)).first {
             SportsHeroView(event: SportsHotEvent(game: latest, reason: "Latest result", score: 0))
         } else {
             RoomTitle(title: "Sports", subtitle: subtitle)
-                .padding(.top, 90)
+                .padding(.top, 90 + StudioMenu.headroom)
         }
     }
 
@@ -153,7 +153,7 @@ struct SportsRoomView: View {
             Text(SportsBriefing.line(today: favorites.wanted(board.today), upcoming: board.upcoming, teams: favorites.teams, spoils: !SportsSettings.shared.hidesScores))
                 .font(.harborLabel).foregroundStyle(Studio.on ? theme.inkMuted : theme.ink.opacity(0.8)).lineLimit(2)
         }
-        .padding(.horizontal, Metrics.gutter).padding(.top, 124).frame(maxWidth: 1300, alignment: .leading)
+        .padding(.horizontal, Metrics.gutter).padding(.top, 124 + StudioMenu.headroom / 2).frame(maxWidth: 1300, alignment: .leading)
     }
 
     private var subtitle: String {

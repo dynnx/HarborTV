@@ -70,14 +70,22 @@ struct NovelDetailView: View {
     @State private var newestFirst = false
     @State private var settings = AppSettings.shared
 
-    init(novel: NovelSummary) { _novel = State(initialValue: novel) }
+    private let from: BookFrom?
+    /// Called when this source fails and another one has the novel.
+    private let failed: (() -> Void)?
+
+    init(novel: NovelSummary, from: BookFrom? = nil, failed: (() -> Void)? = nil) {
+        _novel = State(initialValue: novel)
+        self.from = from
+        self.failed = failed
+    }
 
     var body: some View {
         let saved = settings[.bookShelf].first { $0.id == novel.id }
         let source = NovelSources.shared.source(novel.sourceId)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 40) {
-                BookHeader(title: novel.title, subtitle: novel.author, facts: [source?.name, novel.status, novel.genres?.prefix(5).joined(separator: ", ")].compactMap { $0 },
+                BookHeader(title: novel.title, subtitle: novel.author, facts: [from == nil ? source?.name : nil, novel.status, novel.genres?.prefix(5).joined(separator: ", ")].compactMap { $0 },
                            about: novel.about, cover: novel.cover, symbol: "text.book.closed") {
                     HStack(spacing: 20) {
                         Button { open(nil) } label: { Label(saved == nil ? "Read" : "Keep reading", systemImage: "book") }
@@ -87,6 +95,7 @@ struct NovelDetailView: View {
                         }
                     }
                     .focusSection()
+                    if let from { from }
                 }
                 if let problem {
                     StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load the chapters", message: problem, actionTitle: "Try again") { attempt += 1 }
@@ -112,7 +121,7 @@ struct NovelDetailView: View {
             isLoading = true
             problem = nil
             if let full = try? await source.detail(novel) { novel = full }
-            do { chapters = try await source.chapters(novel) } catch { if !Task.isCancelled { problem = error.localizedDescription } }
+            do { chapters = try await source.chapters(novel) } catch { if !Task.isCancelled { if let failed { failed(); return }; problem = error.localizedDescription } }
             isLoading = false
         }
     }

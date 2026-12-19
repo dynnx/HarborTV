@@ -246,12 +246,23 @@ private struct ReadingDialogPanel: View {
 
     var body: some View {
         StudioDialog(title: title, message: message) {
-            HStack(spacing: 20) {
-                ForEach(ordered, id: \.title) { choice in
-                    Button(choice.title, role: choice.role) { choose(choice) }.buttonStyle(.studio(kind(choice)))
+            if choices.count > 3 {
+                // Too many for one line, like the copies of a book.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) { buttons }.padding(.vertical, 12).padding(.horizontal, 24).frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollClipDisabled(choices.count <= 7)
+                .frame(height: CGFloat(min(choices.count, 7)) * 82)
+                .focusSection()
+            } else {
+                HStack(spacing: 20) { buttons }.focusSection()
             }
-            .focusSection()
+        }
+    }
+
+    private var buttons: some View {
+        ForEach(ordered, id: \.title) { choice in
+            Button(choice.title, role: choice.role) { choose(choice) }.buttonStyle(.studio(kind(choice)))
         }
     }
 

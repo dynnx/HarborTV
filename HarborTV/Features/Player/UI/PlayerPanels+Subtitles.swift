@@ -211,6 +211,7 @@ private struct PlayerEpisodeLabel: View {
         let quiet = focused ? theme.canvas.opacity(0.7) : theme.inkMuted
         return HStack(spacing: 22) {
             RemoteImage(url: episode.thumbnail, maxPixel: 480) { ArtPlaceholder(symbol: "play.rectangle") }
+                .still(of: episode)
                 .frame(width: 208, height: 117)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay { StudioCardMarks(watched: watched) }
@@ -234,6 +235,7 @@ private struct PlayerEpisodeLabel: View {
     private var classic: some View {
         HStack(spacing: 22) {
             RemoteImage(url: episode.thumbnail, maxPixel: 480) { ArtPlaceholder(symbol: "play.rectangle") }
+                .still(of: episode)
                 .frame(width: 208, height: 117)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {

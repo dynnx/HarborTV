@@ -16,6 +16,7 @@ struct DiscoverRoomView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                     spotlight
+                    books
                     if !model.hasKey { BrowseKeyNotice() }
                     let rails = model.rails.displayRails(excluding: Set(model.featured.map(\.id)))
                     BrowseRailRows(model: model.rails, rails: Array(rails.prefix(3)), onFocus: focus)
@@ -57,6 +58,16 @@ struct DiscoverRoomView: View {
         }
         .padding(.horizontal, Metrics.gutter)
         .focusSection()
+    }
+
+    @ViewBuilder
+    private var books: some View {
+        if AppGates.visibleRooms.contains(.books) {
+            Button { NotificationCenter.default.post(name: .harborOpenRoom, object: RoomID.books.rawValue) } label: { Label("Books", systemImage: RoomID.books.symbol) }
+                .buttonStyle(HarborButtonStyle(.secondary, compact: true))
+                .padding(.horizontal, Metrics.gutter)
+                .focusSection()
+        }
     }
 
     private var genreTiles: some View {

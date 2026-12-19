@@ -34,6 +34,10 @@ final class BookReaderModel {
     @ObservationIgnored private var fraction = 0.0
     @ObservationIgnored private var landing = Landing.fraction(0)
 
+    /// A book opened for the first time starts past the empty parts some files begin with.
+    @ObservationIgnored private var skipsEmpty = false
+    @ObservationIgnored private var emptyParts: Set<Int> = []
+
     private enum Landing { case fraction(Double), last, anchor(String) }
 
     init(session: BookReaderSession) {
@@ -43,6 +47,8 @@ final class BookReaderModel {
             part = place.part
             landing = .fraction(place.fraction)
             fraction = place.fraction
+        } else {
+            skipsEmpty = true
         }
     }
 
@@ -98,20 +104,24 @@ final class BookReaderModel {
         if let held = layouts[part] { return held }
         let reading = reading, style = style
         let held = documents[part]
-        let (document, made) = try await Task.detached(priority: .userInitiated) {
+        let (document, made, isEmpty) = try await Task.detached(priority: .userInitiated) {
             var document = try await { if let held { return held }; return try await reading.document(part) }()
-            if document.isEmpty { document = BookDocument(blocks: [BookBlock(kind: .text, runs: [BookRun(text: "This part is empty.", italic: true)])]) }
-            return (document, BookLayout(document, style: style))
+            let isEmpty = document.isEmpty
+            if isEmpty { document = BookDocument(blocks: [BookBlock(kind: .text, runs: [BookRun(text: "This part is empty.", italic: true)])]) }
+            return (document, BookLayout(document, style: style), isEmpty)
         }.value
         try Task.checkCancellation()
         documents = documents.filter { abs($0.key - part) <= 2 }
         layouts = layouts.filter { abs($0.key - part) <= 2 }
         documents[part] = document
+        if isEmpty { emptyParts.insert(part) }
         if style == self.style { layouts[part] = made }
         return made
     }
 
     private func land(_ new: BookLayout) {
+        if skipsEmpty, emptyParts.contains(part), part < 5, part + 1 < reading.partCount { go(to: part + 1); return }
+        skipsEmpty = false
         layout = new
         switch landing {
         case .fraction(let f): page = new.page(at: f)

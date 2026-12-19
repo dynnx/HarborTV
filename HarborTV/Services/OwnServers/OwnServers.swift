@@ -30,7 +30,8 @@ enum OwnServers {
         }
     }
     static func manga(_ id: String) -> (any MangaSourceProvider)? { client(id) as? any MangaSourceProvider }
-    static func books(_ id: String) -> (any BookCatalog)? { client(id) as? any BookCatalog }
+    /// A server's books, or a free library's.
+    static func books(_ id: String) -> (any BookCatalog)? { FreeLibrary(serverId: id)?.catalog ?? client(id) as? any BookCatalog }
     static func audio(_ id: String) -> AudiobookshelfClient? { client(id) as? AudiobookshelfClient }
 
     private static func client(for server: OwnServer, secret: OwnServerSecret) -> (any OwnServerFiles)? {

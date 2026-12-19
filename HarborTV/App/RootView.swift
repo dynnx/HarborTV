@@ -94,10 +94,23 @@ struct RootView: View {
         }
     }
 
-    /// Studio has a menu of its own (StudioRail.swift); Harbor classic and kids keep the system's.
+    /// Who draws the menu. A change of it builds new rooms.
+    private enum MenuKind { case studio, apple, classic }
+    private var menuKind: MenuKind {
+        !Studio.on ? .classic : MenuPosition.current == .top && TopBarStyle.current == .apple ? .apple : .studio
+    }
+
+    /// Studio has menus of its own (StudioRail.swift, StudioTopBar.swift); Harbor classic and kids keep the system's.
     private func rooms(_ theme: HarborTheme) -> some View {
         Group {
-            if Studio.on {
+            if menuKind == .apple {
+                AppleRooms(rooms: AppGates.visibleRooms, selection: $selection) { room in
+                    AnyView(roomView(room, theme))
+                } inMore: { room in
+                    AnyView(Group { RoomRegistry.views[room]?() })
+                }
+                .tabViewStyle(.tabBarOnly)
+            } else if menuKind == .studio {
                 StudioShell(rooms: AppGates.visibleRooms, selection: $selection) { room in
                     AnyView(roomView(room, theme).environment(\.theme, theme).themeTint(theme))
                 }
@@ -105,8 +118,8 @@ struct RootView: View {
                 classicRooms(theme)
             }
         }
-        // A change of look builds new rooms, so this puts the viewer back where they were: on the page with the themes.
-        .onChange(of: Studio.on) { [selection] _, _ in
+        // A change of look or of menu builds new rooms, so this puts the viewer back where they were: on the page with the themes.
+        .onChange(of: menuKind) { [selection] _, _ in
             let themes = Route.settings("appearance")
             let old = Navigator.current
             let wasOpen = old?.path.contains(themes) ?? false
@@ -116,8 +129,8 @@ struct RootView: View {
                 for _ in 0..<20 {
                     try? await Task.sleep(for: .milliseconds(50))
                     guard let now = Navigator.current, now !== old else { continue }
-                    if now.path.isEmpty { now.push(themes) }
-                    if Studio.on { StudioMenu.shared.enterPage() }
+                    if !now.path.contains(themes) { now.push(themes) }
+                    if menuKind == .studio { StudioMenu.shared.enterPage() }
                     return
                 }
             }
