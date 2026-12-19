@@ -9,7 +9,7 @@ import SwiftUI
 enum SettingsAnimeTrackerSpecs {
     static var aniListClient: SettingsValueSpec {
         SettingsValueSpec(id: "anilist-client", title: "AniList client ID",
-                          blurb: "Optional. Harbor signs in with its own AniList client. Enter the ID of a client you created to use that one instead.",
+                          blurb: "Optional. Pier signs in with Harbor's AniList client. Enter the ID of a client you created to use that one instead.",
                           steps: [
                               "Open anilist.co on a phone or computer, go to Settings, then Developer, and create a client.",
                               "Set its redirect URL to https://anilist.co/api/v2/oauth/pin",
@@ -22,7 +22,7 @@ enum SettingsAnimeTrackerSpecs {
 
     static var malClient: SettingsValueSpec {
         SettingsValueSpec(id: "mal-client", title: "MyAnimeList client ID",
-                          blurb: "Optional. Harbor signs in with its own MyAnimeList client. Enter the ID of an API app you created to use that one instead.",
+                          blurb: "Optional. Pier signs in with Harbor's MyAnimeList client. Enter the ID of an API app you created to use that one instead.",
                           steps: [
                               "Open myanimelist.net/apiconfig on a phone or computer and create an ID.",
                               "Choose App Type \"other\", so no client secret is needed.",
@@ -50,7 +50,7 @@ struct SettingsAniListPanel: View {
                       detail: "Finishing an anime episode moves your AniList progress forward", isOn: settings.binding(.aniListSyncEnabled))
             ToggleRow(symbol: "book", title: "Update manga progress",
                       detail: "Finishing a manga chapter moves your AniList progress forward", isOn: settings.binding(.aniListMangaSyncEnabled))
-            ToggleRow(symbol: "house", title: "Show my lists in Harbor",
+            ToggleRow(symbol: "house", title: "Show my lists in Pier",
                       detail: "Adds what you are watching and reading to Home and the Anime and Manga rooms", isOn: settings.binding(.aniListOnHome))
             SettingsActionRow(symbol: "arrow.triangle.2.circlepath", title: "Sync now",
                               detail: anilist.syncSummary ?? "Send the anime episodes watched on this Apple TV to AniList",
@@ -170,7 +170,7 @@ struct SettingsAniListConnectScreen: View {
         let link = AniListAPI.authorizeURL
         SettingsTrackerConnectLayout(
             title: "Connect AniList",
-            blurb: "AniList has no code sign in for TVs, so you approve Harbor on your phone and bring the token it shows back to this screen.",
+            blurb: "AniList has no code sign in for TVs, so you approve Pier on your phone (AniList calls it Harbor) and bring the token it shows back to this screen.",
             link: link, address: link.replacingOccurrences(of: "https://", with: ""),
             steps: [
                 "Scan the QR code, or open the address under it, and sign in to AniList.",
@@ -205,7 +205,7 @@ struct SettingsMALConnectScreen: View {
         let mal = MALService.shared
         SettingsTrackerConnectLayout(
             title: "Connect MyAnimeList",
-            blurb: "MyAnimeList has no code sign in for TVs, so you approve Harbor on your phone and bring the code it hands back to this screen.",
+            blurb: "MyAnimeList has no code sign in for TVs, so you approve Pier on your phone (MyAnimeList calls it Harbor) and bring the code it hands back to this screen.",
             link: link, address: "myanimelist.net (the full address only fits in the QR code)",
             steps: [
                 "Scan the QR code and sign in to MyAnimeList.",

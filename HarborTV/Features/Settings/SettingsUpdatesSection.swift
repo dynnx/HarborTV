@@ -16,13 +16,13 @@ struct SettingsUpdatesSection: View {
             }
             SettingsInfoRow(symbol: "info.circle", title: "This version", value: updates.current.description)
             if let found = updates.found {
-                SettingsActionRow(symbol: "arrow.down.circle.fill", title: "Harbor \(found.version?.description ?? found.tag) is ready",
+                SettingsActionRow(symbol: "arrow.down.circle.fill", title: "Pier \(found.version?.description ?? found.tag) is ready",
                                   detail: "See what's new and how to get it") { updates.showFound() }
             }
             SettingsActionRow(symbol: "arrow.clockwise", title: "Check now", detail: statusLine, busy: updates.status == .checking) {
                 Task { await updates.check(manual: true) }
             }
-            SettingsNote("Harbor looks on GitHub for a new version when it opens, at most every 6 hours. The Apple TV can't install it by itself: scan the code it shows with your phone, then install it again with Sideloadly or atvloadly, or run install.sh again on your Mac.")
+            SettingsNote("Pier looks on GitHub for a new version when it opens, at most every 6 hours. The Apple TV can't install it by itself: scan the code it shows with your phone, then install it again with Sideloadly or atvloadly, or run install.sh again on your Mac.")
         }
     }
 
@@ -56,14 +56,14 @@ struct UpdateNoticeView: View {
                         Text(release.isBeta ? "BETA UPDATE" : "UPDATE").font(.harborTiny).tracking(2.5).foregroundStyle(theme.accent)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Harbor \(release.version?.description ?? release.tag)").font(.harborTitle).foregroundStyle(theme.ink)
+                        Text("Pier \(release.version?.description ?? release.tag)").font(.harborTitle).foregroundStyle(theme.ink)
                         Text(subtitle).font(.harborLabel).foregroundStyle(theme.inkMuted)
                     }
                     if !release.notes.isEmpty {
                         Text(notes).font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(theme.inkMuted)
                             .lineLimit(10).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("Scan the code with your phone to open the release, then install \(UpdateFeed.assetName) with Sideloadly or atvloadly, or run install.sh again on your Mac.")
+                    Text("Scan the code with your phone to open the release, then install \(release.asset?.lastPathComponent ?? UpdateFeed.assetName) with Sideloadly or atvloadly, or run install.sh again on your Mac.")
                         .font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle).fixedSize(horizontal: false, vertical: true)
                     Button("Later") { updates.close() }
                         .buttonStyle(HarborButtonStyle(.primary))

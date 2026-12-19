@@ -66,7 +66,7 @@ struct TogetherHomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Watch Together").font(.harborTitle).foregroundStyle(theme.ink)
-            Text("Everyone plays the title on their own device and Harbor keeps the picture in step. Play, pause and seek are shared with the room.")
+            Text("Everyone plays the title on their own device and Pier keeps the picture in step. Play, pause and seek are shared with the room.")
                 .font(.harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.bottom, 14)
@@ -77,7 +77,7 @@ struct TogetherHomeView: View {
     private var relaySection: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsHeading("Relay")
-            Text("Rooms run on a small relay. Use Harbor's public one, or the relay you deployed from Harbor on your computer (Settings, Relay).")
+            Text("Rooms run on a small relay. Use Harbor's public one, or the relay you deployed from Pier on your computer (Settings, Relay).")
                 .font(.harborCaption).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 6)
             Button {
@@ -307,7 +307,7 @@ struct TogetherHomeView: View {
                 SettingsOutcomeLine(outcome: .failed(store.snapshot.lastError ?? "Could not connect to the relay."))
             }
             if store.relayOutdated {
-                SettingsNote("This relay is out of date. Redeploy it from Harbor on your computer to keep playback in step.")
+                SettingsNote("This relay is out of date. Redeploy it from Pier on your computer to keep playback in step.")
             }
             HStack(spacing: 20) {
                 if store.connection == .error {
@@ -334,7 +334,7 @@ struct TogetherHomeView: View {
                 people
             }
             if store.participants.count == 1, store.isJoined {
-                SettingsNote("Share the code so others can join. They can type it in Harbor on a TV, a phone or a computer.")
+                SettingsNote("Share the code so others can join. They can type it in Pier on a TV, a phone or a computer.")
             }
 
             SettingsHeading("Your name")
@@ -522,7 +522,7 @@ struct TogetherHomeView: View {
                 QRCodeView(string: link.webURL, size: 300)
                 Text("Scan to join from a phone or a computer").font(.harborLabel).foregroundStyle(theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Or type the code \(link.room) in Harbor, under Watch Together. The room runs on \(TogetherRelayURL.host(link.relayURL)).")
+                Text("Or type the code \(link.room) in Pier, under Watch Together. The room runs on \(TogetherRelayURL.host(link.relayURL)).")
                     .font(.harborCaption).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 10)

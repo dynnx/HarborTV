@@ -209,7 +209,7 @@ final class ForeignTool: @unchecked Sendable {
             engine.queue.async {
                 c.resume(with: Result {
                     if isNew {
-                        guard let source = self.source() else { throw ForeignError(message: "Harbor is missing a part it needs for this.") }
+                        guard let source = self.source() else { throw ForeignError(message: "Pier is missing a part it needs for this.") }
                         try engine.run(limit: 30) { _ = $0.evaluateScript(source) }
                     }
                     return try engine.run(limit: 40) { context in
@@ -363,7 +363,7 @@ final class ForeignFormats: @unchecked Sendable {
             entry = full
         }
         if let problem = entry.problem { throw ForeignError(message: problem) }
-        guard entry.kind != nil else { throw ForeignError(message: "Harbor can't run this kind of extension.") }
+        guard entry.kind != nil else { throw ForeignError(message: "Pier can't run this kind of extension.") }
         var code = entry.code ?? ""
         if entry.format == "aidoku" { code = try await aidoku.open(entry.codeUrl ?? "", web: web).json }
         if code.isEmpty, let url = entry.codeUrl { code = try await Self.download(url, web) }

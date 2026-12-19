@@ -16,10 +16,10 @@ struct LiveSuggestion: Identifiable, Hashable {
 
     private static let services = "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/"
     private static let directory = "https://iptv-org.github.io/iptv/"
-    private static let openSource = "These are public streams listed by volunteers at iptv-org. Harbor doesn't check them: some won't play, and some may not be licensed where you live, and some connections aren't encrypted."
+    private static let openSource = "These are public streams listed by volunteers at iptv-org. Pier doesn't check them: some won't play, and some may not be licensed where you live, and some connections aren't encrypted."
 
     private static func service(_ name: String) -> String {
-        "The channels stream from \(name), with its ads. The list is kept up to date by a community project, not by \(name) or Harbor."
+        "The channels stream from \(name), with its ads. The list is kept up to date by a community project, not by \(name) or Pier."
     }
 
     /// `region` is a two-letter country code: the viewer's own country gets its list.

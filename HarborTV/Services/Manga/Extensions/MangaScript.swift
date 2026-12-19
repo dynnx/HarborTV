@@ -48,7 +48,7 @@ final class MangaScript: @unchecked Sendable {
         guard let url = Bundle.main.url(forResource: file, withExtension: "js", subdirectory: "MangaExtensions")
                 ?? Bundle.main.url(forResource: file, withExtension: "js"),
               let text = try? String(contentsOf: url, encoding: .utf8) else {
-            throw MangaScriptError(message: "This copy of Harbor is missing its extension runtime.")
+            throw MangaScriptError(message: "This copy of Pier is missing its extension runtime.")
         }
         return text
     }
@@ -100,7 +100,7 @@ final class MangaScript: @unchecked Sendable {
             ctx.evaluateScript(script)
             if let e = ctx.exception { ctx.exception = nil; throw MangaScriptError(message: "\(what): \(e)") }
         }
-        try run(Self.bundled("runtime"), "Harbor's extension runtime failed")
+        try run(Self.bundled("runtime"), "Pier's extension runtime failed")
         try run(source, "The extension's code has an error")
         // `class Provider` is a script-level name, visible to later scripts but not a property of the global object.
         try run("globalThis.__harborProvider = () => new Provider(); __harborProvider();", "The extension didn't start")

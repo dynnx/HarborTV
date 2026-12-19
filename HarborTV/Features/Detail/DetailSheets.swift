@@ -193,7 +193,7 @@ struct DetailTrailerSheet: View {
                     if failed {
                         if let url = trailer.watchURL { QRCodeView(string: url.absoluteString, size: 340) }
                         Text("Scan to watch on your phone").font(.harborLabel).foregroundStyle(theme.ink)
-                        Text("YouTube didn't let Harbor play this video here.")
+                        Text("YouTube didn't let Pier play this video here.")
                             .font(.harborCaption).foregroundStyle(theme.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 400)
                     } else {
                         ProgressView().scaleEffect(1.6)

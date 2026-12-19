@@ -7,7 +7,7 @@ extension Route {
         switch item.kind {
         case .video: return .videoSiteVideo(site, item)
         case .channel, .playlist: return .videoSiteChannel(site, item)
-        default: return .webLink(item.name, "Harbor can't show this kind of page. Scan this with your phone to open it there.", url: item.url)
+        default: return .webLink(item.name, "Pier can't show this kind of page. Scan this with your phone to open it there.", url: item.url)
         }
     }
 }
@@ -66,7 +66,7 @@ struct VideoSitesRoomView: View {
         let sites = VideoSites.usable, site = sites.first { $0.id == settings[.videoSite] } ?? sites.first
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 36) {
-                RoomTitle(title: "Video sites", subtitle: "What anyone can see without an account. Harbor can't sign in to a site, or do its \"are you a person\" checks.")
+                RoomTitle(title: "Video sites", subtitle: "What anyone can see without an account. Pier can't sign in to a site, or do its \"are you a person\" checks.")
                 if let site {
                     chips(sites, site)
                     if abilities?.search == true || abilities?.channels == true { search(site) }

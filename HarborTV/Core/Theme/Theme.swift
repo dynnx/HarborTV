@@ -110,7 +110,7 @@ extension HarborTheme {
 
     /// The old standard look, "Harbor classic". Its layout is the old one too (`Studio.on` is false).
     static let harbor = HarborTheme(
-        id: "cool-grey", name: "Harbor classic", blurb: "Harbor's original look.",
+        id: "cool-grey", name: "Pier classic", blurb: "Pier's original look.",
         canvas: Color(oklch: 0.18, 0.004, 260), surface: Color(oklch: 0.22, 0.004, 260),
         elevated: Color(oklch: 0.27, 0.004, 260), raised: Color(oklch: 0.32, 0.004, 260),
         ink: Color(oklch: 0.97, 0.003, 260), inkMuted: Color(oklch: 0.72, 0.003, 260),

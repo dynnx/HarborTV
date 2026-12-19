@@ -94,7 +94,7 @@ struct StreamPickerView: View {
             if model.copiesLoaded {
                 StatusView(symbol: "puzzlepiece.extension",
                            title: "No streaming sources yet",
-                           message: "Harbor needs at least one stream addon before it can play \(model.item.title). Install one in Addons, then come back.",
+                           message: "Pier needs at least one stream addon before it can play \(model.item.title). Install one in Addons, then come back.",
                            actionTitle: "Open addons") { navigate(.settings("addons")) }
             } else {
                 LoadingView(caption: "Looking for sources")
@@ -172,7 +172,7 @@ struct StreamPickerView: View {
                         }
                     }
                 }
-                Chip(title: model.sortMode == .harbor ? "Harbor pick" : "Addon order", symbol: "arrow.up.arrow.down") { model.toggleSort() }
+                Chip(title: model.sortMode == .harbor ? "Pier pick" : "Addon order", symbol: "arrow.up.arrow.down") { model.toggleSort() }
                 Chip(title: "Refresh", symbol: "arrow.clockwise") { model.refresh() }
             }
             .padding(.horizontal, 24)
@@ -286,14 +286,14 @@ struct StreamPickerView: View {
         let recordings = model.collection.cinemaRecordings
         let failed = model.collection.failedAddons
         var title = "No sources found"
-        var message = "Harbor asked \(model.collection.addons.count == 1 ? "1 addon" : "\(model.collection.addons.count) addons") and got nothing back."
+        var message = "Pier asked \(model.collection.addons.count == 1 ? "1 addon" : "\(model.collection.addons.count) addons") and got nothing back."
         if recordings > 0 {
             title = "Only cinema recordings so far"
             message = recordings == 1 ? "1 source was filmed or copied in a cinema, and you chose to hide those."
                 : "\(recordings) sources were filmed or copied in a cinema, and you chose to hide those."
         } else if dropped > 0 {
             title = "Strict filters dropped everything"
-            message = dropped == 1 ? "Harbor dropped 1 suspicious or mismatched result." : "Harbor dropped \(dropped) suspicious or mismatched results."
+            message = dropped == 1 ? "Pier dropped 1 suspicious or mismatched result." : "Pier dropped \(dropped) suspicious or mismatched results."
         } else if !failed.isEmpty {
             message = "\(failed.map(\.name).joined(separator: ", ")) did not answer. Try again in a moment."
         } else if !DebridAccounts.shared.hasAny {

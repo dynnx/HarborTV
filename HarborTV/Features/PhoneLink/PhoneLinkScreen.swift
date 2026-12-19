@@ -17,7 +17,7 @@ struct PhoneLinkScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-                RoomTitle(title: "Set up from your phone", subtitle: "No app needed. Your phone's browser becomes Harbor's keyboard.")
+                RoomTitle(title: "Set up from your phone", subtitle: "No app needed. Your phone's browser becomes Pier's keyboard.")
                 VStack(alignment: .leading, spacing: 36) {
                     PhoneLinkPanel(
                         title: "Scan to connect",

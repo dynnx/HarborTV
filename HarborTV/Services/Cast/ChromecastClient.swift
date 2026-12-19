@@ -371,7 +371,7 @@ final class ChromecastSession {
             let length = Int(head[0]) << 24 | Int(head[1]) << 16 | Int(head[2]) << 8 | Int(head[3])
             // Cast messages are capped at 64 KiB; anything larger means the stream is out of step.
             guard length <= 1 << 20 else {
-                fail(CastError("The device sent data Harbor could not read."))
+                fail(CastError("The device sent data Pier could not read."))
                 return
             }
             guard buffer.count >= 4 + length else { return }
@@ -525,7 +525,7 @@ final class ChromecastBrowser {
         if case .dns(let code) = error {
             switch Int(code) {
             case -65570: // kDNSServiceErr_PolicyDenied
-                return "Harbor is not allowed to look for devices. Turn on Local Network for Harbor in the Settings app under Privacy & Security."
+                return "Pier is not allowed to look for devices. Turn on Local Network for Pier in the Settings app under Privacy & Security."
             case -65555: // kDNSServiceErr_NoAuth
                 return "This build cannot search for Chromecasts: _googlecast._tcp is missing from NSBonjourServices."
             default: break

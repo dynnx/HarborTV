@@ -97,7 +97,7 @@ struct LiveGuideMatchView: View {
 
     private var state: String {
         if let picked { return loading ? "You picked \(name(picked)). Loading its programmes." : "You picked \(name(picked))." }
-        if let automatic = guide.automaticMatch(for: channel) { return "Harbor found \(name(automatic))." }
+        if let automatic = guide.automaticMatch(for: channel) { return "Pier found \(name(automatic))." }
         return "No guide entry found yet."
     }
 

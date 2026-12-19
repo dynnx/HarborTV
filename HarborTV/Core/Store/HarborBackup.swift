@@ -119,9 +119,9 @@ struct HarborBackup: Codable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let backup = try? decoder.decode(HarborBackup.self, from: data), backup.app == HarborBackup().app, !backup.people.isEmpty else {
-            throw Problem(errorDescription: "That file is not a backup from Harbor on an Apple TV.")
+            throw Problem(errorDescription: "That file is not a backup from Pier on an Apple TV.")
         }
-        guard backup.format <= currentFormat else { throw Problem(errorDescription: "That backup is from a newer Harbor. Update this one first.") }
+        guard backup.format <= currentFormat else { throw Problem(errorDescription: "That backup is from a newer Pier. Update this one first.") }
         return backup
     }
 

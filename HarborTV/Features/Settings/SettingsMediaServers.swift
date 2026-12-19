@@ -144,7 +144,7 @@ struct SettingsMediaServerForm: View {
 
     var body: some View {
         SettingsPage(title: "Add \(provider.displayName)",
-                     subtitle: "Sign in the way you do in the \(provider.displayName) app. Harbor keeps an access token, not the password.",
+                     subtitle: "Sign in the way you do in the \(provider.displayName) app. Pier keeps an access token, not the password.",
                      width: 900) {
             SettingsField(label: "Server address", placeholder: "192.168.1.20:\(provider.defaultPort)", text: $address, contentType: .URL, keyboard: .URL)
             SettingsField(label: "User name", placeholder: "User name", text: $username, contentType: .username)
@@ -154,7 +154,7 @@ struct SettingsMediaServerForm: View {
                 .disabled(connecting || address.trimmingCharacters(in: .whitespaces).isEmpty || username.trimmingCharacters(in: .whitespaces).isEmpty)
                 .padding(.top, 16)
             if let problem { SettingsOutcomeLine(outcome: .failed(problem)) }
-            SettingsNote("The scheme and port can be left out: Harbor tries https and http, and port \(provider.defaultPort).")
+            SettingsNote("The scheme and port can be left out: Pier tries https and http, and port \(provider.defaultPort).")
         }
     }
 

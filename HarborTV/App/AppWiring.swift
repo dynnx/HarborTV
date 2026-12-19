@@ -104,13 +104,13 @@ enum AppWiring {
         if UserDefaults.standard.bool(forKey: "debugCloudTest") { Task { await CloudSelfTest.run() } }
         // `-debugUpdateTest YES` checks version order and the update channels (no network).
         if UserDefaults.standard.bool(forKey: "debugUpdateTest") { Task { await UpdateSelfTest.run() } }
-        // Development aid: `HARBOR_TEST_URL=<video url>` in the environment opens the player on launch.
+        // Development aid: `HARBOR_TEST_URL=<video url>` in the environment opens the player on launch, under the name in `HARBOR_TEST_TITLE`.
         if let raw = ProcessInfo.processInfo.environment["HARBOR_TEST_URL"], let url = URL(string: raw) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 // `HARBOR_TEST_LIVE=1`: as a live channel. `HARBOR_MADE=<language>`: with Subling on, learning that
                 // language, and subtitles made from the sound (SublingPlayback reads it).
                 let environment = ProcessInfo.processInfo.environment
-                PlayerPresenter.shared.play(PlaybackRequest(kind: environment["HARBOR_TEST_LIVE"] != nil ? .live : .video, url: url, title: "Playback test",
+                PlayerPresenter.shared.play(PlaybackRequest(kind: environment["HARBOR_TEST_LIVE"] != nil ? .live : .video, url: url, title: environment["HARBOR_TEST_TITLE"] ?? "Playback test",
                                                             startAt: environment["HARBOR_TEST_START"].flatMap(Double.init)))
             }
         }

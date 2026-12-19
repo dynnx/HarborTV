@@ -17,7 +17,7 @@ struct ProfilePickerView: View {
         let active = settings.activeProfile
         VStack(spacing: 50) {
             VStack(spacing: 14) {
-                Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
+                Image(decorative: "HarborMark").renderingMode(.template).resizable().scaledToFit()
                     .frame(width: 60, height: 60).foregroundStyle(theme.addonGoodInk)
                 Text("Who's watching?").font(.harborHero).foregroundStyle(theme.ink)
             }

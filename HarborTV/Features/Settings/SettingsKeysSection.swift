@@ -158,7 +158,7 @@ struct SettingsKeysSection: View {
             }
 
             SettingsHeading("Catalog and artwork")
-            row(SettingsKeyCatalog.tmdb, symbol: "film.stack", detail: hasTMDB ? "Trending, cinema and service rows are on" : "Without it Harbor uses Cinemeta only")
+            row(SettingsKeyCatalog.tmdb, symbol: "film.stack", detail: hasTMDB ? "Trending, cinema and service rows are on" : "Without it Pier uses Cinemeta only")
             row(SettingsKeyCatalog.fanart, symbol: "photo.on.rectangle", detail: "Extra logos and backdrops")
 
             SettingsHeading("Ratings")

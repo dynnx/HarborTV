@@ -15,7 +15,7 @@ struct AnimeRoomView: View {
             LazyVStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 if model.isUnreachable {
                     StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load anime",
-                               message: "Harbor couldn't reach MyAnimeList or AniList. Check the connection and try again.",
+                               message: "Pier couldn't reach MyAnimeList or AniList. Check the connection and try again.",
                                actionTitle: "Try again") { model.reload() }
                         .padding(.top, 200)
                 } else {

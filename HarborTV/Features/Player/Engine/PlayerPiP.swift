@@ -515,7 +515,7 @@ struct PlayerPiPRows: View {
         if PlayerPiP.isSupported {
             PlayerPanelHeader(title: "Picture in picture")
             PlayerPanelRow(symbol: "pip.enter", title: "Picture in Picture",
-                           detail: "Keep watching in a corner while you browse Harbor", scope: scope) {
+                           detail: "Keep watching in a corner while you browse Pier", scope: scope) {
                 PlayerPiP.shared.start(from: session)
             }
         }

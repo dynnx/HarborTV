@@ -25,7 +25,7 @@ struct LiveRecordingsView: View {
             VStack(alignment: .leading, spacing: 30) {
                 RoomTitle(title: "Recordings", subtitle: summary)
                 VStack(alignment: .leading, spacing: Studio.on ? 48 : 34) {
-                    Text("Harbor records while it is open and the Apple TV is awake. tvOS keeps recordings as temporary files and may delete them when storage runs low, even ones you chose to keep.")
+                    Text("Pier records while it is open and the Apple TV is awake. tvOS keeps recordings as temporary files and may delete them when storage runs low, even ones you chose to keep.")
                         .font(.harborCaption).foregroundStyle(theme.inkMuted).frame(maxWidth: 1300, alignment: .leading)
                     active
                     planned

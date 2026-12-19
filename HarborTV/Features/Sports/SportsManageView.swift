@@ -49,7 +49,7 @@ struct SportsManageView: View {
 
                 if group == "page" { pageList } else if group == "esports" { esportsList } else { leagueList }
 
-                if group != "page" { Button { favorites.resetLeagues() } label: { Label("Reset to Harbor's default leagues", systemImage: "arrow.counterclockwise") }
+                if group != "page" { Button { favorites.resetLeagues() } label: { Label("Reset to Pier's default leagues", systemImage: "arrow.counterclockwise") }
                     .buttonStyle(HarborButtonStyle(.ghost, compact: true))
                     .padding(.horizontal, Metrics.gutter)
                     .focusSection() }

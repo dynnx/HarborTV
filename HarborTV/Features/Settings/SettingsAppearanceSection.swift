@@ -131,7 +131,7 @@ private struct SettingsCustomThemes: View {
     var body: some View {
         SettingsHeading("Your themes")
         if store.customThemes.isEmpty {
-            SettingsNote("Themes you make in Harbor on your computer or iPhone come here through the Harbor app on your iPhone.")
+            SettingsNote("Themes you make in Pier on your computer or iPhone come here through the Pier app on your iPhone.")
         } else {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(280), spacing: 30), count: 4), alignment: .leading, spacing: 34) {
                 ForEach(store.customThemes) { SettingsThemeButton(theme: HarborTheme($0), isCustom: true) }
@@ -255,7 +255,7 @@ struct SettingsAppearanceSection: View {
                 : "The sidebar folds down to a small tab while you browse a room. Move left to open it again.")
 
             SettingsHeading("Rooms")
-            PickerRow(symbol: "door.left.hand.open", title: "Open Harbor on", options: [""] + StartRoom.choices.map(\.rawValue),
+            PickerRow(symbol: "door.left.hand.open", title: "Open Pier on", options: [""] + StartRoom.choices.map(\.rawValue),
                       selection: settings.binding(.startRoom)) { raw in
                 RoomID(rawValue: raw)?.title ?? (settings.activeProfile.isKid ? "Kids" : "Home")
             }

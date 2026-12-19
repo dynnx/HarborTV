@@ -55,7 +55,7 @@ struct SettingsAdvancedSection: View {
             .buttonStyle(ListRowButtonStyle())
 
             SettingsHeading("Diagnostics")
-            SettingsInfoRow(symbol: "app.badge", title: "Harbor", value: "\(SettingsAppInfo.version) (\(SettingsAppInfo.build))")
+            SettingsInfoRow(symbol: "app.badge", title: "Pier", value: "\(SettingsAppInfo.version) (\(SettingsAppInfo.build))")
             SettingsInfoRow(symbol: "appletv", title: "System", value: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)")
             SettingsInfoRow(symbol: "person.2", title: "Profiles", value: "\(settings.profiles.count)")
             SettingsInfoRow(symbol: "puzzlepiece.extension", title: "Addons",
@@ -123,7 +123,7 @@ struct SettingsAdvancedSection: View {
 
     private func resetProfile() {
         SettingsReset.resetActiveProfile()
-        note = .ok("Settings were reset. Rooms that are already open pick up the rest the next time Harbor starts.")
+        note = .ok("Settings were reset. Rooms that are already open pick up the rest the next time Pier starts.")
     }
 }
 

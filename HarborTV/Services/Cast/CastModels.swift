@@ -206,7 +206,7 @@ enum CastAbility: Equatable, Sendable {
         }
         let host = (url.host ?? "").lowercased()
         if host.isEmpty || host == "localhost" || host == "::1" || host.hasPrefix("127.") || host == "0.0.0.0" {
-            return .notCastable("This stream is served by Harbor on this \(CastHere.name) (a torrent without a debrid link, or a local file), so a TV cannot fetch it. Pick a direct or debrid source to cast.")
+            return .notCastable("This stream is served by Pier on this \(CastHere.name) (a torrent without a debrid link, or a local file), so a TV cannot fetch it. Pick a direct or debrid source to cast.")
         }
         let needed = headers.keys.filter { !harmlessHeaders.contains($0.lowercased()) }.sorted()
         return needed.isEmpty ? .ok : .needsHeaders(needed)

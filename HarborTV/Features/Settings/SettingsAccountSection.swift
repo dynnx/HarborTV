@@ -89,7 +89,7 @@ struct SettingsAccountSection: View {
                 SettingsActionRow(symbol: "books.vertical", title: "Sync library now",
                                   detail: libraryNote ?? "\(LibraryStore.shared.items.count) titles in the library",
                                   busy: syncingLibrary) { syncLibrary() }
-                SettingsNote("Addons and the library also sync on their own when Harbor opens and after every change.")
+                SettingsNote("Addons and the library also sync on their own when Pier opens and after every change.")
 
                 SettingsHeading("Account")
                 Button { confirmSignOut = true } label: {
@@ -113,7 +113,7 @@ struct SettingsAccountSection: View {
                     .frame(maxWidth: 640, alignment: .leading)
                     VStack(alignment: .leading, spacing: 22) {
                         SettingsStremioBenefits()
-                        SettingsNote("No account yet? Create one for free at stremio.com on a phone or computer. Harbor works without one too: add addons from the Addons room.")
+                        SettingsNote("No account yet? Create one for free at stremio.com on a phone or computer. Pier works without one too: add addons from the Addons room.")
                     }
                     .frame(maxWidth: 520, alignment: .leading)
                     .settingsPanel()

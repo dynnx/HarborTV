@@ -281,7 +281,7 @@ final class HarborCast {
 
         func text(_ name: String) -> String {
             switch self {
-            case .off: "\(name) isn't answering. Check that Harbor is open there."
+            case .off: "\(name) isn't answering. Check that Pier is open there."
             case .pair: "\(name) asks for a new code."
             case .wrongCode: "That code doesn't match."
             case .expired: "That code ran out. Choose \(name) again for a new one."

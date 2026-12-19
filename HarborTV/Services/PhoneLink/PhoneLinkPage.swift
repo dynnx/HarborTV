@@ -19,7 +19,7 @@ enum PhoneLinkPage {
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#111214">
 <meta name="referrer" content="no-referrer">
-<title>Harbor</title>
+<title>Pier</title>
 <style>
 :root{--canvas:#111214;--surface:#1a1b1e;--elevated:#25262a;--raised:#313236;--ink:#f4f5f7;--muted:#abadb3;--subtle:#74767c;--edge:rgba(120,123,130,.35);--accent:#f0a24e;--accent-soft:rgba(240,162,78,.16);--danger:#e06a5c;--ok:#6fcf97}
 *{box-sizing:border-box}
@@ -76,7 +76,7 @@ h3{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
 <body>
 <div id="pair">
   <div class="box">
-    <h1>Harbor</h1>
+    <h1>Pier</h1>
     <p style="margin-top:8px">Enter the 4-digit code shown on your TV.</p>
     <form id="pairform" autocomplete="off">
       <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" aria-label="Pairing code" placeholder="••••">
@@ -88,7 +88,7 @@ h3{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
 
 <main id="app" class="hidden">
   <header>
-    <h1>Harbor</h1>
+    <h1>Pier</h1>
     <span id="link" class="pill on"><span class="dot"></span><span id="linktext">Connected to TV</span></span>
   </header>
 
@@ -378,7 +378,7 @@ $("backup-save").addEventListener("click", function(){
     delete data.status;
     var link = document.createElement("a"), address = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: "application/json"}));
     link.href = address;
-    link.download = "Harbor-Apple-TV-" + new Date().toISOString().slice(0, 10) + ".json";
+    link.download = "Pier-Apple-TV-" + new Date().toISOString().slice(0, 10) + ".json";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -392,14 +392,14 @@ $("backup-file").addEventListener("change", function(){
   var file = this.files && this.files[0], msg = $("backup-msg");
   this.value = "";
   if (!file) return;
-  if (file.size > 2000000) { report(msg, "bad", {message: "That file is too big to be a Harbor backup."}); return; }
+  if (file.size > 2000000) { report(msg, "bad", {message: "That file is too big to be a Pier backup."}); return; }
   file.text().then(function(text){ return JSON.parse(text); }).then(function(backup){
     report(msg, "busy", {message: "Sending to your TV…"});
     return api("/api/restore", backup).then(function(data){
       if (data.status === 401) { showPair("Enter the code on your TV to reconnect."); return; }
       report(msg, data.ok ? "ok" : "bad", data);
     }, function(){ report(msg, "bad", {message: "Can't reach the TV. Is this phone on the same Wi-Fi?"}); });
-  }, function(){ report(msg, "bad", {message: "That file is not a Harbor backup."}); });
+  }, function(){ report(msg, "bad", {message: "That file is not a Pier backup."}); });
 });
 
 (function buildKeys(){

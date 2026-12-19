@@ -130,7 +130,7 @@ struct PlayerHarborsPanel: View {
 
     @ViewBuilder
     private var harborList: some View {
-        PlayerPanelHeader(title: "Harbor apps")
+        PlayerPanelHeader(title: "Pier apps")
         PlayerPanelNote(text: "It goes on over there from where you are now.")
         if let problem = cast.problem { PlayerPanelNote(text: problem) }
         ForEach(cast.peers) { peer in
@@ -142,9 +142,9 @@ struct PlayerHarborsPanel: View {
         }
         if cast.peers.isEmpty {
             if cast.looking {
-                PlayerPanelLoading(text: "Looking for other Harbors…", spacing: 18).padding(.leading, Studio.on ? 0 : 8)
+                PlayerPanelLoading(text: "Looking for Pier on other devices…", spacing: 18).padding(.leading, Studio.on ? 0 : 8)
             } else if cast.problem == nil {
-                PlayerPanelNote(text: "No other Harbor is open on this Wi-Fi. Open Harbor on the other device. On a computer, also let other devices find it in Settings, Remotes.")
+                PlayerPanelNote(text: "Pier isn't open on another device on this Wi-Fi. Open it on the other device. On a computer, also let other devices find it in Settings, Remotes.")
             }
         }
     }

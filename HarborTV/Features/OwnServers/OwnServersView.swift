@@ -127,7 +127,7 @@ struct OwnServerForm: View {
 
     private var note: String {
         switch kind {
-        case .opds: return "The feed address is in the settings of your book server, often called OPDS. Harbor reads EPUB books and CBZ comics from it."
+        case .opds: return "The feed address is in the settings of your book server, often called OPDS. Pier reads EPUB books and CBZ comics from it."
         case .komga: return "On a home network, the address without a port is enough. An API key is made in Komga under your account."
         case .kavita: return "On a home network, the address without a port is enough. The API key is in Kavita under your account. Opening books needs the download permission."
         case .audiobookshelf: return "On a home network, the address without a port is enough. Your place is shared with the Audiobookshelf app."

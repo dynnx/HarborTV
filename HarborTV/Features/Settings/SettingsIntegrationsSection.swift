@@ -132,7 +132,7 @@ private struct TrackerImportRows: View {
     var body: some View {
         let library = TrackerLibrary.shared
         ToggleRow(symbol: "arrow.down.circle", title: "Bring in from \(service)",
-                  detail: "Shows your watchlist, what you watched and where you stopped. It stays in Harbor and isn't sent to your other accounts.", isOn: isOn)
+                  detail: "Shows your watchlist, what you watched and where you stopped. It stays in Pier and isn't sent to your other accounts.", isOn: isOn)
             .onChange(of: isOn.wrappedValue) { _, on in if on { Task { await library.sync(everything: true) } } else { LibraryStore.shared.applyTrackers() } }
         if isOn.wrappedValue {
             SettingsActionRow(symbol: "arrow.triangle.2.circlepath", title: "Sync now",

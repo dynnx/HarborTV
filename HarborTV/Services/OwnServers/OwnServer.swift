@@ -92,9 +92,9 @@ struct OwnServerError: LocalizedError, Equatable {
     static let certificate = OwnServerError(kind: .unreachable, message: "The server's security certificate isn't trusted by this Apple TV. Use an address with a valid certificate.")
     static let signIn = OwnServerError(kind: .signIn, message: "The server didn't accept the sign-in. Check the name and password, or the key.")
     static let forbidden = OwnServerError(kind: .forbidden, message: "This account isn't allowed to open that. Change its permissions on the server.")
-    static let elsewhere = OwnServerError(kind: .elsewhere, message: "The server pointed to another address, so Harbor stopped. Only your own server is contacted.")
+    static let elsewhere = OwnServerError(kind: .elsewhere, message: "The server pointed to another address, so Pier stopped. Only your own server is contacted.")
     static let missing = OwnServerError(kind: .missing, message: "The server doesn't have that any more.")
-    static let odd = OwnServerError(kind: .odd, message: "The server sent an answer Harbor doesn't understand.")
+    static let odd = OwnServerError(kind: .odd, message: "The server sent an answer Pier doesn't understand.")
     static func wrongServer(_ kind: OwnServerKind) -> OwnServerError {
         OwnServerError(kind: .wrongServer, message: kind == .opds ? "Something answered at this address, but it isn't an OPDS feed."
             : "Something answered at this address, but it isn't \(kind.name).")

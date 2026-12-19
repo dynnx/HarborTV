@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="110" alt="Harbor icon">
+<img src="docs/images/icon.png" width="110" alt="Pier icon">
 
-# Harbor for Apple TV
+# Pier for Apple TV
 
 Movies, shows, anime, manga, sports and live TV from the Stremio addons you choose, made for the Siri Remote.
 
-[**Install**](#install) · [**Harbor for iPhone and iPad**](https://github.com/dynnx/Harbor-iOS) · [**Harbor for Google TV**](https://github.com/dynnx/HarborGoogleTV) · [**Harbor Plus for Mac**](https://github.com/dynnx/HarborMac) · [**Harbor Server**](https://github.com/dynnx/HarborServer)
+[**Install**](#install) · [**Pier for iPhone and iPad**](https://github.com/dynnx/pier-ios) · [**Pier for Google TV**](https://github.com/dynnx/pier-google-tv) · [**Pier for Mac**](https://github.com/dynnx/pier-mac) · [**Pier Server**](https://github.com/dynnx/pier-server)
 
 <img src="docs/images/home.jpg" width="90%" alt="Home">
 
@@ -17,24 +17,24 @@ Movies, shows, anime, manga, sports and live TV from the Stremio addons you choo
 </div>
 
 > [!NOTE]
-> This is an unofficial port of [Harbor](https://github.com/HarborCommunity/Harbor), the desktop app. Please report problems with the Apple TV app [here](https://github.com/dynnx/HarborTV/issues), not there.
+> Pier is based on [Harbor](https://github.com/HarborCommunity/Harbor) by HarborCommunity (MIT license). It is not the official Harbor. Please report problems with the Apple TV app [here](https://github.com/dynnx/pier-apple-tv/issues), not there.
 
-## The Harbor apps
+## The Pier apps
 
 | Device | App | Get it |
 | --- | --- | --- |
-| Apple TV | **Harbor for Apple TV** (you are here) | [Install](#install) |
-| Mac | [Harbor Plus for Mac](https://github.com/dynnx/HarborMac) | [Install](https://github.com/dynnx/HarborMac#install) |
-| iPhone, iPad | [Harbor for iPhone and iPad](https://github.com/dynnx/Harbor-iOS) | [Install](https://github.com/dynnx/Harbor-iOS#install) |
-| Google TV, Android TV | [Harbor for Google TV](https://github.com/dynnx/HarborGoogleTV) | [Install](https://github.com/dynnx/HarborGoogleTV#install) |
-| Any browser, from your own computer | [Harbor Server](https://github.com/dynnx/HarborServer) | [Install](https://github.com/dynnx/HarborServer#install) |
+| Apple TV | **Pier for Apple TV** (you are here) | [Install](#install) |
+| Mac | [Pier for Mac](https://github.com/dynnx/pier-mac) | [Install](https://github.com/dynnx/pier-mac#install) |
+| iPhone, iPad | [Pier for iPhone and iPad](https://github.com/dynnx/pier-ios) | [Install](https://github.com/dynnx/pier-ios#install) |
+| Google TV, Android TV | [Pier for Google TV](https://github.com/dynnx/pier-google-tv) | [Install](https://github.com/dynnx/pier-google-tv#install) |
+| Any browser, from your own computer | [Pier Server](https://github.com/dynnx/pier-server) | [Install](https://github.com/dynnx/pier-server#install) |
 | Windows, Linux | [Harbor](https://github.com/HarborCommunity/Harbor), the original | [Releases](https://github.com/HarborCommunity/Harbor/releases) |
 
 Have both Apple apps? Your iPhone becomes the [remote for your Apple TV](#use-your-iphone-as-the-remote).
 
 ## Install
 
-You need tvOS 18 or newer. Harbor isn't on the App Store, so pick one of these:
+You need tvOS 18 or newer. Pier isn't on the App Store, so pick one of these:
 
 | | You need | Best if |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ You need tvOS 18 or newer. Harbor isn't on the App Store, so pick one of these:
 | [**B. atvloadly**](#b-atvloadly) | A Mac, a Windows PC or a Linux box with Docker | You want it renewed for you |
 | [**C. Sideloadly**](#c-sideloadly) | A Mac | You already use Sideloadly |
 
-A free Apple account is enough for all three. Apple makes apps signed with a free account stop opening after 7 days. atvloadly can renew Harbor for you; with the others, install it again and your data stays.
+A free Apple account is enough for all three. Apple makes apps signed with a free account stop opening after 7 days. atvloadly can renew Pier for you; with the others, install it again and your data stays.
 
 ### A. One command, on a Mac
 
@@ -55,21 +55,21 @@ Once, before the first time:
 Then paste this in Terminal:
 
 ```bash
-git clone https://github.com/dynnx/HarborTV.git && cd HarborTV && ./install.sh
+git clone https://github.com/dynnx/pier-apple-tv.git && cd pier-apple-tv && ./install.sh
 ```
 
-It finds your Apple TV, signs Harbor with your account, installs it and opens it. To update later, run `git pull && ./install.sh` in the same folder.
+It finds your Apple TV, signs Pier with your account, installs it and opens it. To update later, run `git pull && ./install.sh` in the same folder.
 
 ### B. atvloadly
 
-1. Download **[HarborTV.ipa](https://github.com/dynnx/HarborTV/releases/latest/download/HarborTV.ipa)**.
+1. Download **[Pier-AppleTV.ipa](https://github.com/dynnx/pier-apple-tv/releases/latest/download/Pier-AppleTV.ipa)**.
 2. Set up [atvloadly](https://github.com/bitxeno/atvloadly) on a computer on the same network.
 3. On the Apple TV, open **Settings > Remotes and Devices > Remote App and Devices**.
 4. In atvloadly, pick the Apple TV and type the code it shows. Then choose the file and press **Install**.
 
 ### C. Sideloadly
 
-1. Download **[HarborTV.ipa](https://github.com/dynnx/HarborTV/releases/latest/download/HarborTV.ipa)**.
+1. Download **[Pier-AppleTV.ipa](https://github.com/dynnx/pier-apple-tv/releases/latest/download/Pier-AppleTV.ipa)**.
 2. On the Apple TV, open **Settings > Remotes and Devices > Remote App and Devices** and leave it there.
 3. Open [Sideloadly](https://sideloadly.io) on a Mac on the same network, choose the Apple TV, drag the file in, enter your Apple account and press **Start**.
 
@@ -77,13 +77,13 @@ Sideloadly only reaches an Apple TV without a USB port from a Mac, not from Wind
 
 ## First five minutes
 
-Harbor walks you through this the first time. Every step can be skipped.
+Pier walks you through this the first time. Every step can be skipped.
 
 1. **Sign in to Stremio** to bring your addons and library, or add addons by link.
 2. **Add a free [TMDB key](https://www.themoviedb.org/settings/api)** for more rows and better artwork.
-3. **Link a debrid service** (Real-Debrid, AllDebrid, Premiumize, Debrid-Link or TorBox) if your addons return torrents. Harbor has no torrent engine of its own.
+3. **Link a debrid service** (Real-Debrid, AllDebrid, Premiumize, Debrid-Link or TorBox) if your addons return torrents. Pier has no torrent engine of its own.
 
-Tired of typing with the remote? Harbor can take links, keys and text from your phone.
+Tired of typing with the remote? Pier can take links, keys and text from your phone.
 
 ## What's inside
 
@@ -93,29 +93,29 @@ Tired of typing with the remote? Harbor can take links, keys and text from your 
 - **Sports:** live scores, schedules, standings, match pages and esports.
 - **Manga** on the big screen.
 - **Together:** watch in sync with friends.
-- **Casting** to another Harbor, Chromecast, Roku and DLNA.
+- **Casting** to another Pier, Chromecast, Roku and DLNA.
 - **The same on every device:** sign in with GitHub and your profiles, themes, teams and settings follow you. With a passphrase only you know, keys, sign-ins, addons and extensions come along too, encrypted.
 - **Your servers and lists:** Plex, Jellyfin, Emby, Trakt, Simkl, AniList and MyAnimeList.
 - **Language learning:** [Subling](https://github.com/dynnx/Subling)'s dual subtitles and word look-up, off until you turn it on, in the player under **Subtitles > Subling** or in Settings. Sign in with GitHub under **Settings > Subling** and your words and cards sync with Subling on your other devices.
 
 ## Use your iPhone as the remote
 
-1. Install [Harbor for iPhone](https://github.com/dynnx/Harbor-iOS).
-2. Open Harbor on both, on the same Wi-Fi. On the iPhone, open **Settings > TV remote** and choose your TV.
+1. Install [Pier for iPhone](https://github.com/dynnx/pier-ios).
+2. Open Pier on both, on the same Wi-Fi. On the iPhone, open **Settings > TV remote** and choose your TV.
 3. Type the code the TV shows. You only do this once.
 
-The remote moves around Harbor, types in Search and controls what is playing. Turn on **Play on** your TV's name and the Play buttons on the iPhone start movies, shows and channels on the TV. Harbor has to be open on the TV; the remote does not control other apps.
+The remote moves around Pier, types in Search and controls what is playing. Turn on **Play on** your TV's name and the Play buttons on the iPhone start movies, shows and channels on the TV. Pier has to be open on the TV; the remote does not control other apps.
 
 ## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
 | "No Apple TV found" | Same network? Awake? Pair it again in Xcode (option A, steps 2 and 3) |
-| Harbor won't open after a week | The free signature ran out. Install it again |
-| A title has no streams | Add an addon that has it. Harbor comes without any sources |
+| Pier won't open after a week | The free signature ran out. Install it again |
+| A title has no streams | Add an addon that has it. Pier comes without any sources |
 | `install.sh` stops | It says what to fix. The full log is in `build/install.log` |
 
-Still stuck? [Open an issue](https://github.com/dynnx/HarborTV/issues).
+Still stuck? [Open an issue](https://github.com/dynnx/pier-apple-tv/issues).
 
 ## For developers
 
@@ -126,6 +126,6 @@ Open `HarborTV.xcodeproj` in Xcode 27 and choose your team under Signing & Capab
 
 ## Credits and license
 
-[MIT](LICENSE). The design, name and many ideas come from [Harbor](https://github.com/HarborCommunity/Harbor) and its contributors. Playback is [mpv](https://mpv.io) and FFmpeg through [MPVKit](https://github.com/mpvkit/MPVKit) (LGPL). See [THIRD_PARTY.md](THIRD_PARTY.md).
+[MIT](LICENSE). The design and many ideas come from [Harbor](https://github.com/HarborCommunity/Harbor) and its contributors. Playback is [mpv](https://mpv.io) and FFmpeg through [MPVKit](https://github.com/mpvkit/MPVKit) (LGPL). See [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Harbor hosts no media and comes with no content addons. Use it with media you have the right to watch. It is not affiliated with Stremio.
+Pier hosts no media and comes with no content addons. Use it with media you have the right to watch. It is not affiliated with Stremio.

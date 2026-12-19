@@ -219,7 +219,7 @@ enum BrowseTMDB {
 /// Explains that a section needs a TMDB key and offers the way to add one.
 struct BrowseKeyNotice: View {
     var title = "Add a TMDB key for the full catalog"
-    var message = "Harbor is showing Cinemeta's catalog. A free TMDB key unlocks trending rows, mood rails, streaming services, studios and collections."
+    var message = "Pier is showing Cinemeta's catalog. A free TMDB key unlocks trending rows, mood rails, streaming services, studios and collections."
     @Environment(\.theme) private var theme
     @Environment(\.navigate) private var navigate
 

@@ -78,7 +78,7 @@ final class ExtensionInbox {
             if manga.count == 1, manga[0].manifestURI?.nilIfEmpty == nil { manga[0].manifestURI = found.address }
             (address, self.manga, others) = (found.address, manga, found.entries.sorted { $0.problem == nil && $1.problem != nil })
             if isEmpty, await openSite(found.address, text: found.text) { return }
-            if isEmpty { failure = "There is nothing at that link that Harbor can run." }
+            if isEmpty { failure = "There is nothing at that link that Pier can run." }
         } catch { failure = error.localizedDescription }
     }
 }
@@ -120,7 +120,7 @@ struct MangaExtensionsView: View {
             LazyVStack(alignment: .leading, spacing: 44) {
                 RoomTitle(title: "Extensions", subtitle: "Sources for films, anime, manga, novels and video sites, made by other people for other apps. Each runs on its own: it can load web pages, but it can't see your accounts or your home network.")
                 if MangaExtensions.isBlocked {
-                    StatusView(symbol: "lock", title: "Extensions are off in a kid profile", message: "Harbor can't check what they show.")
+                    StatusView(symbol: "lock", title: "Extensions are off in a kid profile", message: "Pier can't check what they show.")
                 } else {
                     if !MangaExtensions.installed.isEmpty || !ForeignAddons.installed.isEmpty || !VideoSites.added.isEmpty { installed }
                     add
@@ -134,7 +134,7 @@ struct MangaExtensionsView: View {
         .task { await MangaExtensions.checkForUpdates(); await ForeignAddons.checkForUpdates(); await VideoSites.checkForUpdates() }
         .fullScreenCover(item: Binding(get: { MangaExtensions.isBlocked ? nil : inbox.site }, set: { inbox.site = $0 })) { VideoSiteOfferView(offer: $0).environment(\.theme, theme) }
         .readingDialog("Look for extensions at this address?", isPresented: Binding(get: { inbox.asking != nil && !MangaExtensions.isBlocked }, set: { if !$0 { inbox.asking = nil } }),
-                       message: "\(inbox.asking ?? "")\n\nExtensions are small programs made by other people, and Harbor hasn't checked these. Only continue if you trust where the link came from. You choose what is added next.",
+                       message: "\(inbox.asking ?? "")\n\nExtensions are small programs made by other people, and Pier hasn't checked these. Only continue if you trust where the link came from. You choose what is added next.",
                        choices: [ReadingChoice(title: "Continue") { [asking = inbox.asking] in
                            guard let asking else { return }
                            search = ""
@@ -190,7 +190,7 @@ struct MangaExtensionsView: View {
 
     private var recommended: some View {
         ReadingGroup(title: "Recommended for manga",
-                     note: "The community extensions that worked best when tried for Harbor. They load chapters from unofficial sites, which can change or go down.") {
+                     note: "The community extensions that worked best when tried for Pier. They load chapters from unofficial sites, which can change or go down.") {
             ForEach(picks.missing) { pick in
                 Button { Task { await picks.add(pick) } } label: {
                     HStack(spacing: 22) {
@@ -215,7 +215,7 @@ struct MangaExtensionsView: View {
                 Button(inbox.isLooking ? "Looking…" : "Continue", action: look)
                     .buttonStyle(HarborButtonStyle(.primary))
                     .disabled(inbox.isLooking || link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Text("One extension or a list of them, made for Harbor (books), Seanime, Nuvio, Sora, Mangayomi, Aidoku, LNReader or Grayjay. Nothing is added until you choose it.")
+                Text("One extension or a list of them, made for Pier (books), Seanime, Nuvio, Sora, Mangayomi, Aidoku, LNReader or Grayjay. Nothing is added until you choose it.")
                     .font(.harborCaption).foregroundStyle(theme.readingQuiet)
             }
             problem(inbox.failure)
@@ -546,7 +546,7 @@ struct MangaRecommendedCard: View {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Add recommended sources?").font(.harborRowTitle).foregroundStyle(theme.ink)
-                    Text("These community extensions had the most complete and fastest chapters of the ones tried for Harbor.")
+                    Text("These community extensions had the most complete and fastest chapters of the ones tried for Pier.")
                         .font(.harborLabel).foregroundStyle(theme.inkMuted)
                 }
                 HStack(alignment: .top, spacing: 40) {

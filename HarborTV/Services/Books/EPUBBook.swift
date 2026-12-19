@@ -14,7 +14,7 @@ struct EPUBBook: Sendable {
     private let zip: ZipArchive
 
     init(file: URL) throws {
-        guard let zip = ZipArchive(url: file) else { throw OwnServerError.plain("This file isn't a book Harbor can open, or it didn't download completely.") }
+        guard let zip = ZipArchive(url: file) else { throw OwnServerError.plain("This file isn't a book Pier can open, or it didn't download completely.") }
         try self.init(zip: zip)
     }
 

@@ -257,7 +257,7 @@ final class RemoteServer {
         let token = RemoteDevices.add(id: current.deviceID, name: current.deviceName, profile: RemoteSync.profileToPair,
                                       key: LinkVaultBox.publicKey(key) == nil ? nil : key)
         pairingStarts = []
-        RemoteOverlay.shared.show(notice: "\(current.deviceName) can now control Harbor")
+        RemoteOverlay.shared.show(notice: "\(current.deviceName) can now control Pier")
         return .json(["token": token, "key": RemoteSync.identityText])
     }
 

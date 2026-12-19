@@ -212,7 +212,7 @@ final class ForeignScript: @unchecked Sendable {
             guard let harbor = bridge.forProperty("harbor"), let plugin = context.evaluateScript("(function (harbor) {\n" + script + "\n})"), context.exception == nil else { return }
             plugin.call(withArguments: [harbor])
             guard context.exception == nil else { return }
-            guard bridge.invokeMethod("registered", withArguments: [])?.toBool() == true else { throw ForeignError(message: "it doesn't offer anything Harbor can use") }
+            guard bridge.invokeMethod("registered", withArguments: [])?.toBool() == true else { throw ForeignError(message: "it doesn't offer anything Pier can use") }
             self.bridge = bridge
         }
     }

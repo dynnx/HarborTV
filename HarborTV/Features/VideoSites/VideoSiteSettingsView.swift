@@ -29,7 +29,7 @@ struct VideoSiteOfferView: View {
                 if offer.runsFetchedCode {
                     Text("It can run code it gets from those addresses. That code stays locked in with the site.").font(.harborLabel).foregroundStyle(theme.inkMuted)
                 }
-                Text("Harbor did not make this and has not checked it. Only go on if you trust the people behind it. Signing in does not work here, so you see what anyone can see without an account.")
+                Text("Pier did not make this and has not checked it. Only go on if you trust the people behind it. Signing in does not work here, so you see what anyone can see without an account.")
                     .font(.harborLabel).foregroundStyle(theme.inkMuted)
                 if let failure { SettingsOutcomeLine(outcome: .failed(failure)) }
                 HStack(spacing: 24) {
@@ -50,7 +50,7 @@ struct VideoSiteOfferView: View {
     private func facts(_ site: ForeignSite) -> some View {
         fact("Made by", site.author?.nilIfEmpty ?? "It does not say")
         fact("Comes from", site.address)
-        fact("Signature", site.isSigned ? "It is signed, and the signature fits." : "It is not signed, so Harbor can't tell if someone changed it.")
+        fact("Signature", site.isSigned ? "It is signed, and the signature fits." : "It is not signed, so Pier can't tell if someone changed it.")
         if !offer.newAddresses.isEmpty { fact("New addresses it may contact", offer.newAddresses.joined(separator: ", ")) }
         fact("Addresses it may contact", site.reaches.isEmpty ? "None" : site.reaches.joined(separator: ", "))
     }
@@ -102,7 +102,7 @@ struct VideoSiteSettingsView: View {
                     }
                     if let about = site.about?.nilIfEmpty { Text(about).font(.harborLabel).foregroundStyle(theme.inkMuted) }
                     if site.usesSignIn || site.usesCaptcha {
-                        Text("Harbor can't sign in to this site, or do its \"are you a person\" checks. Some things on it may not open.").font(.harborLabel).foregroundStyle(theme.inkMuted)
+                        Text("Pier can't sign in to this site, or do its \"are you a person\" checks. Some things on it may not open.").font(.harborLabel).foregroundStyle(theme.inkMuted)
                     }
                     if Studio.on { groups(site) } else { rows(site) }
                 }

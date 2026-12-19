@@ -43,7 +43,7 @@ struct PhoneLinkPanel: View {
     @ViewBuilder private var code: some View {
         if let url = server.url {
             QRCodeView(string: url, size: 300)
-                .accessibilityLabel("QR code that opens Harbor's phone page")
+                .accessibilityLabel("QR code that opens Pier's phone page")
         } else {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(theme.elevated)

@@ -36,7 +36,7 @@ struct BrowseRoomScreen: View {
                     BrowseRailsList(model: model.rails, excluding: model.takenIDs, hiding: model.hiddenRails, onFocus: focus)
                     if model.rails.isEmpty, model.rails.didLoadAnything {
                         StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load the catalog",
-                                   message: "Harbor couldn't reach \(model.hasKey ? "TMDB" : "Cinemeta"). Check the connection and try again.",
+                                   message: "Pier couldn't reach \(model.hasKey ? "TMDB" : "Cinemeta"). Check the connection and try again.",
                                    actionTitle: "Try again") { model.reload() }
                     }
                 }

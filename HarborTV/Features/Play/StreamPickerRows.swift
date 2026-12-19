@@ -477,7 +477,7 @@ struct PlayAutoStage: View {
             detail([target.title, target.detail].filter { !$0.isEmpty }.joined(separator: " · "))
         case .exhausted(let tried):
             headline("We could not find a working stream")
-            detail("Harbor tried \(tried) sources for \(model.item.title) and none of them played. Usually a debrid key has expired or nothing has this title cached.")
+            detail("Pier tried \(tried) sources for \(model.item.title) and none of them played. Usually a debrid key has expired or nothing has this title cached.")
         }
     }
 
@@ -557,7 +557,7 @@ struct PlayAutoCard: View {
             case .exhausted(let tried):
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 64, weight: .light)).foregroundStyle(theme.inkSubtle)
                 Text("We could not find a working stream").font(.harborRowTitle).foregroundStyle(theme.ink)
-                Text("Harbor tried \(tried) sources for \(model.item.title) and none of them played. Usually a debrid key has expired or nothing has this title cached.")
+                Text("Pier tried \(tried) sources for \(model.item.title) and none of them played. Usually a debrid key has expired or nothing has this title cached.")
                     .font(.harborBody).foregroundStyle(theme.inkMuted).multilineTextAlignment(.center)
                 Button("Browse sources") { model.browseManually() }
                     .buttonStyle(HarborButtonStyle(.primary))

@@ -139,7 +139,7 @@ final class LiveRecorder {
             return
         }
         let channel = LivePlaybackCoordinator.channel(for: session.request)
-        LiveChoiceDialog.show(title: "Record \(session.request.title)", message: "Harbor has to stay open. A recording with an end goes on when you leave the channel.",
+        LiveChoiceDialog.show(title: "Record \(session.request.title)", message: "Pier has to stay open. A recording with an end goes on when you leave the channel.",
                               choices: LiveRecordingChoice.all(for: channel, openEnded: true).map { choice in
             (choice.title, { [weak self, weak session] in
                 guard let self, let session else { return }
@@ -222,7 +222,7 @@ final class LiveRecorder {
             InAppBanners.shared.show(InAppBanner(id: "live-recording-handover", symbol: "exclamationmark.triangle.fill", title: "Recording stopped", message: problem))
         } else {
             InAppBanners.shared.show(InAppBanner(id: "live-recording-handover", symbol: "record.circle.fill", title: "Still recording \(programme ?? channel.name)",
-                                                 message: "Until \(LiveFormat.time(rest)), as long as Harbor is open."))
+                                                 message: "Until \(LiveFormat.time(rest)), as long as Pier is open."))
         }
     }
 

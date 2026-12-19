@@ -118,9 +118,9 @@ final class PhoneLinkListener: @unchecked Sendable {
 
     private static func describe(_ error: NWError) -> String {
         if case .posix(let code) = error, code == .EPERM || code == .EACCES {
-            return "Harbor is not allowed to use the local network. Allow it in Settings, Apps, Harbor."
+            return "Pier is not allowed to use the local network. Allow it in Settings, Apps, Pier."
         }
-        if case .dns = error { return "Harbor is not allowed to use the local network. Allow it in Settings, Apps, Harbor." }
+        if case .dns = error { return "Pier is not allowed to use the local network. Allow it in Settings, Apps, Pier." }
         return "The local network is not available right now."
     }
 

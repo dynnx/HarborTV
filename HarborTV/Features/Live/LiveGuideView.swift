@@ -534,7 +534,7 @@ struct LiveProgrammeSheet: View {
                 HStack(spacing: 16) { LiveProgrammeActions(programme: programme, channel: channel) }
                     .buttonStyle(.studio(size: .small))
                     .focusSection()
-                Text("Reminders and recordings need Harbor to be open at the time.").font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
+                Text("Reminders and recordings need Pier to be open at the time.").font(.studio(Studio.metaSize)).foregroundStyle(theme.inkMuted)
             }
         }
     }
@@ -593,7 +593,7 @@ struct LiveProgrammeSheet: View {
                 }
                 .buttonStyle(HarborButtonStyle(.secondary, compact: true))
                 .focusSection()
-                Text("Reminders and recordings need Harbor to be open at the time.").font(.harborCaption).foregroundStyle(theme.inkSubtle)
+                Text("Reminders and recordings need Pier to be open at the time.").font(.harborCaption).foregroundStyle(theme.inkSubtle)
             }
         }
         .padding(70)

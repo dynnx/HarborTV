@@ -21,7 +21,7 @@ struct LiveSetupView: View {
                     }
                     if store.suggestions.isEmpty {
                         Text("Bring your own channels").font(.harborTitle).foregroundStyle(theme.ink)
-                        Text("Live TV plays the playlists you add. Harbor turns them into a channel lineup with a TV guide, favorites, catch-up and Multiview. It does not come with channels of its own.")
+                        Text("Live TV plays the playlists you add. Pier turns them into a channel lineup with a TV guide, favorites, catch-up and Multiview. It does not come with channels of its own.")
                             .font(.harborBody).foregroundStyle(theme.inkMuted).lineSpacing(4)
                     } else {
                         Text("Want free channels?").font(.harborTitle).foregroundStyle(theme.ink)

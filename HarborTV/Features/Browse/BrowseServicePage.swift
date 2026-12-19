@@ -25,7 +25,7 @@ struct ServicePageView: View {
                                       message: "Streaming catalogs come from TMDB's watch-provider data. Add a free TMDB key in Settings to browse \(service.name).")
             }
         } else {
-            StatusView(symbol: "questionmark.square.dashed", title: "Unknown service", message: "Harbor doesn't know a streaming service called \(serviceID).")
+            StatusView(symbol: "questionmark.square.dashed", title: "Unknown service", message: "Pier doesn't know a streaming service called \(serviceID).")
         }
     }
 

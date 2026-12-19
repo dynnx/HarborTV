@@ -10,7 +10,7 @@ struct SettingsDebridSection: View {
     var body: some View {
         let accounts = DebridAccounts.shared
         SettingsStack {
-            Text("Apple TV cannot run a torrent engine. A debrid service downloads torrents on its own servers and hands Harbor a normal video link, so results from torrent addons become playable.")
+            Text("Apple TV cannot run a torrent engine. A debrid service downloads torrents on its own servers and hands Pier a normal video link, so results from torrent addons become playable.")
                 .font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                 .settingsBlock()
 
@@ -80,7 +80,7 @@ struct SettingsDebridSection: View {
     static func spec(for service: DebridService) -> SettingsValueSpec {
         SettingsValueSpec(
             id: "debrid-\(service.rawValue)", title: service.name,
-            blurb: "Type the API key from your \(service.name) account. Harbor checks it and shows when the subscription ends.",
+            blurb: "Type the API key from your \(service.name) account. Pier checks it and shows when the subscription ends.",
             steps: ["Sign in to \(service.name) on a phone or computer.", "Open the page shown here and copy the API key.", "Type it on the left and choose Save and test."],
             link: keyPage(service),
             current: { DebridAccounts.shared.key(for: service) },
@@ -102,7 +102,7 @@ struct SettingsDebridSection: View {
     static var serverSpec: SettingsValueSpec {
         SettingsValueSpec(
             id: "stream-server", title: "Remote streaming server",
-            blurb: "The address of a Stremio streaming server running on a computer at home. Harbor sends torrents to it and plays what it streams back.",
+            blurb: "The address of a Stremio streaming server running on a computer at home. Pier sends torrents to it and plays what it streams back.",
             steps: ["Run Stremio or stremio-service on a computer that stays on.", "Find that computer's address on your network.", "Type it with the port, usually 11470."],
             fieldLabel: "Address", placeholder: "http://192.168.1.10:11470", isSecret: false,
             current: { AppSettings.shared[.streamRemoteServerURL] },

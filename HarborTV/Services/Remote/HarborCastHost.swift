@@ -5,7 +5,7 @@ import Foundation
 enum HarborCastHost {
     static var deviceID: String { RemoteServer.shared.identifier }
     static var deviceName: String { RemoteServer.shared.deviceName }
-    static let blockedText = "Harbor can't search your network. Allow it in Settings, Privacy & Security, Local Network."
+    static let blockedText = "Pier can't search your network. Allow it in Settings, Privacy & Security, Local Network."
 
     static func willUseNetwork() {}
 

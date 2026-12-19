@@ -106,7 +106,7 @@ enum SettingsCatalog {
     private static var builtIn: [SettingsSectionEntry] {
         let settings = AppSettings.shared
         return [
-            entry("harbor", "Harbor account", "person.badge.key.fill", 5,
+            entry("harbor", "Pier account", "person.badge.key.fill", 5,
                   summary: { CloudSync.shared.account?.login ?? "Sign in with GitHub" }) { SettingsHarborAccountSection() },
             entry("account", "Stremio account", "person.crop.circle", 10,
                   summary: { StremioAccount.shared.email ?? "Signed out" }) { SettingsAccountSection() },

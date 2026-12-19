@@ -315,7 +315,7 @@ struct LibraryRoomView: View {
                            message: "Add titles to your watchlist on trakt.tv or from a title's page and they appear here.")
             case .traktHistory:
                 StatusView(symbol: "clock", title: "No plays on Trakt yet",
-                           message: "With scrobbling on, what you watch in Harbor is recorded to Trakt and listed here.",
+                           message: "With scrobbling on, what you watch in Pier is recorded to Trakt and listed here.",
                            actionTitle: "Trakt settings") { navigate(.settings("integrations")) }
             case .traktRecommended:
                 StatusView(symbol: "sparkles", title: "No picks yet",

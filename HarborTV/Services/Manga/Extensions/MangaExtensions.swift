@@ -131,7 +131,7 @@ enum MangaExtensions {
         let manga = found.filter { $0.isManga && $0.language != "go" }
         if manga.isEmpty {
             throw Failure(message: found.isEmpty ? "There are no extensions at that link."
-                          : found.count == 1 ? "\(found[0].name) is a Seanime \(found[0].type.replacingOccurrences(of: "-", with: " ")). Harbor runs manga extensions only."
+                          : found.count == 1 ? "\(found[0].name) is a Seanime \(found[0].type.replacingOccurrences(of: "-", with: " ")). Pier runs manga extensions only."
                           : "That list has \(found.count) extensions, but none of them are for manga.")
         }
         return manga
@@ -174,7 +174,7 @@ enum MangaExtensions {
             m = fresh
             m.manifestURI = uri
         }
-        guard m.isManga else { throw Failure(message: "Harbor runs manga extensions only.") }
+        guard m.isManga else { throw Failure(message: "Pier runs manga extensions only.") }
         guard m.isDevelopment != true else { throw Failure(message: "This is a development copy, which can't be installed.") }
         guard m.id.range(of: "^[A-Za-z][A-Za-z0-9-]{1,38}[A-Za-z0-9]$", options: .regularExpression) != nil else {
             throw Failure(message: "The extension's manifest has an invalid id.")

@@ -66,7 +66,7 @@ struct CollectionsRoomView: View {
                 }
                 if model.didLoad, model.isEmpty, !BrowseTMDB.hasKey {
                     StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load Collections",
-                               message: "Harbor couldn't download the lists. Check the connection and try again.",
+                               message: "Pier couldn't download the lists. Check the connection and try again.",
                                actionTitle: "Try again") { model.startIfNeeded() }
                 }
             }

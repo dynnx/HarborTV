@@ -689,22 +689,17 @@ private struct StudioRail: View {
 
     @ViewBuilder private var brand: some View {
         if classic {
-            HStack(spacing: 4) {
-                Image("HarborMark").resizable().scaledToFit().frame(width: 58, height: 58)
-                // Harbor's wordmark: the o leans a little.
-                HStack(spacing: 0) {
-                    Text("Harb")
-                    Text("o").rotationEffect(.degrees(7), anchor: UnitPoint(x: 0.5, y: 0.65))
-                    Text("r")
-                }
-                .font(.system(size: 62, weight: .medium, design: .serif)).tracking(-1.5).fixedSize()
+            HStack(spacing: 12) {
+                Image(decorative: "HarborMark").resizable().scaledToFit().frame(width: 58, height: 58)
+                Text("Pier")
+                    .font(.system(size: 62, weight: .medium, design: .serif)).tracking(-1.5).fixedSize()
             }
             .padding(.leading, size.leading + 16)
             .frame(height: 84)
         } else {
             HStack(spacing: size.lead) {
-                Image("HarborMark").resizable().scaledToFit().frame(width: 34, height: 34)
-                Text("Harbor").font(.studio(31, .semibold)).fixedSize()
+                Image(decorative: "HarborMark").resizable().scaledToFit().frame(width: 34, height: 34)
+                Text("Pier").font(.studio(31, .semibold)).fixedSize()
             }
             .padding(.leading, size.leading + size.lead - 3)
             .frame(height: 50)
@@ -906,7 +901,7 @@ private struct StudioBar: View {
     var body: some View {
         let groups = MenuSection.groups(rooms)
         HStack(alignment: .top, spacing: 20) {
-            Image("HarborMark").resizable().scaledToFit().frame(width: 44, height: 44)
+            Image(decorative: "HarborMark").resizable().scaledToFit().frame(width: 44, height: 44)
                 .foregroundStyle(theme.ink)
                 .padding(.top, 6)
                 .accessibilityHidden(true)

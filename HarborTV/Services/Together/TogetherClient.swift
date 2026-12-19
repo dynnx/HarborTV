@@ -770,12 +770,12 @@ final class TogetherClient {
             guard (200..<300).contains(status),
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? TogetherJSON,
                   (json["ok"] as? Bool) == true else {
-                return Health(ok: false, version: nil, message: "The address answered (HTTP \(status)) but it is not a Harbor relay.")
+                return Health(ok: false, version: nil, message: "The address answered (HTTP \(status)) but it is not a Watch Together relay.")
             }
             let version = TogetherWire.double(json["version"]).map { Int($0) }
             if let version, version < TogetherWire.requiredRelayVersion {
                 return Health(ok: true, version: version,
-                              message: "Running version \(version). Redeploy it from desktop Harbor to pick up the latest fixes.")
+                              message: "Running version \(version). Redeploy it from Pier on your computer to pick up the latest fixes.")
             }
             return Health(ok: true, version: version, message: version.map { "Connected. Relay version \($0)." } ?? "Connected.")
         } catch {

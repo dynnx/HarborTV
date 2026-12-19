@@ -144,7 +144,7 @@ struct PlayerPicturePanel: View {
     }
 
     private var smartNote: String? {
-        guard session.smartPicture != .off else { return "Harbor looks at the size and kind of each video and sets sharpness, scaling and smoothing for it." }
+        guard session.smartPicture != .off else { return "Pier looks at the size and kind of each video and sets sharpness, scaling and smoothing for it." }
         if let rest = session.smartPictureRest { return rest }
         let level = session.smartPictureLevel
         if level != session.smartPicture { return "Turned down to \(level.label) for this video, because it dropped frames. Choose it again to give it another try." }

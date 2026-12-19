@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds Harbor TV and puts it on your Apple TV, signed with your own Apple account (a free one works).
+# Builds Pier for Apple TV and puts it on your Apple TV, signed with your own Apple account (a free one works).
 #   ./install.sh                 find the Apple TV, build, install, open
 #   ./install.sh --device NAME   choose one when there are several
 #   ./install.sh --build-only    stop after building
@@ -27,7 +27,7 @@ xcodebuild -version >/dev/null 2>&1 || stop "Xcode isn't ready." \
   "1. Install Xcode from the App Store and open it once." \
   "2. If it is installed already, run:  sudo xcode-select -s /Applications/Xcode.app"
 major=$(xcodebuild -version | sed -n '1s/[^0-9]*\([0-9]*\).*/\1/p')
-[ "$major" -ge 27 ] || stop "Harbor needs Xcode 27 or newer (this is $major)." "Update Xcode in the App Store."
+[ "$major" -ge 27 ] || stop "Pier needs Xcode 27 or newer (this is $major)." "Update Xcode in the App Store."
 
 # 2. Whose signature
 if ! grep -q '^DEVELOPMENT_TEAM' Config/Local.xcconfig 2>/dev/null; then
@@ -46,7 +46,7 @@ for k, (free, name) in sorted(seen.items(), key=lambda i: i[1][0]): print(k + "\
     "3. Run ./install.sh again."
   lines=("${(@f)teams}"); pick=1
   if [ ${#lines} -gt 1 ]; then
-    say "Which Apple team should sign Harbor?"
+    say "Which Apple team should sign Pier?"
     for i in {1..${#lines}}; do print -r -- "  $i) ${lines[$i]#*$'\t'}"; done
     read "pick?  Number [1]: "; pick=${pick:-1}
     [[ "$pick" == <1-> && "$pick" -le ${#lines} ]] || stop "That isn't one of the numbers."
@@ -111,8 +111,8 @@ app=build/install/Build/Products/Release-appletvos/Harbor.app
 xcrun devicectl device install app --device $udid $app > build/device.log 2>&1 \
   || { tail -5 build/device.log >&2; stop "Couldn't install." "Is the $KIND awake, unlocked, and is Developer Mode on (Settings > Privacy & Security)?" }
 id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' $app/Info.plist)
-if xcrun devicectl device process launch --device $udid $id > build/device.log 2>&1; then say "Done. Harbor is open on your $KIND."
+if xcrun devicectl device process launch --device $udid $id > build/device.log 2>&1; then say "Done. Pier is open on your $KIND."
 else
-  say "Installed. Open Harbor on your $KIND."
+  say "Installed. Open Pier on your $KIND."
   print "  If it says the developer isn't trusted: Settings > General > Profiles & Device Management, then trust yourself."
 fi

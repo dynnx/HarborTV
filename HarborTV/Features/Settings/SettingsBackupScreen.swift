@@ -25,7 +25,7 @@ struct SettingsBackupScreen: View {
                 if let code = desk.code {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(code).font(.system(size: 44, weight: .semibold, design: .monospaced)).foregroundStyle(theme.ink)
-                        Text("Write this code down before you save. You need it to restore, and Harbor does not keep it.")
+                        Text("Write this code down before you save. You need it to restore, and Pier does not keep it.")
                             .font(.harborCaption).foregroundStyle(theme.inkMuted)
                     }
                     .settingsPanel()
@@ -60,7 +60,7 @@ struct SettingsBackupScreen: View {
         do {
             if let code { try backup.unlock(code) }
             try backup.apply()
-            outcome = .ok("Restored. Rooms that are already open pick up the rest the next time Harbor starts.")
+            outcome = .ok("Restored. Rooms that are already open pick up the rest the next time Pier starts.")
         } catch { outcome = .failed(error.localizedDescription) }
     }
 }

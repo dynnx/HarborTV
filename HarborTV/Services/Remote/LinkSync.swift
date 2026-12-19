@@ -423,7 +423,7 @@ enum LinkSyncError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .refused(_, let message): message ?? "It couldn't be kept in sync."
-        case .unreadable: "It sent something this version of Harbor can't read."
+        case .unreadable: "It sent something this version of Pier can't read."
         }
     }
 }

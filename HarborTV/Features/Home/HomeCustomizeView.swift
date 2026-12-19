@@ -95,7 +95,7 @@ struct HomeCustomizeView: View {
             if HomeLayout.name(spec.id) != nil { Button("Use \"\(spec.title)\"") { HomeLayout.rename(spec.id, to: "") } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Leave it empty for Harbor's own name.")
+            Text("Leave it empty for Pier's own name.")
         }
         .fullScreenCover(item: Binding(get: { Studio.on ? renaming : nil }, set: { renaming = $0 })) { spec in
             renameDialog(spec).presentationBackground(.clear)
@@ -103,7 +103,7 @@ struct HomeCustomizeView: View {
     }
 
     private func renameDialog(_ spec: HomeRowSpec) -> some View {
-        StudioDialog(title: "Rename row", message: "Leave it empty for Harbor's own name.") {
+        StudioDialog(title: "Rename row", message: "Leave it empty for Pier's own name.") {
             TextField(spec.title, text: $newName).padding(.bottom, 12)
             HStack(spacing: 16) {
                 Button("Save") { rename(spec, to: newName) }.buttonStyle(.studio(.primary))
@@ -127,7 +127,7 @@ struct HomeCustomizeView: View {
                   detail: "Only Continue Watching and the catalogs of your installed addons.",
                   isOn: Binding(get: { settings[.homeClassicMode] }, set: { settings[.homeClassicMode] = $0; model.rebuild() }))
         ToggleRow(symbol: "play.circle", title: "Continue watching", isOn: shown(HomeRowID.continueWatching))
-        ToggleRow(symbol: "book", title: "Continue reading", detail: "Manga you have open in Harbor or on AniList.",
+        ToggleRow(symbol: "book", title: "Continue reading", detail: "Manga you have open in Pier or on AniList.",
                   isOn: shown(HomeRowID.continueReading))
         if Studio.on {
             newEpisodesSwitch
@@ -141,8 +141,8 @@ struct HomeCustomizeView: View {
         if !model.isClassic {
             ToggleRow(symbol: "list.number", title: "Top 10", detail: "What everyone is watching today, with numbers.",
                       isOn: shown(HomeRowID.top10))
-            ToggleRow(symbol: "square.on.square", title: "Addon rows that repeat Harbor's",
-                      detail: "Keep addon catalogs named like a row Harbor already builds.",
+            ToggleRow(symbol: "square.on.square", title: "Addon rows that repeat Pier's",
+                      detail: "Keep addon catalogs named like a row Pier already builds.",
                       isOn: Binding(get: { settings[.homeShowAllAddonRows] }, set: { settings[.homeShowAllAddonRows] = $0; model.rebuild() }))
         }
         if !Studio.on { newEpisodesSwitch }

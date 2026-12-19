@@ -18,12 +18,12 @@ actor MangaExtensionProvider: MangaSourceProvider {
 
     private func call<T: Decodable>(_ method: String, _ args: [Any], as: T.Type) async throws -> T {
         if script == nil { script = try await MangaExtensions.script(installed, source: try await MangaExtensions.code(of: installed)) }
-        if script?.isStuck == true { throw MangaScriptError(message: "\(name) stopped responding. Close Harbor and open it again, or remove the extension.") }
+        if script?.isStuck == true { throw MangaScriptError(message: "\(name) stopped responding. Close Pier and open it again, or remove the extension.") }
         guard let running = script else { throw MangaScriptError(message: "\(name) couldn't start.") }
         do {
             let data = try await running.call(method, args)
             do { return try JSONDecoder().decode(T.self, from: data) } catch {
-                throw MangaScriptError(message: "\(name) answered with something Harbor can't read.")
+                throw MangaScriptError(message: "\(name) answered with something Pier can't read.")
             }
         } catch let e as MangaScriptError {
             if e.timedOut, !running.isStuck { script = nil }      // a clean start next time

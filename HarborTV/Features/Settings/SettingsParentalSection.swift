@@ -54,10 +54,10 @@ struct SettingsParentalSection: View {
                                 value: profile.pin.isEmpty ? "No PIN" : "PIN set") { SettingsProfileEditor.route(profile.id) }
 
                 if profile.pin.isEmpty {
-                    SettingsNote("With a PIN you can also lock Harbor each time it comes back, and Settings.")
+                    SettingsNote("With a PIN you can also lock Pier each time it comes back, and Settings.")
                 } else {
-                    guardedToggle(.lockOnReturn, symbol: "lock.rotation", title: "Lock Harbor when it comes back",
-                                  detail: "Opening Harbor always asks for the PIN. This also asks after a visit to the Home Screen, and closes what was playing.")
+                    guardedToggle(.lockOnReturn, symbol: "lock.rotation", title: "Lock Pier when it comes back",
+                                  detail: "Opening Pier always asks for the PIN. This also asks after a visit to the Home Screen, and closes what was playing.")
                     guardedToggle(.lockSettings, symbol: "gearshape.fill", title: "Lock Settings", detail: "Asks for the PIN before Settings opens")
                     SettingsActionRow(symbol: "lock", title: "Lock now") { AppLock.shared.lock() }
                 }

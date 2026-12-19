@@ -127,7 +127,7 @@ final class PhoneLinkServer {
             // The iPhone remote's listener advertises while it runs; a second entry would only confuse the iPhone.
             advertises: !RemoteServer.shared.isRunning,
             responder: { [weak self] request in
-                await self?.respond(to: request, run: run) ?? .text(503, "Harbor is not listening.")
+                await self?.respond(to: request, run: run) ?? .text(503, "Pier is not listening.")
             },
             onEvent: { [weak self] event in
                 Task { @MainActor in self?.handle(event, run: run) }
@@ -230,7 +230,7 @@ final class PhoneLinkServer {
     // MARK: Requests
 
     private func respond(to request: PhoneLinkHTTPRequest, run: Int) async -> PhoneLinkHTTPResponse {
-        guard run == generation, !token.isEmpty else { return .text(503, "Harbor is not listening.") }
+        guard run == generation, !token.isEmpty else { return .text(503, "Pier is not listening.") }
 
         // Nothing is served without the session token, not even a 404: an outsider learns nothing about the routes.
         let offered = request.header("x-harbor-token") ?? request.query["t"] ?? ""
@@ -248,7 +248,7 @@ final class PhoneLinkServer {
             return .json(stateJSON())
         case (.post, "/api/backup"):
             guard authorized(request) else { return Self.needsPairing }
-            guard BackupDesk.shared.isOpen else { return .json(409, PhoneLinkResult.failure("Open Backup in Harbor's settings on your TV first.").json) }
+            guard BackupDesk.shared.isOpen else { return .json(409, PhoneLinkResult.failure("Open Backup in Pier's settings on your TV first.").json) }
             guard let data = try? HarborBackup.current(code: BackupDesk.shared.code).encoded() else {
                 return .json(500, PhoneLinkResult.failure("The backup could not be made.").json)
             }
@@ -269,7 +269,7 @@ final class PhoneLinkServer {
             }
             let result = await perform(request.path, body)
             // The server may have been stopped or reset while a handler was running.
-            guard run == generation else { return .text(503, "Harbor is not listening.") }
+            guard run == generation else { return .text(503, "Pier is not listening.") }
             lastResult = result
             return .json(result.json)
         case (_, "/"), (_, "/api/pair"), (_, "/api/state"), (_, "/api/install"), (_, "/api/manga"), (_, "/api/text"), (_, "/api/key"), (_, "/api/playlist"),
@@ -330,7 +330,7 @@ final class PhoneLinkServer {
 
     /// Holds a backup from the phone until the viewer confirms it on the TV.
     private func restore(_ body: Data) -> PhoneLinkResult {
-        guard BackupDesk.shared.isOpen else { return .failure("Open Backup in Harbor's settings on your TV first.") }
+        guard BackupDesk.shared.isOpen else { return .failure("Open Backup in Pier's settings on your TV first.") }
         do {
             BackupDesk.shared.waiting = try HarborBackup.decode(body)
             return .success("Now confirm it on your TV.")

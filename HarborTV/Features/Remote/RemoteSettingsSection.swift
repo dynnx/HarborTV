@@ -9,7 +9,7 @@ struct RemoteSettingsSection: View {
         let devices = settings[.remoteDevices].sorted { $0.lastSeen > $1.lastSeen }
         SettingsStack(spacing: 14) {
             ToggleRow(symbol: "iphone.gen3.radiowaves.left.and.right", title: "Control from iPhone",
-                      detail: "Harbor on a paired iPhone can see what is playing here and control it. Both must be on the same network.",
+                      detail: "Pier on a paired iPhone can see what is playing here and control it. Both must be on the same network.",
                       isOn: Binding(get: { settings[.remoteEnabled] }, set: { settings[.remoteEnabled] = $0; server.refresh() }))
             if settings[.remoteEnabled] {
                 SettingsInfoRow(symbol: "dot.radiowaves.left.and.right", title: "Shown on iPhone as", detail: status, value: server.deviceName)
@@ -17,7 +17,7 @@ struct RemoteSettingsSection: View {
             if devices.isEmpty {
                 SettingsHeading("Paired iPhones")
                 SettingsInfoRow(symbol: "iphone.slash", title: "None yet",
-                                detail: "In Harbor on the iPhone, choose this Apple TV and type the code that appears here.")
+                                detail: "In Pier on the iPhone, choose this Apple TV and type the code that appears here.")
             }
             ForEach(devices) { device in
                 SettingsHeading(device.name)

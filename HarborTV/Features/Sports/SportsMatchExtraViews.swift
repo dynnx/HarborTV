@@ -147,7 +147,7 @@ struct SportsFactsSection: View {
                       [("Line", odds.line), ("Total", odds.total), (game.home.shortName, odds.homeMoney), ("Draw", odds.drawMoney), (game.away.shortName, odds.awayMoney)].filter { !$0.1.isEmpty })
             }
             ForEach(markets) { market in
-                panel("Prediction market", "\(market.question) What people on Polymarket expect. Not a forecast by Harbor, and for information only.",
+                panel("Prediction market", "\(market.question) What people on Polymarket expect. Not a forecast by Pier, and for information only.",
                       market.outcomes.map { ($0.name, "\(Int(($0.chance * 100).rounded()))%") })
             }
         }

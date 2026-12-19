@@ -375,7 +375,7 @@ final class LiveRecordingScheduler {
     }
 
     private static var busy: String {
-        maxJobs == 1 ? "Another recording is already running." : "\(maxJobs) recordings are already running, the most Harbor makes at once."
+        maxJobs == 1 ? "Another recording is already running." : "\(maxJobs) recordings are already running, the most Pier makes at once."
     }
 
     // MARK: Time passing
@@ -400,7 +400,7 @@ final class LiveRecordingScheduler {
         }
         guard plan.finish.timeIntervalSince(now) > 15 else {
             drop()
-            say("Not recorded: \(plan.show.title)", "Harbor was closed or the Apple TV was asleep.", symbol: "record.circle", id: plan.id)
+            say("Not recorded: \(plan.show.title)", "Pier was closed or the Apple TV was asleep.", symbol: "record.circle", id: plan.id)
             return
         }
         // The viewer is watching it: record that stream rather than opening a second one.

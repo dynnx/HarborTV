@@ -95,9 +95,9 @@ private struct GitHubRelease: Decodable {
 
 enum UpdateFeed {
     #if os(tvOS)
-    static let repo = "HarborTV", assetName = "HarborTV.ipa"
+    static let repo = "pier-apple-tv", assetName = "Pier-AppleTV.ipa", oldAssetName = "HarborTV.ipa"
     #else
-    static let repo = "Harbor-iOS", assetName = "Harbor-iOS.ipa"
+    static let repo = "pier-ios", assetName = "Pier-iOS.ipa", oldAssetName = "Harbor-iOS.ipa"
     #endif
     static var releasesURL: URL {
         #if DEBUG
@@ -114,7 +114,8 @@ enum UpdateFeed {
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode([GitHubRelease].self, from: data).compactMap { release in
             guard !release.draft, HarborVersion(tag: release.tag_name) != nil else { return nil }
-            let asset = release.assets.first { $0.name == assetName }
+            // Releases up to 1.3.2 carry the file under the app's earlier name.
+            let asset = release.assets.first { $0.name == assetName } ?? release.assets.first { $0.name == oldAssetName }
             return UpdateRelease(tag: release.tag_name, title: release.name?.blankAsNil ?? release.tag_name,
                                  notes: release.body?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                                  page: release.html_url, asset: asset?.browser_download_url, assetSize: asset?.size,

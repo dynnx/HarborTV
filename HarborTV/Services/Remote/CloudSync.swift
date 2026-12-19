@@ -48,8 +48,8 @@ enum CloudError: LocalizedError, Equatable {
         case .gone: "The sync file on GitHub is gone."
         case .denied: "GitHub didn't get your permission. Try again."
         case .expired: "That code has run out. Try again."
-        case .wait(let until): "GitHub asks Harbor to wait until \(until.formatted(date: .omitted, time: .shortened))."
-        case .refused(let status): "GitHub answered with an error (\(status)). Harbor tries again later."
+        case .wait(let until): "GitHub asks Pier to wait until \(until.formatted(date: .omitted, time: .shortened))."
+        case .refused(let status): "GitHub answered with an error (\(status)). Pier tries again later."
         }
     }
 }

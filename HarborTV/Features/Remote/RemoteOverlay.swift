@@ -78,7 +78,7 @@ private struct RemoteOverlayView: View {
                     Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 36)).foregroundStyle(theme.ink)
                         .frame(width: 96, height: 96).background(theme.raised, in: Circle()).padding(.bottom, 10)
                     Text("Pair \(pairing.device)").font(.studioTitle(40)).foregroundStyle(theme.ink).lineLimit(1)
-                    Text("Enter this code in Harbor on that device").font(.studio(Studio.bodySize)).foregroundStyle(theme.inkMuted)
+                    Text("Enter this code in Pier on that device").font(.studio(Studio.bodySize)).foregroundStyle(theme.inkMuted)
                     HStack(spacing: 18) {
                         ForEach(Array(pairing.code.enumerated()), id: \.offset) { _, digit in
                             Text(String(digit)).font(.studio(80, .semibold)).monospacedDigit()
@@ -98,7 +98,7 @@ private struct RemoteOverlayView: View {
                 VStack(spacing: 22) {
                     Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 54)).foregroundStyle(theme.accent)
                     Text("Pair \(pairing.device)").font(.harborTitle).foregroundStyle(theme.ink).lineLimit(1)
-                    Text("Enter this code in Harbor on that device").font(.harborBody).foregroundStyle(theme.inkMuted)
+                    Text("Enter this code in Pier on that device").font(.harborBody).foregroundStyle(theme.inkMuted)
                     HStack(spacing: 22) {
                         ForEach(Array(pairing.code.enumerated()), id: \.offset) { _, digit in
                             Text(String(digit)).font(.system(size: 92, weight: .bold, design: .rounded)).monospacedDigit()

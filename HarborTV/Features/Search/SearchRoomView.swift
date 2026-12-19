@@ -53,7 +53,7 @@ struct SearchIdleView: View {
         }
         if !model.genreShortcuts.isEmpty { genres }
         if model.trendingLoaded, model.trending.isEmpty, model.recent.isEmpty {
-            StatusView(symbol: "magnifyingglass", title: "Search Harbor",
+            StatusView(symbol: "magnifyingglass", title: "Search Pier",
                        message: "Start typing to search movies, shows and everything your addons carry.")
         }
         if !model.hasTMDB, !model.kidMode { keyHint }

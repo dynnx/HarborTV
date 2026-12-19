@@ -21,7 +21,7 @@ struct StreamHiddenView: View {
                         Button("Dismiss") { model.dismissFailure() }.buttonStyle(HarborButtonStyle(.ghost, compact: true))
                     }
                 }
-                section("Fake or mismatched", note: "Harbor checks names, sizes and dates. It can be wrong now and then.",
+                section("Fake or mismatched", note: "Pier checks names, sizes and dates. It can be wrong now and then.",
                         model.collection.hiddenAsFake)
                 section("Hidden by your settings", note: "You can change these in Settings, Streams.", model.collection.hiddenBySettings)
                 if model.collection.hiddenAsFake.isEmpty && model.collection.hiddenBySettings.isEmpty {

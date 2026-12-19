@@ -27,7 +27,7 @@ struct DiscoverRoomView: View {
                     BrowseRailsFooter(model: model.rails, showsExtraSkeleton: rails.isEmpty)
                     if model.rails.isEmpty, model.rails.didLoadAnything {
                         StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load Discover",
-                                   message: "Harbor couldn't reach \(model.hasKey ? "TMDB" : "Cinemeta"). Check the connection and try again.",
+                                   message: "Pier couldn't reach \(model.hasKey ? "TMDB" : "Cinemeta"). Check the connection and try again.",
                                    actionTitle: "Try again") { model.reload() }
                     }
                 }

@@ -25,7 +25,7 @@ struct OnboardingWelcomeStep: View {
             .padding(.bottom, 8)
             OnboardingFooter(primaryTitle: "Get started", primary: next, skipAll: skipAll)
         } aside: {
-            Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
+            Image(decorative: "HarborMark").renderingMode(.template).resizable().scaledToFit()
                 .foregroundStyle(Studio.on ? theme.ink : theme.accent.opacity(0.9))
                 .frame(maxWidth: Studio.on ? 260 : 420, maxHeight: Studio.on ? 260 : 420)
                 .frame(maxWidth: .infinity, maxHeight: 560)
@@ -52,7 +52,7 @@ struct OnboardingStremioStep: View {
         } aside: {
             VStack(alignment: .leading, spacing: 26) {
                 SettingsStremioBenefits()
-                SettingsNote("No account? Harbor works without one. You can add addons from the Addons room and sign in later from Settings.")
+                SettingsNote("No account? Pier works without one. You can add addons from the Addons room and sign in later from Settings.")
             }
             .padding(34)
             .background(theme.addonPanelFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -94,7 +94,7 @@ struct OnboardingTMDBStep: View {
                             Text(step).font(.harborCaption).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    SettingsNote("Without a key Harbor still works, using Cinemeta's catalogs.")
+                    SettingsNote("Without a key Pier still works, using Cinemeta's catalogs.")
                 }
             }
             .padding(30)
@@ -219,7 +219,7 @@ struct OnboardingDoneStep: View {
         let debrid = DebridAccounts.shared.configured.map(\.name)
         return [
             (StremioAccount.shared.isSignedIn, "Stremio", StremioAccount.shared.email ?? "Not signed in. Add addons from the Addons room, or sign in from Settings."),
-            (settings[.tmdbKey].nilIfEmpty != nil, "TMDB", settings[.tmdbKey].nilIfEmpty != nil ? "Connected" : "No key. Harbor uses Cinemeta's catalogs."),
+            (settings[.tmdbKey].nilIfEmpty != nil, "TMDB", settings[.tmdbKey].nilIfEmpty != nil ? "Connected" : "No key. Pier uses Cinemeta's catalogs."),
             (!debrid.isEmpty, "Debrid", debrid.isEmpty ? "None. Torrent-only results will not play." : debrid.joined(separator: ", ")),
             (true, "Theme", HarborTheme.named(settings[.themeID]).name),
         ]
@@ -242,7 +242,7 @@ struct OnboardingDoneStep: View {
                 .focused($focus, equals: .primary)
                 .padding(.top, 26)
         } aside: {
-            Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
+            Image(decorative: "HarborMark").renderingMode(.template).resizable().scaledToFit()
                 .foregroundStyle(Studio.on ? theme.ink : theme.accent.opacity(0.9))
                 .frame(maxWidth: Studio.on ? 260 : 360, maxHeight: Studio.on ? 260 : 360)
                 .frame(maxWidth: .infinity, maxHeight: 520)

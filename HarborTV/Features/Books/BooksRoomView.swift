@@ -135,7 +135,7 @@ struct BookFolderView: View {
         case .failed(let message): StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load", message: message, actionTitle: "Try again") { attempt += 1 }
         case .ready:
             if page.folders.isEmpty, page.books.isEmpty {
-                StatusView(symbol: "books.vertical", title: page.unreadable > 0 ? "Nothing Harbor can open" : "This folder is empty",
+                StatusView(symbol: "books.vertical", title: page.unreadable > 0 ? "Nothing Pier can open" : "This folder is empty",
                            message: page.unreadable > 0 ? "It only holds files in other formats, like PDF." : nil)
             }
             if !page.folders.isEmpty {
@@ -154,7 +154,7 @@ struct BookFolderView: View {
             if !page.books.isEmpty { books(page.books) }
             if isPaging { ProgressView().frame(maxWidth: .infinity).padding(30) }
             if page.unreadable > 0, !page.books.isEmpty {
-                Text("\(page.unreadable) more in formats Harbor can't open, like PDF.").font(.harborCaption).foregroundStyle(theme.readingQuiet).padding(.horizontal, Metrics.gutter)
+                Text("\(page.unreadable) more in formats Pier can't open, like PDF.").font(.harborCaption).foregroundStyle(theme.readingQuiet).padding(.horizontal, Metrics.gutter)
             }
         }
     }

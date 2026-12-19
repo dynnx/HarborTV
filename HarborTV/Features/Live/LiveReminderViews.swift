@@ -88,7 +88,7 @@ struct LiveRemindersView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
-                RoomTitle(title: "Reminders", subtitle: "They appear over the picture while Harbor is open.")
+                RoomTitle(title: "Reminders", subtitle: "They appear over the picture while Pier is open.")
                 VStack(alignment: .leading, spacing: Studio.on ? 48 : 34) {
                     if reminders.reminders.isEmpty, reminders.rules.isEmpty {
                         StatusView(symbol: "bell", title: "No reminders", message: "Pick a programme in the guide and choose Remind me.",

@@ -729,7 +729,7 @@ final class SublingPlayback {
         let request = session.request, key = request.episode?.id ?? request.item?.id ?? request.title
         // Subling knows a video by its address. This one never opens anything; it only keeps episodes apart.
         let page = "https://harbor.invalid/watch/\(key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "video")"
-        let bookmark: [String: Any] = ["url": page, "title": videoTitle, "site": "Harbor", "time": start, "text": card.sentence, "translation": translation ?? "", "lang": card.lang]
+        let bookmark: [String: Any] = ["url": page, "title": videoTitle, "site": "Pier", "time": start, "text": card.sentence, "translation": translation ?? "", "lang": card.lang]
         Task { [engine] in
             struct Kept: Decodable { var id: String }
             do { let _: Kept = try await engine.call("bookmarks.add", ["bookmark": bookmark]); card.marking = .saved } catch { card.marking = .failed(error.localizedDescription) }
@@ -759,7 +759,7 @@ final class SublingPlayback {
         var note: [String: Any] = [
             "word": card.word.text, "lang": card.lang, "sentence": card.sentence, "sentenceTranslation": translation ?? "",
             "wordTranslation": card.meaning?.translation ?? "", "reading": card.meaning?.reading ?? "", "definition": definition,
-            "title": [request.title, request.subtitle].compactMap { $0 }.joined(separator: " · "), "site": "Harbor",
+            "title": [request.title, request.subtitle].compactMap { $0 }.joined(separator: " · "), "site": "Pier",
             "key": request.episode?.id ?? request.item?.id ?? request.title,
         ]
         if let start = line.start { note["time"] = start }

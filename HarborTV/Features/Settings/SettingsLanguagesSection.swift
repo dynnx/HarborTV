@@ -46,7 +46,7 @@ struct SettingsLanguagesSection: View {
                     id: "subtitle-languages", title: "Subtitle languages", subtitle: "First match wins. Most people need only one.",
                     options: SettingsLocaleData.languages, selection: settings.binding(.subtitleLanguages), minimum: 1)
             }
-            SettingsNote("Harbor's own menus are in English on Apple TV.")
+            SettingsNote("Pier's own menus are in English on Apple TV.")
         }
     }
 

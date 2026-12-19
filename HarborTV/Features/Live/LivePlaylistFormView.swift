@@ -106,7 +106,7 @@ struct LivePlaylistFormView: View {
                 Button("Cancel") { dismiss() }.buttonStyle(HarborButtonStyle(.ghost))
             }
             .focusSection()
-            Text("Harbor does not provide channels. Addresses and sign-in details stay on this Apple TV.")
+            Text("Pier does not provide channels. Addresses and sign-in details stay on this Apple TV.")
                 .font(.harborCaption).foregroundStyle(Studio.on ? theme.inkMuted : theme.inkSubtle)
         }
     }

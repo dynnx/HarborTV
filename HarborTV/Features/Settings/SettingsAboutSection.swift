@@ -28,7 +28,7 @@ struct SettingsAboutSection: View {
         ("FFmpeg", "FFmpeg, copyright the FFmpeg developers, is used under the GNU Lesser General Public License version 2.1 or later. FFmpeg is a trademark of Fabrice Bellard."),
         ("Your rights under the LGPL", "These libraries are linked as separate frameworks. Their source code is available from their projects (github.com/mpvkit/MPVKit, mpv.io, ffmpeg.org), and you may replace them with your own builds."),
         ("Data and artwork", "Metadata and images come from the services you connect: TMDB, Cinemeta, Fanart.tv, OMDb, MDBList, Trakt, Simkl, Kitsu, AniList and the addons you install. This product uses the TMDB API but is not endorsed or certified by TMDB."),
-        ("Addons", "Harbor shows what the addons you install provide. It hosts no content and is not affiliated with Stremio or any addon author."),
+        ("Addons", "Pier shows what the addons you install provide. It hosts no content and is not affiliated with Stremio or any addon author."),
     ]
 
     var body: some View {
@@ -36,14 +36,14 @@ struct SettingsAboutSection: View {
             HStack(alignment: .center, spacing: 50) {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 20) {
-                        Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
+                        Image(decorative: "HarborMark").renderingMode(.template).resizable().scaledToFit()
                             .frame(width: Studio.on ? 72 : 84, height: Studio.on ? 72 : 84).foregroundStyle(Studio.on ? theme.ink : theme.accent)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Harbor for Apple TV").font(.harborRowTitle).foregroundStyle(theme.ink)
+                            Text("Pier for Apple TV").font(.harborRowTitle).foregroundStyle(theme.ink)
                             Text("Version \(SettingsAppInfo.version) (\(SettingsAppInfo.build))").font(.harborLabel).foregroundStyle(theme.inkMuted)
                         }
                     }
-                    Text("A native Apple TV edition of Harbor, the open-source media client for the Stremio addon ecosystem. Harbor is made by the Harbor community and released under the MIT license.")
+                    Text("Pier is based on Harbor by HarborCommunity (MIT license). It is not the official Harbor.")
                         .font(Studio.on ? .studio(Studio.labelSize) : .harborBody).foregroundStyle(theme.inkMuted).fixedSize(horizontal: false, vertical: true)
                     Text("github.com/HarborCommunity/Harbor").font(.harborLabel).foregroundStyle(theme.ink)
                 }
@@ -58,7 +58,7 @@ struct SettingsAboutSection: View {
             .settingsBlock()
 
             SettingsHeading("License")
-            SettingsLinkRow(symbol: "doc.text", title: "MIT license", detail: "The license Harbor is released under") {
+            SettingsLinkRow(symbol: "doc.text", title: "MIT license", detail: "The license Pier and Harbor are released under") {
                 Route(id: "settings-license") { SettingsLongTextScreen(title: "MIT license", paragraphs: [("", Self.mit)]) }
             }
             SettingsLinkRow(symbol: "shippingbox", title: "Third-party notices", detail: "MPVKit, libmpv, FFmpeg and data sources") {

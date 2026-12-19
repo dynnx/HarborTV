@@ -179,7 +179,7 @@ private struct OutsideListChips: View {
 struct SettingsLetterboxdRow: View {
     var body: some View {
         let spec = SettingsValueSpec(
-            id: "letterboxd", title: "Letterboxd", blurb: "Type your Letterboxd name to see your watchlist and liked films in My Library. Harbor reads your public lists through Stremboxd and never asks for your password.",
+            id: "letterboxd", title: "Letterboxd", blurb: "Type your Letterboxd name to see your watchlist and liked films in My Library. Pier reads your public lists through Stremboxd and never asks for your password.",
             fieldLabel: "Letterboxd name", placeholder: "name", isSecret: false,
             current: { AppSettings.shared[.letterboxdName] },
             save: { AppSettings.shared[.letterboxdName] = Letterboxd.cleaned($0) },

@@ -114,7 +114,7 @@ struct ForeignSites: Sendable {
         }
         guard let config = found["config"], let scriptUrl = config["scriptUrl"]?.text else { throw ForeignError(message: Self.notOne) }
         let missing = (found["missingPackages"]?.array ?? []).compactMap(\.text)
-        guard missing.isEmpty else { throw ForeignError(message: "This site needs something Harbor does not have: \(missing.joined(separator: ", ")).") }
+        guard missing.isEmpty else { throw ForeignError(message: "This site needs something Pier does not have: \(missing.joined(separator: ", ")).") }
         let answer = try await download(scriptUrl)
         let isSigned = try await checkSignature(of: answer.body, config)
         let file = ForeignSite.File(config: config, script: ForeignWeb.text(answer.body, type: nil))
@@ -172,7 +172,7 @@ struct ForeignSites: Sendable {
         guard mark["state"]?.text == "check", let key = mark["publicKey"]?.text.flatMap({ Data(base64Encoded: $0) }), let signature = mark["signature"]?.text.flatMap({ Data(base64Encoded: $0) }),
               let made = SecKeyCreateWithData(key as CFData, [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPublic] as CFDictionary, nil),
               [script, bare].contains(where: { SecKeyVerifySignature(made, .rsaSignatureMessagePKCS1v15SHA512, $0 as CFData, signature as CFData, nil) }) else {
-            throw ForeignError(message: "The site's code does not match its signature. Someone may have changed it, so Harbor did not add it.")
+            throw ForeignError(message: "The site's code does not match its signature. Someone may have changed it, so Pier did not add it.")
         }
         return true
     }
@@ -327,9 +327,9 @@ struct ForeignSiteVideo: Sendable {
         choices = Self.choices(streams, sounds)
         if choices.isEmpty {
             let all = streams + sounds
-            problem = all.contains(where: \.needsBrowser) ? "This site only plays in a real web browser, so Harbor can't play it."
-                : all.contains { $0.kind == .protected } ? "This video is copy protected, so Harbor can't play it."
-                : all.isEmpty ? "The site gave no video to play here." : "This video comes in a form Harbor's player can't open yet."
+            problem = all.contains(where: \.needsBrowser) ? "This site only plays in a real web browser, so Pier can't play it."
+                : all.contains { $0.kind == .protected } ? "This video is copy protected, so Pier can't play it."
+                : all.isEmpty ? "The site gave no video to play here." : "This video comes in a form Pier's player can't open yet."
         }
     }
 
@@ -366,7 +366,7 @@ final class ForeignSiteRunner: Sendable {
     private func ask(_ method: String, _ question: [String: ForeignJSON] = [:]) async throws -> ForeignJSON {
         let answer: ForeignJSON
         do { answer = try await plugin.ask(method, limit: plugin.patience) { _ in [.object(question)] } } catch let e as ForeignError where e.timedOut {
-            throw ForeignError(message: "The site took too long, so Harbor stopped it.", timedOut: true)
+            throw ForeignError(message: "The site took too long, so Pier stopped it.", timedOut: true)
         }
         if let state = answer["state"]?.text { keep(state) }
         if answer["ok"]?.isTrue == true { return answer["value"] ?? .null }
@@ -377,15 +377,15 @@ final class ForeignSiteRunner: Sendable {
     private static func problem(_ error: ForeignJSON?) -> ForeignError {
         let type = error?["type"]?.text ?? "", said = error?["message"]?.text ?? ""
         switch type {
-        case "ScriptLoginRequiredException", "LoginRequiredException": return ForeignError(message: "The site wants you to sign in for this. Harbor can't sign in to video sites.")
-        case "CaptchaRequiredException", "ScriptCaptchaRequiredException": return ForeignError(message: "The site wants to check that you are a person. Harbor can't do that check.")
+        case "ScriptLoginRequiredException", "LoginRequiredException": return ForeignError(message: "The site wants you to sign in for this. Pier can't sign in to video sites.")
+        case "CaptchaRequiredException", "ScriptCaptchaRequiredException": return ForeignError(message: "The site wants to check that you are a person. Pier can't do that check.")
         case "AgeException", "ScriptAgeException": return ForeignError(message: "The site has an age limit on this and wants you to sign in.")
         case "UnavailableException", "ScriptUnavailableException": return ForeignError(message: "The site says this is not available.")
         case "NotSupported": return ForeignError(message: "This site can't do that.")
         case "Expired": return ForeignError(message: "This list has been open for a while. Load it again to go on.")
         default:
-            if said.contains("not-allowed") { return ForeignError(message: "The site's code tried to reach an address it did not list, so Harbor stopped it.") }
-            return ForeignError(message: "Harbor could not read the site. It may have changed, or it may not answer right now.")
+            if said.contains("not-allowed") { return ForeignError(message: "The site's code tried to reach an address it did not list, so Pier stopped it.") }
+            return ForeignError(message: "Pier could not read the site. It may have changed, or it may not answer right now.")
         }
     }
 
@@ -399,7 +399,7 @@ final class ForeignSiteRunner: Sendable {
     func related(_ url: String) async throws -> ForeignSitePage { ForeignSitePage(try await ask("related", ["url": .string(url)])) }
     func next(_ pager: String) async throws -> ForeignSitePage { ForeignSitePage(try await ask("next", ["pager": .string(pager)])) }
     func video(_ url: String) async throws -> ForeignSiteVideo {
-        guard let video = ForeignSiteVideo(try await ask("details", ["url": .string(url)])) else { throw ForeignError(message: "Harbor could not read the site. It may have changed, or it may not answer right now.") }
+        guard let video = ForeignSiteVideo(try await ask("details", ["url": .string(url)])) else { throw ForeignError(message: "Pier could not read the site. It may have changed, or it may not answer right now.") }
         return video
     }
     /// The text of a subtitle the site doesn't have an address for.

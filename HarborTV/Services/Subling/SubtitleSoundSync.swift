@@ -195,7 +195,7 @@ final class SubtitleSoundSync {
         let name = Locale(identifier: "en").localizedString(forIdentifier: language) ?? language
         return await withCheckedContinuation { go in
             let alert = UIAlertController(title: "Download speech files for \(name)?",
-                message: "Harbor matches the subtitles by listening to the film on this device. Apple's speech files for this language are downloaded once. The sound stays here.",
+                message: "Pier matches the subtitles by listening to the film on this device. Apple's speech files for this language are downloaded once. The sound stays here.",
                 preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Not now", style: .cancel) { _ in go.resume(returning: false) })
             alert.addAction(UIAlertAction(title: "Download", style: .default) { _ in go.resume(returning: true) })

@@ -52,7 +52,7 @@ struct LiveSettingsSection: View {
                 .disabled(guide.matches.isEmpty)
             }
             block("Reminders") {
-                PickerRow(symbol: "bell", title: "Remind me", detail: "A message appears over the picture while Harbor is open, and again when the programme starts.",
+                PickerRow(symbol: "bell", title: "Remind me", detail: "A message appears over the picture while Pier is open, and again when the programme starts.",
                           options: [0, 2, 5, 10, 15], selection: settings.binding(.liveReminderLead)) { $0 == 0 ? "Only when it starts" : "\($0) minutes before" }
                 link("bell.badge", "Your reminders", value: reminders.reminders.isEmpty && reminders.rules.isEmpty ? "None" : "\(reminders.reminders.count)", .liveReminders)
             }
@@ -108,7 +108,7 @@ struct LiveSettingsSection: View {
             Button("Forget", role: .destructive) { guide.clearMatches() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Harbor goes back to matching those channels by itself.")
+            Text("Pier goes back to matching those channels by itself.")
         }
         .alert("Clear Live TV watch history?", isPresented: $confirmingHistory) {
             Button("Clear", role: .destructive) { store.clearHistory() }
@@ -155,7 +155,7 @@ struct LiveSettingsSection: View {
 
     private var recordings: some View {
         block("Recording") {
-            link("record.circle", "Recordings", detail: "Harbor has to be open to record. tvOS may delete recordings when storage runs low.",
+            link("record.circle", "Recordings", detail: "Pier has to be open to record. tvOS may delete recordings when storage runs low.",
                  value: recorder.recordings.isEmpty ? "None" : LiveRecordingsView.size(recorder.totalBytes), .liveRecordings)
             PickerRow(symbol: "arrow.left.to.line", title: "Start early", detail: "For planned recordings.", options: [0, 1, 2, 5, 10],
                       selection: settings.binding(.liveRecordingPadBefore), label: { Self.minutes($0) })

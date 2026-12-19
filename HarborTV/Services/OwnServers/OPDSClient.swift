@@ -155,7 +155,7 @@ actor OPDSClient: MangaSourceProvider, BookCatalog, OwnServerFiles {
     }
 
     func download(_ book: BookItem, to file: URL) async throws {
-        guard book.file != "elsewhere" else { throw OwnServerError.plain("This book is kept on another site. Harbor only opens what is on the server you added.") }
+        guard book.file != "elsewhere" else { throw OwnServerError.plain("This book is kept on another site. Pier only opens what is on the server you added.") }
         guard let url = unseal(book.file) else { throw OwnServerError.missing }
         try await http.download(url, headers: headers.merging(["Accept": "*/*"]) { $1 }, to: file)
     }
@@ -274,8 +274,8 @@ actor OPDSClient: MangaSourceProvider, BookCatalog, OwnServerFiles {
             guard !links.isEmpty else { throw OwnServerError.odd }
             return links.compactMap { URL(string: OwnServerImage.url(serverId, $0)).map { MangaPageRef(url: $0) } }
         }
-        guard let cbz = comic.cbz else { throw OwnServerError.plain("This comic is in a format Harbor can't open. CBZ files work; CBR and PDF don't.") }
-        guard let url = follow(cbz.href, from: page) else { throw OwnServerError.plain("This comic is kept on another site. Harbor only opens what is on the server you added.") }
+        guard let cbz = comic.cbz else { throw OwnServerError.plain("This comic is in a format Pier can't open. CBZ files work; CBR and PDF don't.") }
+        guard let url = follow(cbz.href, from: page) else { throw OwnServerError.plain("This comic is kept on another site. Pier only opens what is on the server you added.") }
         return try await ComicFiles.shared.pages(id: serverId + wanted) { [http, headers] file in
             try await http.download(url, headers: headers.merging(["Accept": "*/*"]) { $1 }, to: file)
         }
@@ -315,7 +315,7 @@ actor ComicFiles {
     }
 
     static func unpack(_ file: URL, to folder: URL) throws -> [MangaPageRef] {
-        guard let zip = ZipArchive(url: file) else { throw OwnServerError.plain("This comic isn't a CBZ file Harbor can open.") }
+        guard let zip = ZipArchive(url: file) else { throw OwnServerError.plain("This comic isn't a CBZ file Pier can open.") }
         let images = zip.entries.filter { e in
             let name = e.name.lowercased()
             return ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "heic"].contains((name as NSString).pathExtension) && !name.hasPrefix("__macosx") && !name.contains("/._") && !name.hasPrefix("._")

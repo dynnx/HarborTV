@@ -16,7 +16,7 @@ enum OnboardingStep: Int, CaseIterable {
 
     var headline: String {
         switch self {
-        case .welcome: return "Welcome to Harbor"
+        case .welcome: return "Welcome to Pier"
         case .stremio: return "Bring in your library"
         case .tmdb: return "Connect TMDB"
         case .debrid: return "Add a debrid service"
@@ -31,7 +31,7 @@ enum OnboardingStep: Int, CaseIterable {
         case .stremio: return "Sign in with your Stremio account for your Continue Watching, your watchlist and your addons."
         case .tmdb: return "Free, two minutes. Unlocks Trending, In Theaters, Top Rated and every service rail."
         case .debrid: return "Apple TV cannot run torrents itself. A debrid key turns torrent results into streams it can play."
-        case .theme: return "Harbor repaints as you choose. You can change it any time in Settings."
+        case .theme: return "Pier repaints as you choose. You can change it any time in Settings."
         case .done: return "Saved on this Apple TV. Everything here can be changed in Settings."
         }
     }
@@ -49,9 +49,9 @@ struct OnboardingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 18) {
-                Image("HarborMark").renderingMode(.template).resizable().scaledToFit()
+                Image(decorative: "HarborMark").renderingMode(.template).resizable().scaledToFit()
                     .frame(width: 46, height: 46).foregroundStyle(theme.addonGoodInk)
-                Text("Harbor").font(.harborRowTitle).foregroundStyle(theme.ink)
+                Text("Pier").font(.harborRowTitle).foregroundStyle(theme.ink)
                 Spacer()
                 HStack(spacing: 10) {
                     ForEach(OnboardingStep.allCases, id: \.self) { item in

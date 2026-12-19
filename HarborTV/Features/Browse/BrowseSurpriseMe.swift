@@ -141,8 +141,8 @@ struct BrowseSurpriseView: View {
             } else {
                 StatusView(symbol: "dice", title: "Nothing to surprise you with",
                            message: BrowseTMDB.hasKey
-                               ? "Harbor couldn't find a fresh pick right now. Check the connection and try again."
-                               : "Harbor couldn't find a fresh pick in Cinemeta's catalog. A TMDB key gives Surprise Me far more to draw from.",
+                               ? "Pier couldn't find a fresh pick right now. Check the connection and try again."
+                               : "Pier couldn't find a fresh pick in Cinemeta's catalog. A TMDB key gives Surprise Me far more to draw from.",
                            actionTitle: "Try again") { Task { await load() } }
             }
         }

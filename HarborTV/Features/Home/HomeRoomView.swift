@@ -174,11 +174,11 @@ struct HomeRoomView: View {
     private func emptyState(hasResume: Bool) -> some View {
         if model.failed {
             StatusView(symbol: "wifi.exclamationmark", title: "Couldn't load your catalogs",
-                       message: "Harbor couldn't reach the catalog servers. Check the connection and try again.",
+                       message: "Pier couldn't reach the catalog servers. Check the connection and try again.",
                        actionTitle: "Try again") { model.retry() }
         } else if model.isClassic, model.specs.isEmpty {
             StatusView(symbol: "puzzlepiece.extension", title: "No addon catalogs yet",
-                       message: "Classic mode shows the catalogs of your installed addons. Install an addon with catalogs, or switch back to Harbor's own rows.",
+                       message: "Classic mode shows the catalogs of your installed addons. Install an addon with catalogs, or switch back to Pier's own rows.",
                        actionTitle: "Browse addons") {
                 // `.harborOpenRoom`, spelled out because the app shell is not part of this feature's typecheck set.
                 NotificationCenter.default.post(name: Notification.Name("harbor.openRoom"), object: RoomID.addons.rawValue)
